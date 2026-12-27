@@ -7,12 +7,14 @@ mkdirSync(out, { recursive: true })
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1e9 })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const shot = n => writeFileSync(`${out}${n}.png`, adb('exec-out', 'screencap', '-p'))
+const front = () => String(adb('shell', 'dumpsys', 'window')).match(/mCurrentFocus=.*/)?.[0]
 const until = async (what, fn, ms) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(1000)) { const v = await fn().catch(() => 0); if (v) return v }
   throw new Error('Timed out: ' + what)
 }
 
 async function main() {
+  adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1') // a slow emulator's "not responding" box would take our key presses
   adb('install', '-r', process.argv[2])
   adb('logcat', '-c')
   adb('shell', 'am', 'start', '-W', '-n', 'app.siyam.editor/.MainActivity')
@@ -110,6 +112,7 @@ async function main() {
   assert(p.streams.some(s => s.width === 1080 && s.height === 1920) && p.streams.some(s => s.codec_type === 'audio'))
   console.log('first picture at', String(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', '-read_intervals', '%+#1', out + 'phone.mp4'])).trim())
   execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', out + 'phone.mp4', '-vf', 'fps=2,scale=175:-1,tile=8x1', '-frames:v', '1', out + 'film.png'])
+  console.log(front())
   adb('shell', 'input', 'keyevent', '4')
   await until('Back closes the sheet', () => run(() => !document.querySelector('dialog') && !!document.querySelector('.editor')), 10e3)
   adb('shell', 'input', 'keyevent', '4')
@@ -120,4 +123,4 @@ async function main() {
   assert(+p.format.duration > 3 && +p.format.duration < 5.5, 'the pause was cut')
   console.log('OK')
 }
-main().then(() => 0, e => { console.error(e); try { writeFileSync(out + 'logcat.txt', adb('logcat', '-d')); shot('phone-failed') } catch {} return 1 }).then(c => process.stdout.write('', () => process.exit(c))) // let the log drain first
+main().then(() => 0, e => { console.error(e); try { console.log(front()); shot('phone-failed'); execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', out + 'phone-failed.png', '-vf', 'scale=400:-1', '-q:v', '6', out + 'phone.jpg']); for (const part of readFileSync(out + 'phone.jpg').toString('base64').match(/.{1,4000}/g)) console.log('SCREENS ' + part); writeFileSync(out + 'logcat.txt', adb('logcat', '-d')); shot('phone-failed') } catch {} return 1 }).then(c => process.stdout.write('', () => process.exit(c))) // let the log drain first
