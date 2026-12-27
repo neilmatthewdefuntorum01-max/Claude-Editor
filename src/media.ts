@@ -58,6 +58,9 @@ export async function frameSink(m: Media, width: number, poolSize = 12) {
   return new CanvasSink(video!, { width: Math.max(16, Math.round(width / 2) * 2), poolSize })
 }
 
+/** Phones often record the first picture a moment after the first sound; before it there is nothing to show. */
+export const firstPicture = async (m: Media) => (await open(m)).video!.getFirstTimestamp()
+
 /** Decoded audio covering at least [a, b), as one buffer that starts at `start`. */
 export async function audioRange(m: Media, a: number, b: number): Promise<{ buffer: AudioBuffer; start: number } | null> {
   const { sink } = await open(m)

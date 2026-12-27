@@ -11,7 +11,7 @@ const probe = f => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_str
 if (!existsSync(out + 'talk.webm')) {
   // Stands in for speech when there is no recording: bursts of tone with real pauses.
   if (!existsSync(out + 'jfk.wav')) ff('-f', 'lavfi', '-i', "aevalsrc='0.3*sin(2*PI*220*t)*lt(mod(t,3),2)':d=11", out + 'jfk.wav')
-  ff('-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=30:d=17', '-i', out + 'jfk.wav', '-filter_complex', '[1:a]apad=pad_dur=2,atrim=0:13[a];[1:a]atrim=0:4[b];[a][b]concat=n=2:v=0:a=1[o]', '-map', '0:v', '-map', '[o]', '-c:v', 'libvpx', '-b:v', '2M', '-c:a', 'libopus', out + 'talk.webm')
+  ff('-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=30:d=17', '-i', out + 'jfk.wav', '-filter_complex', '[1:a]apad=pad_dur=2,atrim=0:13[a];[1:a]atrim=0:4[b];[a][b]concat=n=2:v=0:a=1[o]', '-map', '0:v', '-map', '[o]', '-vf', 'setpts=PTS+0.3/TB', '-c:v', 'libvpx', '-b:v', '2M', '-c:a', 'libopus', out + 'talk.webm')
 }
 if (!existsSync(out + 'quiet.webm')) ff('-f', 'lavfi', '-i', 'mandelbrot=s=720x1280:r=30', '-t', '5', '-c:v', 'libvpx', '-b:v', '2M', out + 'quiet.webm')
 if (!existsSync(out + 'photo.jpg')) ff('-f', 'lavfi', '-i', 'gradients=s=1600x1066:c0=0x224466:c1=0xee9944:d=1', '-frames:v', '1', out + 'photo.jpg')
@@ -65,6 +65,8 @@ const began = Date.now()
   const cut = await length()
   step(`cut ${full} -> ${cut}`)
   assert(cut < full - 2, 'silence was cut')
+  const lit = () => page.locator('.stage canvas').evaluate(c => Math.max(...c.getContext('2d').getImageData(0, c.height / 2, c.width, 1).data.filter((_, i) => i % 4 < 3)))
+  assert(await lit() > 100, 'the first frame shows even when the picture starts after the sound')
   await button('Panoorin').click()
   await page.waitForTimeout(3000)
   const played = await page.locator('.transport span').first().textContent()
@@ -93,6 +95,7 @@ const began = Date.now()
   await button('Bumalik').click()
   await page.locator('.project').first().waitFor()
   await page.reload()
+  await page.locator('.project').first().waitFor()
   assert.equal(await page.locator('.project').count(), 1, 'project survives a restart')
 
   await page.locator('.start', { hasText: 'Script' }).click()

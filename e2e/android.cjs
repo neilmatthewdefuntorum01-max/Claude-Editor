@@ -60,16 +60,9 @@ async function main() {
     await new Promise(ok => { r.onstop = ok; r.stop() })
     clearInterval(paint)
     const file = new File(parts, 'subok.webm', { type: r.mimeType })
-    window.trail = []
-    addEventListener('contextlost', e => trail.push('lost ' + e.target.className), true)
-    addEventListener('contextrestored', () => trail.push('restored'), true)
-    const paintImage = CanvasRenderingContext2D.prototype.drawImage
-    CanvasRenderingContext2D.prototype.drawImage = function (img, ...a) { if (this.canvas.width === 540) window.last = { img, a, filter: this.filter, n: (window.last?.n ?? 0) + 1 }; return paintImage.call(this, img, ...a) }
     HTMLInputElement.prototype.click = function () { const t = new DataTransfer(); t.items.add(file); this.files = t.files; this.dispatchEvent(new Event('change')) }
     document.querySelector('.start.main').click()
-    const probe = Object.assign(document.createElement('video'), { src: URL.createObjectURL(file), muted: true })
-    await new Promise(ok => { probe.onloadeddata = ok; probe.load() })
-    const enc = { first: probe.currentTime }
+    const enc = {}
     for (const codec of ['avc1.640028', 'hvc1.1.6.L120.90']) enc[codec] = (await VideoEncoder.isConfigSupported({ codec, width: 1080, height: 1920, bitrate: 9e6 })).supported
     enc.aac = (await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 160e3 })).supported
     return JSON.stringify({ size: file.size, type: r.mimeType, enc })
@@ -98,12 +91,13 @@ async function main() {
     const c = document.querySelector('.stage canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
     let max = 0
     for (let i = 0; i < d.length; i += 4) max = Math.max(max, d[i], d[i + 1], d[i + 2])
-    const probe = new OffscreenCanvas(8, 8).getContext('2d')
-    if (window.last) probe.drawImage(last.img, 0, 0, 8, 8)
-    const ctx = c.getContext('2d')
-    return JSON.stringify({ trail, lost: ctx.isContextLost?.(), alpha: d[3], last: window.last && [last.n, last.img.constructor.name, last.img.width, last.a.map(Math.round), last.filter], source: [...probe.getImageData(4, 1, 1, 1).data], thumbHeight: document.querySelector('.clip i')?.offsetHeight, time: document.querySelector('.transport span').textContent, brightest: max, thumbs: [...document.querySelectorAll('.clip i')].map(i => i.style.backgroundImage.length) })
+    return JSON.stringify({ thumbHeight: document.querySelector('.clip i')?.offsetHeight, time: document.querySelector('.transport span').textContent, brightest: max, thumbs: [...document.querySelectorAll('.clip i')].map(i => i.style.backgroundImage.length) })
   })
-  for (let i = 0; i < 6; i++) { console.log('seen', await seen()); await sleep(1500) }
+  await until('the preview to stop at the start', async () => JSON.parse(await seen()).time === '0:00.0', 30e3)
+  await sleep(3000)
+  const view = JSON.parse(await seen())
+  console.log(view)
+  assert(view.brightest > 100 && view.thumbHeight > 40 && view.thumbs.length, 'preview and thumbnails show pictures')
   shot('phone-5b-paused')
   await run(() => { [...document.querySelectorAll('.bar button')].at(-1).click(); document.querySelector('dialog footer button').click() })
   const note = await until('export', () => run(() => { const t = document.querySelector('dialog').innerText; return /Tapos na|Hindi natapos/.test(t) && t }), 240e3).catch(async e => { shot('phone-stuck'); throw e })

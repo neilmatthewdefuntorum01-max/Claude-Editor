@@ -1,5 +1,5 @@
 import { type Line, type Placed, clipAt, totalOf } from './auto'
-import { frameSink, open } from './media'
+import { firstPicture, frameSink, open } from './media'
 import { ASPECTS, type Project, mediaOf } from './types'
 
 export const FPS = 30
@@ -34,8 +34,9 @@ export async function* frames(p: Project, placed: Placed[], first: number, scale
       return
     }
     const sink = await frameSink(m, decodeWidth(p, r.media, scale))
+    const first = await firstPicture(m)
     let i = 0
-    for await (const f of sink.canvasesAtTimestamps(r.at)) yield { n: r.ns[i++], frame: f && { image: f.canvas, w: f.canvas.width, h: f.canvas.height } }
+    for await (const f of sink.canvasesAtTimestamps(r.at.map(t => Math.max(t, first)))) yield { n: r.ns[i++], frame: f && { image: f.canvas, w: f.canvas.width, h: f.canvas.height } }
   }
   const iters = runs.map(play)
   const heads: (ReturnType<(typeof iters)[number]['next']> | undefined)[] = []

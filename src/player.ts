@@ -1,5 +1,5 @@
 import { type Line, type Placed, captionLines, clipAt, layout, totalOf } from './auto'
-import { frameSink, open } from './media'
+import { firstPicture, frameSink, open } from './media'
 import { mix } from './mix'
 import { FPS, type Frame, decodeWidth, draw, frames } from './render'
 import { ASPECTS, type Project, mediaOf } from './types'
@@ -58,7 +58,7 @@ export class Player {
           let frame: Frame | null = null
           if (m.kind === 'image') frame = { image: (await open(m)).image!, w: m.w, h: m.h }
           else {
-            const f = await (await frameSink(m, decodeWidth(this.p, m.id, SCALE), 0)).getCanvas(at)
+            const f = await (await frameSink(m, decodeWidth(this.p, m.id, SCALE), 0)).getCanvas(Math.max(at, await firstPicture(m)))
             if (f) frame = { image: f.canvas, w: f.canvas.width, h: f.canvas.height }
           }
           this.still = { key, frame }
