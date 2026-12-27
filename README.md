@@ -43,6 +43,12 @@ To release, raise `versionName` in `android/app/build.gradle` and push. The buil
 
 `sideload.keystore` is public on purpose, so new builds install over old ones. Use your own private key before publishing to the Play Store.
 
+## Open source alternative
+
+[OpenCut](https://github.com/OpenCut-app/OpenCut) (MIT) is a free video editor. It is being rewritten for web, desktop and mobile; until that is ready, the version to use is [OpenCut Classic](https://github.com/opencut-app/opencut-classic), in a browser at [opencut.app](https://opencut.app). Siyam contains none of its code.
+
+## Credits
+
 Inspired by [Concat](https://github.com/jub0t/Concat); none of its code is used here.
 
 The styles are adapted from [Lemo-Opuscar](https://github.com/lemomo-ai/lemo-opuscar) by Lemomo (LemoLab), MIT ([license](public/lemo-opuscar-license.txt)).

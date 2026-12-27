@@ -50,6 +50,9 @@ input[type=range] { width: 100%; accent-color: var(--mango); height: 32px; margi
 .project > button:first-child { flex: 1; min-width: 0; background: none; text-align: left; padding: 12px 0; }
 .project small { display: block; color: var(--dim); font-weight: 400; font-size: 14px; }
 
+.other { margin: 26px 0 0; }
+.other a { color: var(--mango); display: inline-block; padding: 12px 2px; }
+
 /* Editor */
 .editor { height: 100%; display: flex; flex-direction: column; padding-top: var(--top); }
 .bar { display: flex; align-items: center; gap: 2px; padding: 6px 10px; }

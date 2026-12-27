@@ -64,7 +64,8 @@ async function home() {
       h('button', { className: 'start main', onclick: () => startAuto().catch(problem) }, title, does),
       h('button', { className: 'start', onclick: () => scriptSheet() }, h('b', {}, 'Script'), h('span', {}, 'Turn text and pictures into a video')),
       h('button', { className: 'start', onclick: () => batchSheet() }, h('b', {}, 'Batch'), h('span', {}, 'One template for many videos'))),
-    list))
+    list,
+    h('p', { className: 'other dim small' }, 'Open source alternative: ', h('a', { href: 'https://github.com/OpenCut-app/OpenCut', target: '_blank', rel: 'noopener' }, 'OpenCut'))))
   show()
   const projects = await listProjects()
   if (!projects.length) return

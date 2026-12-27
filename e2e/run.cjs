@@ -53,6 +53,7 @@ const began = Date.now()
 
   await page.goto(`http://localhost:${port}`)
   await page.getByText('Auto Edit').waitFor()
+  assert.match(await page.getByRole('link', { name: 'OpenCut' }).getAttribute('href'), /OpenCut-app/)
   if (part === 'auto') {
   await shot('1-home')
   await files(() => page.locator('.start.main').click(), 'talk.webm', 'quiet.webm')
