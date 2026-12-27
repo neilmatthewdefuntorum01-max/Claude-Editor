@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Siyam</string>
+    <string name="title_activity_main">Siyam</string>
+    <string name="package_name">app.siyam.editor</string>
+    <string name="custom_url_scheme">app.siyam.editor</string>
+</resources>

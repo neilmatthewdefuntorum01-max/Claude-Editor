@@ -1,0 +1,68 @@
+name: Android app
+
+on:
+  push:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx cap sync android
+      - run: ./gradlew assembleRelease assembleDebug --no-daemon
+        working-directory: android
+      - run: |
+          mkdir apk
+          cp android/app/build/outputs/apk/release/app-release.apk apk/Siyam.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk apk/debug.apk
+          ls -la apk
+      - uses: actions/upload-artifact@v4
+        with: { name: Siyam-apk, path: apk/Siyam.apk }
+      - uses: actions/upload-artifact@v4
+        with: { name: debug-apk, path: apk/debug.apk, retention-days: 3 }
+
+  # Edits and exports a real video on an Android emulator.
+  phone:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v5
+        with: { name: debug-apk }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          script: node e2e/android.cjs debug.apk
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: phone-test, path: e2e/out }

@@ -1,0 +1,170 @@
+import { type Line, type Placed, clipAt, totalOf } from './auto'
+import { frameSink, open } from './media'
+import { ASPECTS, type Project, mediaOf } from './types'
+
+export const FPS = 30
+export type Frame = { image: CanvasImageSource; w: number; h: number }
+
+/** Width to decode a clip at: enough for the output, never more than the file has. */
+export function decodeWidth(p: Project, mediaId: string, scale: number) {
+  const m = mediaOf(p, mediaId)
+  const [W, H] = ASPECTS[p.recipe.aspect]
+  const cover = Math.max(W / m.w, H / m.h), contain = Math.min(W / m.w, H / m.h)
+  return Math.min(1, (p.recipe.fit === 'cover' || cover / contain < 1.1 ? cover : contain) * scale * 1.1) * m.w
+}
+
+/** Decoded pictures on the output's frame grid, from frame `first` to the end. */
+export async function* frames(p: Project, placed: Placed[], first: number, scale: number): AsyncGenerator<{ n: number; frame: Frame | null }> {
+  const total = Math.max(1, Math.round(totalOf(placed) * FPS))
+  type Run = { media: string; ns: number[]; at: number[] }
+  const runs: Run[] = []
+  // Neighbouring cuts of one file decode in a single pass, which is what makes jump cuts smooth.
+  for (let n = first; n < total; n++) {
+    const { clip, start } = placed[clipAt(placed, n / FPS)]
+    const at = clip.in + n / FPS - start
+    const last = runs.at(-1)
+    if (last && last.media === clip.media && at >= last.at.at(-1)!) last.ns.push(n), last.at.push(at)
+    else runs.push({ media: clip.media, ns: [n], at: [at] })
+  }
+  async function* play(r: Run) {
+    const m = mediaOf(p, r.media)
+    if (m.kind === 'image') {
+      const image = (await open(m)).image!
+      for (const n of r.ns) yield { n, frame: { image, w: m.w, h: m.h } }
+      return
+    }
+    const sink = await frameSink(m, decodeWidth(p, r.media, scale))
+    let i = 0
+    for await (const f of sink.canvasesAtTimestamps(r.at)) yield { n: r.ns[i++], frame: f && { image: f.canvas, w: f.canvas.width, h: f.canvas.height } }
+  }
+  const iters = runs.map(play)
+  const heads: (ReturnType<(typeof iters)[number]['next']> | undefined)[] = []
+  try {
+    for (let i = 0; i < iters.length; i++) {
+      heads[i + 1] = iters[i + 1]?.next() // warm up the next file before it is needed
+      heads[i + 1]?.catch(() => {})
+      let r = await (heads[i] ?? iters[i].next())
+      while (!r.done) { yield r.value; r = await iters[i].next() }
+    }
+  } finally {
+    for (const it of iters) void it.return(undefined)
+  }
+}
+
+const tiny = new OffscreenCanvas(24, 24)
+const tinyCtx = tiny.getContext('2d')!
+type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+
+/** Paints one moment of the film. The context is already scaled to output pixels. */
+export function draw(ctx: Ctx, p: Project, placed: Placed[], lines: Line[], t: number, frame: Frame | null) {
+  const [W, H] = ASPECTS[p.recipe.aspect]
+  ctx.globalAlpha = 1
+  ctx.filter = 'none'
+  ctx.fillStyle = '#000'
+  ctx.fillRect(0, 0, W, H)
+  const here = placed[clipAt(placed, t)]
+  if (!here) return
+  const { clip, start, end } = here
+  const { jobs, fit } = p.recipe
+  const m = mediaOf(p, clip.media)
+  const since = t - start, trans = jobs.transition ? clip.transition : 'none'
+  if (frame) {
+    const cover = Math.max(W / frame.w, H / frame.h), contain = Math.min(W / frame.w, H / frame.h)
+    const near = cover / contain < 1.1
+    if (jobs.color && m.look) ctx.filter = `brightness(${m.look.brightness}) contrast(${m.look.contrast}) saturate(${m.look.saturate})`
+    if (fit === 'blur' && !near) {
+      // Shrinking to a few pixels and stretching back is a blur every phone can afford.
+      const s = Math.max(24 / frame.w, 24 / frame.h)
+      tinyCtx.drawImage(frame.image, (24 - frame.w * s) / 2, (24 - frame.h * s) / 2, frame.w * s, frame.h * s)
+      ctx.imageSmoothingEnabled = true
+      ctx.imageSmoothingQuality = 'high'
+      ctx.globalAlpha = 0.55
+      const b = Math.max(W, H) * 1.1
+      ctx.drawImage(tiny, (W - b) / 2, (H - b) / 2, b, b)
+      ctx.globalAlpha = 1
+    }
+    let z = 1
+    if (jobs.zoom) z += clip.zoom + (m.kind === 'image' ? 0.1 : 0.03) * (since / Math.max(0.1, end - start))
+    if (trans === 'pop') z *= 1 + 0.18 * (1 - ease(since / 0.28))
+    const s = (fit === 'cover' || near ? cover : contain) * z
+    // Faces sit above centre, so zoom around there.
+    ctx.drawImage(frame.image, (W - frame.w * s) / 2, (H - frame.h * s) * (fit === 'cover' || near ? 0.42 : 0.5), frame.w * s, frame.h * s)
+    ctx.filter = 'none'
+  }
+  const next = placed[placed.indexOf(here) + 1]
+  if (trans === 'flash') veil(ctx, W, H, '#fff', 1 - since / 0.22)
+  if (trans === 'dip') veil(ctx, W, H, '#000', 1 - since / 0.25)
+  if (jobs.transition && next?.clip.transition === 'dip') veil(ctx, W, H, '#000', 1 - (end - t) / 0.25)
+  if (jobs.caption) {
+    const line = lines.find(l => t >= l.t0 && t < l.t1)
+    if (line) caption(ctx, p, line, t, W, H)
+  }
+}
+
+const ease = (x: number) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3
+function veil(ctx: Ctx, W: number, H: number, color: string, a: number) {
+  if (a <= 0) return
+  ctx.globalAlpha = Math.min(1, a)
+  ctx.fillStyle = color
+  ctx.fillRect(0, 0, W, H)
+  ctx.globalAlpha = 1
+}
+
+function caption(ctx: Ctx, p: Project, line: Line, t: number, W: number, H: number) {
+  const { captionStyle: style, captionY, jobs } = p.recipe
+  const upper = style !== 'simple'
+  const unit = Math.min(W, H) / 1080
+  let size = (style === 'bida' ? 104 : style === 'kahon' ? 78 : 54) * unit
+  const words = line.words.map(w => ({ ...w, text: upper ? w.text.toUpperCase() : w.text }))
+  const font = () => (ctx.font = style === 'bida' ? `${size}px Anton` : `${style === 'kahon' ? 800 : 600} ${size}px "Figtree Variable"`)
+  const max = W * 0.86
+  font()
+  const widest = Math.max(...words.map(w => ctx.measureText(w.text).width))
+  if (widest > max) { size *= max / widest; font() }
+  const space = size * 0.26
+  const rows: { words: { w: (typeof words)[number]; x: number; width: number }[]; width: number }[] = []
+  for (const w of words) {
+    const width = ctx.measureText(w.text).width
+    let row = rows.at(-1)
+    if (!row || row.width + space + width > max) rows.push((row = { words: [], width: 0 }))
+    const x = row.width ? row.width + space : 0
+    row.words.push({ w, x, width })
+    row.width = x + width
+  }
+  const lead = size * 1.22
+  const pop = style === 'simple' ? 1 : 0.86 + 0.14 * ease((t - line.t0) / 0.12)
+  ctx.save()
+  ctx.translate(W / 2, H * captionY)
+  ctx.scale(pop, pop)
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
+  ctx.lineJoin = 'round'
+  rows.forEach((row, r) => {
+    const y = (r - (rows.length - 1) / 2) * lead
+    if (style === 'simple') {
+      ctx.fillStyle = 'rgba(0,0,0,.66)'
+      box(ctx, -row.width / 2 - size * 0.35, y - lead / 2, row.width + size * 0.7, lead, size * 0.16)
+    }
+    for (const { w, x, width } of row.words) {
+      const left = x - row.width / 2
+      const active = jobs.highlight && t >= w.t0 && t < w.t1
+      if (style === 'kahon' && active) {
+        ctx.fillStyle = '#E4572E'
+        box(ctx, left - size * 0.16, y - lead * 0.47, width + size * 0.32, lead * 0.94, size * 0.2)
+      }
+      if (style !== 'simple') {
+        ctx.strokeStyle = '#000'
+        ctx.lineWidth = size * (style === 'bida' ? 0.17 : 0.11)
+        if (!(style === 'kahon' && active)) ctx.strokeText(w.text, left, y)
+      }
+      ctx.fillStyle = jobs.highlight && style !== 'kahon' && (active || w.key) ? (active ? '#FFC21A' : '#7CF5C4') : '#fff'
+      ctx.fillText(w.text, left, y)
+    }
+  })
+  ctx.restore()
+}
+function box(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath()
+  ctx.roundRect(x, y, w, h, r)
+  ctx.fill()
+}
