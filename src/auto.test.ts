@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
-import { HOPS, buildScenes, camera, captionLines, captionWindows, clipAt, cutSilence, duck, findSpeech, groupLines, layout, moveCamera, pickKeywords, placeTransitions, replaceWords, snapToSpeech, spreadWords, totalOf, widen } from './auto'
+import { HOPS, buildScenes, camera, captionLines, captionWindows, clipAt, cutSilence, duck, findSpeech, groupLines, layout, montage, moveCamera, pickKeywords, placeTransitions, replaceWords, snapToSpeech, spreadWords, totalOf, widen } from './auto'
 import { readPages } from './commons'
+import { recipeFor } from './modes'
 import { type Clip, DEFAULT_RECIPE, MOVES, type Media, type Project } from './types'
 
 const env = (...parts: [sec: number, db: number][]) => Float32Array.from(parts.flatMap(([s, d]) => Array(Math.round(s * HOPS)).fill(d)))
@@ -91,4 +92,19 @@ test('camera moves go to pictures only, and never travel past the nearest thing'
 test('near things grow by a few pixels in the depth map, without wrapping round the edges', () => {
   const d = new Uint8Array(20); d[4] = 9 // 5 wide, 4 high, top right corner
   expect([...widen(d, 5, 4, 1)]).toEqual([0, 0, 0, 9, 9, 0, 0, 0, 9, 9, ...Array(10).fill(0)])
+})
+test('a montage takes turns between clips, on the beat, inside each one', () => {
+  const got = montage([clip({ id: 'a', media: 'a', in: 2, out: 14 }), clip({ id: 'p', media: 'p', out: 3 }), clip({ id: 's', media: 's', out: 0.5 })], 1, id => id === 'p')
+  expect(got.map(c => c.media)).toEqual(['a', 'p', 's', 'a', 'a', 'a'])
+  expect(got.filter(c => c.media !== 's').every(c => Math.abs(c.out - c.in - 1) < 1e-9)).toBe(true)
+  expect(got.every(c => c.muted && c.in >= 0 && (c.media !== 'a' || (c.in >= 2 && c.out <= 14)))).toBe(true)
+  expect(montage(got, 1, id => id === 'p').length).toBe(got.length)
+  const script = [clip({ text: 'hi' })]
+  expect(montage(script, 1, () => false)).toBe(script)
+})
+test('a mode starts from its own settings and keeps what was changed', () => {
+  expect(recipeFor('montage')).toMatchObject({ mode: 'montage', beats: 2, jobs: { caption: false, cut: true } })
+  expect(recipeFor('affiliate', { ending: '', title: 'Old', music: 'sarili' })).toMatchObject({ label: '#ad', ending: '', music: 'lakad' })
+  expect(recipeFor('affiliate', { title: 'Old' }).title).toBeUndefined()
+  expect(recipeFor('auto').beats).toBeUndefined()
 })

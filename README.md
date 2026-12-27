@@ -9,6 +9,7 @@ An automation video editor for Android. Nine cursors ("siyam" is Tagalog for nin
 | | |
 |---|---|
 | **Auto Edit** | Nine cursors: Cut (silence), Caption, Highlight, Zoom, Frame (shape), Transition, Color, Music, Volume (voice) |
+| **Modes** | Affiliate, Explainer, Storytelling, Montage and Documentary each start with their own pace, shape, captions and music. Montage cuts to the beat |
 | **Script** | Text + pictures or videos (+ a voice recording if you have one) = a video with scenes and captions |
 | **Batch** | One template applied to many videos, saved straight to the gallery |
 | **Free pictures** | Search Wikimedia Commons inside the app. Only CC0 and public domain pictures are shown, so no credit is needed |
@@ -29,6 +30,7 @@ npm run build && npx cap sync android && (cd android && ./gradlew assembleReleas
 ```
 
 - `src/auto.ts`: every editing decision, as pure functions
+- `src/modes.ts`: what each mode starts with
 - `src/cursors.ts`: the nine cursors and what each one waits for
 - `src/render.ts`, `src/mix.ts`: picture and sound, shared by preview and export
 - `src/style.ts`: the picture styles (one WebGL shader)

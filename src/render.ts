@@ -112,10 +112,57 @@ export function draw(ctx: Ctx, p: Project, placed: Placed[], lines: Line[], t: n
   if (trans === 'flash') veil(ctx, W, H, '#fff', 1 - since / 0.22)
   if (trans === 'dip') veil(ctx, W, H, '#000', 1 - since / 0.25)
   if (jobs.transition && next?.clip.transition === 'dip') veil(ctx, W, H, '#000', 1 - (end - t) / 0.25)
+  words(ctx, p, t, placed.at(-1)!.end, W, H)
   if (jobs.caption) {
     const line = lines.find(l => t >= l.t0 && t < l.t1)
     if (line) caption(ctx, p, line, t, W, H)
   }
+}
+
+/** The opening title, the label that stays, and the ending. */
+function words(ctx: Ctx, p: Project, t: number, total: number, W: number, H: number) {
+  const { title, label, ending } = p.recipe, unit = Math.min(W, H) / 1080, edge = W * 0.06
+  const font = (weight: number, size: number, text: string, max: number) => {
+    ctx.font = `${weight} ${size}px "Figtree Variable"`
+    const wide = ctx.measureText(text).width
+    if (wide > max) ctx.font = `${weight} ${(size *= max / wide)}px "Figtree Variable"`
+    return [size, Math.min(wide, max)]
+  }
+  ctx.save()
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
+  if (label) {
+    const [size, wide] = font(700, 50 * unit, label, W * 0.6)
+    ctx.fillStyle = 'rgba(0,0,0,.6)'
+    box(ctx, edge, H * 0.09, wide + size, size * 1.7, size * 0.4)
+    ctx.fillStyle = '#fff'
+    ctx.fillText(label, edge + size / 2, H * 0.09 + size * 0.88)
+  }
+  const opening = Math.min(4, total / 2), closing = Math.min(3, total / 2)
+  if (title && t < opening) {
+    ctx.globalAlpha = Math.min(ease(t / 0.6), ease((opening - t) / 0.5))
+    const [size] = font(800, 84 * unit, title, W * 0.8)
+    const y = H * 0.3
+    ctx.fillStyle = '#FFC21A'
+    ctx.fillRect(edge, y - size * 0.6, size * 0.12 * ease(t / 0.4), size * 1.2)
+    ctx.shadowColor = 'rgba(0,0,0,.8)'
+    ctx.shadowBlur = size * 0.3
+    ctx.fillStyle = '#fff'
+    ctx.fillText(title, edge + size * 0.4, y)
+    ctx.shadowBlur = 0
+    ctx.globalAlpha = 1
+  }
+  if (ending && t >= total - closing) {
+    const [size, wide] = font(800, 72 * unit, ending, W * 0.76)
+    const pop = ease((t - total + closing) / 0.3)
+    ctx.translate(W / 2, H * 0.24)
+    ctx.scale(pop, pop)
+    ctx.fillStyle = '#FFC21A'
+    box(ctx, -wide / 2 - size * 0.6, -size * 0.9, wide + size * 1.2, size * 1.8, size * 0.5)
+    ctx.fillStyle = '#1c1400'
+    ctx.fillText(ending, -wide / 2, size * 0.04)
+  }
+  ctx.restore()
 }
 
 const ease = (x: number) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3

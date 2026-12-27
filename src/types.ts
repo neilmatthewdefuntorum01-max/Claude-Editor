@@ -44,6 +44,13 @@ export type Style = 'none' | 'vhs' | 'thermal' | 'onebit' | 'comic'
 
 /** Everything a template remembers. */
 export type Recipe = {
+  mode?: string
+  /** Montage: every shot lasts this many beats of the music, instead of cutting silence. */
+  beats?: number
+  /** Text on screen: over the opening, throughout, and over the ending. */
+  title?: string
+  label?: string
+  ending?: string
   jobs: Record<Job, boolean>
   aspect: Aspect
   fit: 'blur' | 'cover'
@@ -84,6 +91,7 @@ export const DEFAULT_RECIPE: Recipe = {
   music: 'lakad', musicVolume: 0.25,
 }
 
+export const BPM = { lakad: 108, lambing: 76, kaba: 92, sarili: 108 } // imported music has no known beat
 export const uid = () => crypto.randomUUID().slice(0, 8)
 export const mediaOf = (p: Project, id: string) => p.media.find(m => m.id === id)!
 export const many = (n: number, thing: string) => `${n} ${thing}${n === 1 ? '' : 's'}`

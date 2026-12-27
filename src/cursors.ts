@@ -1,8 +1,8 @@
-import { cutSilence, moveCamera, pickKeywords, placeTransitions, punchIn } from './auto'
+import { cutSilence, montage, moveCamera, pickKeywords, placeTransitions, punchIn } from './auto'
 import { makeDepth } from './depth'
 import { analyseAudio, analyseLook } from './media'
 import { song } from './music'
-import { ASPECTS, type Aspect, type Job, type Project, many, mediaOf } from './types'
+import { ASPECTS, BPM, type Aspect, type Job, type Project, many, mediaOf } from './types'
 import { transcribe } from './whisper'
 
 export const CURSORS: Record<Job, { name: string; does: string; color: string }> = {
@@ -62,6 +62,11 @@ export async function autoEdit(p: Project, report: Report, changed: () => void, 
   })()
 
   const cut = start('cut', 0, async () => {
+    const { beats, music } = p.recipe
+    if (beats && !p.clips.some(c => c.text !== undefined)) {
+      p.clips = montage(p.clips, (beats * 60) / BPM[music], id => mediaOf(p, id).kind === 'image')
+      return `${many(p.clips.length, 'shot')} on the beat`
+    }
     await heard
     const before = p.clips.reduce((s, c) => s + c.out - c.in, 0)
     p.clips = cutSilence(p.clips, id => mediaOf(p, id).speech)

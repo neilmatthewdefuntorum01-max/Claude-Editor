@@ -50,6 +50,22 @@ export function cutSilence(clips: Clip[], speech: (media: string) => Range[] | u
   })
 }
 
+/** Short moments spread over every clip, taking turns, each lasting `shot` seconds and without its own sound. */
+export function montage(clips: Clip[], shot: number, isPicture: (media: string) => boolean): Clip[] {
+  if (clips.some(c => c.text !== undefined)) return clips // a script already decides its scenes
+  const shots = clips.map(c => {
+    const length = c.out - c.in
+    if (isPicture(c.media)) return [{ ...c, in: 0, out: shot, muted: true }]
+    if (length <= shot) return [{ ...c, muted: true }]
+    const n = Math.min(12, Math.max(1, Math.min(Math.round(length / 3), Math.floor(length / shot))))
+    return Array.from({ length: n }, (_, i) => {
+      const from = c.in + ((i + 0.5) * length) / n - shot / 2
+      return { ...c, id: i ? uid() : c.id, in: from, out: from + shot, muted: true }
+    })
+  })
+  return Array.from({ length: Math.max(0, ...shots.map(s => s.length)) }, (_, i) => shots.flatMap(s => s[i] ?? [])).flat()
+}
+
 /** Alternates wide and close so jump cuts look meant. */
 export const punchIn = (clips: Clip[], amount: number) => clips.map((c, i) => ({ ...c, zoom: i % 2 ? amount : 0 }))
 

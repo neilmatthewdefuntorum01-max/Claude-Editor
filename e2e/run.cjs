@@ -20,7 +20,7 @@ const part = process.argv[2]
 const port = '4199'
 if (!part) {
   const server = spawn('node', ['node_modules/vite/bin/vite.js', 'preview', '--port', port, '--strictPort'], { cwd: __dirname + '/..', stdio: 'ignore' })
-  const runs = ['auto', 'script'].map(p => new Promise(ok => spawn(process.execPath, [__filename, p], { stdio: 'inherit' }).on('exit', ok)))
+  const runs = ['auto', 'script', 'modes'].map(p => new Promise(ok => spawn(process.execPath, [__filename, p], { stdio: 'inherit' }).on('exit', ok)))
   return void Promise.all(runs).then(codes => (server.kill(), process.exit(codes.every(c => c === 0) ? 0 : 1)))
 }
 const captions = !!process.env.CAPTIONS
@@ -116,6 +116,37 @@ const began = Date.now()
   await page.reload()
   await page.locator('.project').first().waitFor()
   assert.equal(await page.locator('.project').count(), 1, 'project survives a restart')
+  } else if (part === 'modes') {
+    for (const [name, slug] of [['Affiliate', 'affiliate'], ['Explainer', 'explainer'], ['Storytelling', 'story'], ['Montage', 'montage'], ['Documentary', 'documentary']]) {
+      await page.getByRole('tab', { name }).click()
+      if (name === 'Affiliate') await shot('m0-home')
+      await files(() => page.locator('.start.main').click(), 'talk.webm', 'quiet.webm')
+      await page.locator('dialog').waitFor()
+      if (name !== 'Montage') await page.getByRole('switch').nth(1).uncheck()
+      else await shot('m1-montage-sheet')
+      await button('Start').click()
+      await button('Watch').waitFor({ timeout: 60e3 })
+      assert.equal(await page.locator('.crew li[data-state=failed]').count(), 0)
+      console.log(`  ${name}:`, (await page.locator('.crew li').first().innerText()).replace('\n', ' '), await length())
+      await button('Watch').click()
+      await button('Pause').click()
+      if (name === 'Documentary') {
+        await page.locator('.tabs').getByText('Caption').click()
+        await page.getByLabel('Opening title').fill('Manila, 1945')
+        await page.getByLabel('Opening title').blur()
+        await page.getByRole('button', { name: 'Close' }).click()
+      }
+      const at = name === 'Affiliate' ? await length() - 1.5 : 1.6
+      await page.locator('.scroller').evaluate((e, t) => (e.scrollLeft = t * 60), at)
+      await page.waitForTimeout(500)
+      await shot(`m-${slug}`)
+      if (name === 'Montage') {
+        const m = await exported('montage.mp4')
+        assert(Math.abs(m.duration - await length()) < 0.2)
+      }
+      await button('Back').click()
+    }
+    step('five modes')
   } else {
 
   await page.locator('.start', { hasText: 'Script' }).click()

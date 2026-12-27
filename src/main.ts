@@ -8,10 +8,11 @@ import { CURSORS, type State, autoEdit } from './cursors'
 import { makeDepth } from './depth'
 import { type Quality, exportVideo } from './export'
 import { analyseAudio, closeAll, importFile, thumbnails } from './media'
+import { MODES, type ModeKey, recipeFor } from './modes'
 import { keepAwake, saveVideo } from './native'
 import { Player } from './player'
 import { type Template, deleteProject, listProjects, loadTemplates, saveProject, saveTemplates } from './store'
-import { DEFAULT_RECIPE, JOBS, type Job, type Media, type Move, type Project, type Recipe, many, mediaOf, uid } from './types'
+import { JOBS, type Job, type Media, type Move, type Project, type Recipe, many, mediaOf, uid } from './types'
 import { arrow, chooseFiles, clock, h, icon, pick, problem, sheet, slider, toast } from './ui'
 import { MODEL_MB } from './whisper'
 
@@ -38,16 +39,33 @@ Object.assign(window, { siyamBack: back })
 
 // ---------------------------------------------------------------- Home
 
+let mode = (localStorage.getItem('mode') ?? 'auto') as ModeKey
+if (!(mode in MODES)) mode = 'auto'
+
 async function home() {
   const list = h('div')
+  const title = h('b'), does = h('span')
+  const tabs = h('div', { className: 'modes', role: 'tablist', ariaLabel: 'Mode' }, ...(Object.keys(MODES) as ModeKey[]).map(k => h('button', {
+    role: 'tab', id: `mode-${k}`, onclick: () => { mode = k; localStorage.setItem('mode', k); show() },
+  }, MODES[k].name)))
+  const show = () => {
+    title.textContent = MODES[mode].title
+    does.textContent = MODES[mode].does
+    for (const b of tabs.children) {
+      b.ariaSelected = String(b.id === `mode-${mode}`)
+      if (b.ariaSelected === 'true') b.scrollIntoView({ inline: 'center', block: 'nearest' })
+    }
+  }
   screen(h('div', { className: 'home' },
     h('div', { className: 'brand display' }, h('img', { src: '/icon.svg', alt: '' }), 'Siyam'),
     h('h1', {}, 'Nine cursors edit your video for you.'),
+    tabs,
     h('div', { className: 'starts' },
-      h('button', { className: 'start main', onclick: () => startAuto().catch(problem) }, h('b', {}, 'Auto Edit'), h('span', {}, 'Pick a video. Cuts, captions, zooms, color and music, all at once.')),
+      h('button', { className: 'start main', onclick: () => startAuto().catch(problem) }, title, does),
       h('button', { className: 'start', onclick: () => scriptSheet() }, h('b', {}, 'Script'), h('span', {}, 'Turn text and pictures into a video')),
       h('button', { className: 'start', onclick: () => batchSheet() }, h('b', {}, 'Batch'), h('span', {}, 'One template for many videos'))),
     list))
+  show()
   const projects = await listProjects()
   if (!projects.length) return
   list.append(h('h2', {}, 'Projects'), ...projects.map(p =>
@@ -61,11 +79,10 @@ async function home() {
 
 const newProject = (name: string, media: Media[], recipe: Recipe): Project => ({ id: uid(), name, updated: Date.now(), recipe: clone(recipe), media, clips: [], words: {} })
 const clipOf = (m: Media) => ({ id: uid(), media: m.id, in: 0, out: m.duration, zoom: 0, transition: 'none' as const })
-const lastRecipe = (): Recipe => {
-  const saved = JSON.parse(localStorage.getItem('recipe') ?? '{}')
-  const r = { ...clone(DEFAULT_RECIPE), ...saved, jobs: { ...DEFAULT_RECIPE.jobs, ...saved.jobs } }
-  return r.music === 'sarili' ? { ...r, music: 'lakad' } : r // imported music belongs to its own project
-}
+// Each mode remembers its own last settings; Auto keeps the key used before modes existed.
+const recipeKey = (m = 'auto') => (m === 'auto' ? 'recipe' : `recipe-${m}`)
+const lastRecipe = () => recipeFor(mode, JSON.parse(localStorage.getItem(recipeKey(mode)) ?? '{}'))
+const remember = (r: Recipe) => localStorage.setItem(recipeKey(r.mode), JSON.stringify(r))
 
 /** Imports what it can and names what it can't. */
 async function importAll(files: File[]): Promise<Media[]> {
@@ -134,7 +151,7 @@ function freePictures(onFiles: (f: File[]) => void) {
 
 function scriptSheet() {
   let files: File[] = [], voice: File | undefined, rec: MediaRecorder | undefined
-  const text = h('textarea', { placeholder: 'One scene per sentence.\nExample: Do you know why the sea is salty?', ariaLabel: 'Script' })
+  const text = h('textarea', { placeholder: MODES[mode].script, ariaLabel: 'Script' })
   const count = h('p', { className: 'dim small', style: 'margin:0' })
   const pickMedia = h('button', { className: 'grow', onclick: async () => { const f = await chooseFiles('video/*,image/*'); if (f.length) files = f; update() } })
   const pickVoice = h('button', { className: 'grow', onclick: async () => { voice = (await chooseFiles('audio/*,video/*', false))[0] ?? voice; update() } }, 'Choose audio')
@@ -196,7 +213,7 @@ function scriptSheet() {
 // ---------------------------------------------------------------- Batch
 
 function templatePicker(onPick: (r: Recipe) => void) {
-  const all: Template[] = [{ name: 'Last used', recipe: lastRecipe() }, ...loadTemplates()]
+  const all: Template[] = [{ name: mode === 'auto' ? 'Last used' : `${MODES[mode].name} mode`, recipe: lastRecipe() }, ...loadTemplates()]
   return pick<string>('Template', '0', Object.fromEntries(all.map((t, i) => [String(i), t.name])), i => onPick(clone(all[+i].recipe)))
 }
 
@@ -334,7 +351,7 @@ function editor(p: Project) {
 
   const snapshot = () => { const { clips, words, recipe, media, voice, music } = p; return JSON.stringify({ clips, words, recipe, media, voice, music }) }
   const mark = () => { undo.push(snapshot()); undo = undo.slice(-60); redo.length = 0 }
-  function edit(change: () => void) { mark(); change(); localStorage.setItem('recipe', JSON.stringify(p.recipe)); refresh(); save() }
+  function edit(change: () => void) { mark(); change(); remember(p.recipe); refresh(); save() }
   function travel(from: string[], to: string[]) {
     const s = from.pop()
     if (!s) return
@@ -404,12 +421,12 @@ function editor(p: Project) {
     const body = h('div')
     const render = () => {
       const r = p.recipe
-      const set = (change: () => void) => { change(); save(); localStorage.setItem('recipe', JSON.stringify(r)) }
+      const set = (change: () => void) => { change(); save(); remember(r) }
       const templates = loadTemplates()
       body.replaceChildren(
-        h('div', {}, ...JOBS.map(j => h('label', { className: 'job' }, arrow(CURSORS[j].color), h('div', {}, h('b', {}, CURSORS[j].name), h('small', {}, CURSORS[j].does)),
+        h('div', {}, ...JOBS.map(j => h('label', { className: 'job' }, arrow(CURSORS[j].color), h('div', {}, h('b', {}, CURSORS[j].name), h('small', {}, j === 'cut' && r.beats ? 'Picks short moments and cuts to the beat' : CURSORS[j].does)),
           h('input', { type: 'checkbox', role: 'switch', checked: r.jobs[j], onchange: (e: Event) => set(() => (r.jobs[j] = (e.target as HTMLInputElement).checked)) })))),
-        slider('Cut pauses longer than', r.minSilence, [0.2, 1.5, 0.1], v => `${v.toFixed(1)}s`, v => set(() => (r.minSilence = v))),
+        r.beats ? slider('Length of each shot', r.beats, [1, 8, 1], v => many(v, 'beat'), v => set(() => (r.beats = v))) : slider('Cut pauses longer than', r.minSilence, [0.2, 1.5, 0.1], v => `${v.toFixed(1)}s`, v => set(() => (r.minSilence = v))),
         ...languagePicks(r, set),
         h('div', { className: 'field' }, h('span', {}, 'Templates'),
           h('div', { className: 'pick' },
@@ -530,12 +547,19 @@ function editor(p: Project) {
     }
     show()
     const r = () => p.recipe
+    const field = (name: string, key: 'title' | 'label' | 'ending', hint: string) => {
+      const input = h('input', { type: 'text', value: r()[key] ?? '', placeholder: hint, ariaLabel: name, maxLength: 60, onchange: () => edit(() => (r()[key] = input.value.trim())) })
+      return h('div', { className: 'field' }, h('span', {}, name), input)
+    }
     sheet('Caption', h('div', {},
       pick('Show captions', r().jobs.caption ? 'on' : 'off', { on: 'On', off: 'Off' }, v => edit(() => (r().jobs.caption = v === 'on'))),
       pick('Style', r().captionStyle, { bida: 'Bold', kahon: 'Box', simple: 'Simple' }, v => edit(() => (r().captionStyle = v))),
       slider('Caption height', 1 - r().captionY, [0.1, 0.9, 0.02], v => `${Math.round(v * 100)}%`, v => edit(() => (r().captionY = 1 - v))),
       h('div', { className: 'field' }, h('span', {}, 'Words'), h('p', { className: 'dim small', style: 'margin:0 0 8px' }, 'Tap to correct. Clear the text to remove a line.'), list),
-      h('button', { onclick: add }, 'Add a caption at this time')), { half: true })
+      h('button', { onclick: add }, 'Add a caption at this time'),
+      field('Opening title', 'title', 'Shown for the first 4 seconds'),
+      field('Label', 'label', 'Stays on screen, like #ad'),
+      field('Ending', 'ending', 'Shown for the last 3 seconds, like Link in bio')), { half: true })
   }
 
   /** Camera moves for the tapped picture, or for all of them. */

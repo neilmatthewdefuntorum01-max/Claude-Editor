@@ -1,4 +1,4 @@
-import type { Recipe } from './types'
+import { BPM, type Recipe } from './types'
 
 // Original loops made from oscillators and noise, so exports carry no copyright claims.
 const RATE = 48000
@@ -7,9 +7,9 @@ type Song = { bpm: number; chords: number[][]; bass: string; kick: string; snare
 
 // Patterns are sixteen steps per bar.
 const SONGS: Record<Exclude<Recipe['music'], 'sarili'>, Song> = {
-  lakad: { bpm: 108, chords: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]], bass: 'x..x..x...x.x...', kick: 'x...x...x...x...', snare: '....x.......x..x', hat: '..x...x...x...xx', lead: '0.1.2.1.0.2.1...', wave: 'triangle', pad: 0.035 },
-  lambing: { bpm: 76, chords: [[60, 64, 67, 71], [57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 65]], bass: 'x.......x.......', kick: 'x.........x.....', snare: '........x.......', hat: '....x.......x...', lead: '0...2...1...3...', wave: 'sine', pad: 0.06 },
-  kaba: { bpm: 92, chords: [[50, 53, 57], [50, 53, 57], [46, 50, 53], [49, 52, 57]], bass: 'x.x.x.x.x.x.x.x.', kick: 'x.......x..x....', snare: '............x...', hat: 'x.x.x.x.x.x.x.x.', lead: '0.......2.......', wave: 'sawtooth', pad: 0.045 },
+  lakad: { bpm: BPM.lakad, chords: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]], bass: 'x..x..x...x.x...', kick: 'x...x...x...x...', snare: '....x.......x..x', hat: '..x...x...x...xx', lead: '0.1.2.1.0.2.1...', wave: 'triangle', pad: 0.035 },
+  lambing: { bpm: BPM.lambing, chords: [[60, 64, 67, 71], [57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 65]], bass: 'x.......x.......', kick: 'x.........x.....', snare: '........x.......', hat: '....x.......x...', lead: '0...2...1...3...', wave: 'sine', pad: 0.06 },
+  kaba: { bpm: BPM.kaba, chords: [[50, 53, 57], [50, 53, 57], [46, 50, 53], [49, 52, 57]], bass: 'x.x.x.x.x.x.x.x.', kick: 'x.......x..x....', snare: '............x...', hat: 'x.x.x.x.x.x.x.x.', lead: '0.......2.......', wave: 'sawtooth', pad: 0.045 },
 }
 
 const cache = new Map<string, Promise<AudioBuffer>>()
