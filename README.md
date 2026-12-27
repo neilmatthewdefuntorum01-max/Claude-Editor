@@ -47,6 +47,10 @@ To release, raise `versionName` in `android/app/build.gradle` and push. The buil
 
 [OpenCut](https://github.com/OpenCut-app/OpenCut) (MIT) is a free video editor. It is being rewritten for web, desktop and mobile; until that is ready, the version to use is [OpenCut Classic](https://github.com/opencut-app/opencut-classic), in a browser at [opencut.app](https://opencut.app). Siyam contains none of its code.
 
+## Related open source
+
+[higgsfield](https://github.com/higgsfield-ai/higgsfield) (Apache 2.0) is a framework for training very large AI models across many GPU servers. It is not a video editor or a video generator, and Siyam does not use it.
+
 ## Credits
 
 Inspired by [Concat](https://github.com/jub0t/Concat); none of its code is used here.
