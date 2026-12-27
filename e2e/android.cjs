@@ -96,6 +96,7 @@ async function main() {
     return JSON.stringify({ time: document.querySelector('.transport span').textContent, brightest: max, thumbs: [...document.querySelectorAll('.clip i')].map(i => i.style.backgroundImage.length) })
   })
   for (let i = 0; i < 6; i++) { console.log('seen', await seen()); await sleep(1500) }
+  shot('phone-5b-paused')
   await run(() => { [...document.querySelectorAll('.bar button')].at(-1).click(); document.querySelector('dialog footer button').click() })
   const note = await until('export', () => run(() => { const t = document.querySelector('dialog').innerText; return /Tapos na|Hindi natapos/.test(t) && t }), 240e3).catch(async e => { shot('phone-stuck'); throw e })
   shot('phone-6-exported')
@@ -112,7 +113,7 @@ async function main() {
   adb('shell', 'input', 'keyevent', '4')
   await until('Back goes home', () => run(() => !!document.querySelector('.project')), 10e3)
   // Artifacts need a login to open; the log does not.
-  execFileSync('ffmpeg', ['-y', '-v', 'error', ...['1-home', '3-working', '5-playing', '6-exported'].flatMap(n => ['-i', `${out}phone-${n}.png`]), '-i', out + 'film.png', '-filter_complex', '[0][1][2][3]hstack=4,scale=1400:-1[a];[4]scale=1400:-1[b];[a][b]vstack', '-q:v', '6', out + 'phone.jpg'])
+  execFileSync('ffmpeg', ['-y', '-v', 'error', ...['1-home', '3-working', '5-playing', '5b-paused'].flatMap(n => ['-i', `${out}phone-${n}.png`]), '-i', out + 'film.png', '-filter_complex', '[0][1][2][3]hstack=4,scale=1400:-1[a];[4]scale=1400:-1[b];[a][b]vstack', '-q:v', '6', out + 'phone.jpg'])
   for (const part of readFileSync(out + 'phone.jpg').toString('base64').match(/.{1,4000}/g)) console.log('SCREENS ' + part)
   assert(+p.format.duration > 3 && +p.format.duration < 5.5, 'the pause was cut')
   console.log('OK')
