@@ -12,10 +12,11 @@ An automation video editor for Android. Nine cursors ("siyam" is Tagalog for nin
 | **Script** | Text + pictures or videos (+ a voice recording if you have one) = a video with scenes and captions |
 | **Batch** | One template applied to many videos, saved straight to the gallery |
 | **Free pictures** | Search Wikimedia Commons inside the app. Only CC0 and public domain pictures are shown, so no credit is needed |
+| **3D camera moves** | Push in, pull out, orbit, crane, dolly zoom and crash zoom through a still picture. Depth is measured on the phone |
 | **Styles** | VHS, Thermal, 1-bit and Comic |
 | **By hand** | Split, delete, trim, move, undo, correct captions |
 
-The caption AI (Whisper) downloads once (40 to 248 MB) and works offline after that. It listens for Tagalog / Taglish or English.
+The caption AI (Whisper, 40 to 248 MB) and the depth AI (Depth Anything V2 Small, 27 MB) each download once and work offline after that. It listens for Tagalog / Taglish or English.
 
 ## For developers
 
@@ -31,6 +32,7 @@ npm run build && npx cap sync android && (cd android && ./gradlew assembleReleas
 - `src/cursors.ts`: the nine cursors and what each one waits for
 - `src/render.ts`, `src/mix.ts`: picture and sound, shared by preview and export
 - `src/style.ts`: the picture styles (one WebGL shader)
+- `src/parallax.ts`, `src/depth.ts`: 3D camera moves
 - `src/commons.ts`: free picture search
 - `src/main.ts`: the screens
 - `android/.../GalleryPlugin.java`: saves to the gallery

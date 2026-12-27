@@ -87,7 +87,7 @@ jobs:
             **Install:** tap `Siyam.apk` below, open it, and allow the install. Needs Android 10 or newer and an up-to-date Android System WebView.
 
             **Good to know**
-            - Captions need internet once, to download the AI (40 to 248 MB).
+            - Captions and 3D camera moves each need internet once, to download their AI (40 to 248 MB, and 27 MB).
             - Tested on an Android 15 emulator, not yet on a wide range of phones.
         run: |
           version=$(sed -n 's/.*versionName "\(.*\)"/\1/p' android/app/build.gradle)

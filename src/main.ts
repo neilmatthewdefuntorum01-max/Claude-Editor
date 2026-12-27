@@ -2,15 +2,16 @@ import '@fontsource/anton'
 import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/figtree'
 import './style.css'
-import { buildScenes, layout, pickKeywords, replaceWords, splitScript, spreadWords, totalOf } from './auto'
+import { buildScenes, layout, moveCamera, pickKeywords, replaceWords, splitScript, spreadWords, totalOf } from './auto'
 import { type Found, download, searchPictures } from './commons'
 import { CURSORS, type State, autoEdit } from './cursors'
+import { makeDepth } from './depth'
 import { type Quality, exportVideo } from './export'
 import { analyseAudio, closeAll, importFile, thumbnails } from './media'
 import { keepAwake, saveVideo } from './native'
 import { Player } from './player'
 import { type Template, deleteProject, listProjects, loadTemplates, saveProject, saveTemplates } from './store'
-import { DEFAULT_RECIPE, JOBS, type Job, type Media, type Project, type Recipe, many, mediaOf, uid } from './types'
+import { DEFAULT_RECIPE, JOBS, type Job, type Media, type Move, type Project, type Recipe, many, mediaOf, uid } from './types'
 import { arrow, chooseFiles, clock, h, icon, pick, problem, sheet, slider, toast } from './ui'
 import { MODEL_MB } from './whisper'
 
@@ -537,12 +538,36 @@ function editor(p: Project) {
       h('button', { onclick: add }, 'Add a caption at this time')), { half: true })
   }
 
+  /** Camera moves for the tapped picture, or for all of them. */
+  function movePick() {
+    const isPicture = (id: string) => mediaOf(p, id).kind === 'image'
+    const all = p.clips.filter(c => isPicture(c.media))
+    if (!all.length) return
+    const one = all.find(c => c.id === selected)
+    const used = new Set((one ? [one] : all).map(c => c.move ?? 'none'))
+    let latest = 0
+    return pick(one ? '3D camera move for this picture' : '3D camera move for pictures', used.size > 1 ? 'mixed' : [...used][0],
+      { none: 'None', ...(one ? {} : { mixed: 'Mixed' }), push: 'Push in', pull: 'Pull out', orbit: 'Orbit', crane: 'Crane', dolly: 'Dolly zoom', crash: 'Crash zoom' } as Record<Move | 'none' | 'mixed', string>,
+      v => void (async () => {
+        const mine = ++latest
+        const media = new Set((one ? [one] : all).map(c => mediaOf(p, c.media)))
+        if (v !== 'none') for (const m of media) await makeDepth(m, toast)
+        if (mine !== latest || !view.isConnected) return
+        edit(() => {
+          if (one) p.clips = p.clips.map(c => (c.id === one.id ? moveCamera([c], isPicture, v)[0] : c))
+          else { p.clips = moveCamera(p.clips, isPicture, v); p.recipe.move = v }
+        })
+        document.getElementById('toast')!.classList.remove('on')
+      })().catch(problem))
+  }
+
   function lookSheet() {
     const r = () => p.recipe
     sheet('Look', h('div', {},
       pick('Shape', r().aspect, { '9:16': '9:16', '4:5': '4:5', '1:1': '1:1', '16:9': '16:9' }, v => edit(() => (r().aspect = v))),
       pick("When it doesn't fit", r().fit, { blur: 'Blurred background', cover: 'Fill the screen' }, v => edit(() => (r().fit = v))),
       pick('Style', r().style ?? 'none', { none: 'None', vhs: 'VHS', thermal: 'Thermal', onebit: '1-bit', comic: 'Comic' }, v => edit(() => (r().style = v))),
+      movePick(),
       pick('Transition', r().transition, { pop: 'Pop', flash: 'Flash', dip: 'Dip to black', none: 'None' }, v => edit(() => {
         r().transition = v
         r().jobs.transition = v !== 'none'

@@ -1,10 +1,15 @@
-import { type Line, type Placed, clipAt, totalOf } from './auto'
-import { firstPicture, frameSink, open } from './media'
+import { type Line, type Placed, camera, clipAt, totalOf } from './auto'
+import { depthOf, firstPicture, frameSink, open } from './media'
+import { parallax } from './parallax'
 import { stylize } from './style'
-import { ASPECTS, type Project, mediaOf } from './types'
+import { ASPECTS, type Media, type Project, mediaOf } from './types'
 
 export const FPS = 30
-export type Frame = { image: CanvasImageSource; w: number; h: number }
+export type Frame = { image: CanvasImageSource; w: number; h: number; depth?: ImageBitmap }
+
+export async function picture(m: Media): Promise<Frame> {
+  return { image: (await open(m)).image!, w: m.w, h: m.h, depth: await depthOf(m) }
+}
 
 /** Width to decode a clip at: enough for the output, never more than the file has. */
 export function decodeWidth(p: Project, mediaId: string, scale: number) {
@@ -30,8 +35,8 @@ export async function* frames(p: Project, placed: Placed[], first: number, scale
   async function* play(r: Run) {
     const m = mediaOf(p, r.media)
     if (m.kind === 'image') {
-      const image = (await open(m)).image!
-      for (const n of r.ns) yield { n, frame: { image, w: m.w, h: m.h } }
+      const frame = await picture(m)
+      for (const n of r.ns) yield { n, frame }
       return
     }
     const sink = await frameSink(m, decodeWidth(p, r.media, scale))
@@ -86,11 +91,19 @@ export function draw(ctx: Ctx, p: Project, placed: Placed[], lines: Line[], t: n
       ctx.globalAlpha = 1
     }
     let z = 1
-    if (jobs.zoom) z += clip.zoom + (m.kind === 'image' ? 0.1 : 0.03) * (since / Math.max(0.1, end - start))
+    const deep = clip.move && frame.depth
+    if (jobs.zoom && !deep) z += clip.zoom + (m.kind === 'image' ? 0.1 : 0.03) * (since / Math.max(0.1, end - start))
     if (trans === 'pop') z *= 1 + 0.18 * (1 - ease(since / 0.28))
     const s = (fit === 'cover' || near ? cover : contain) * z
     // Faces sit above centre, so zoom around there.
-    ctx.drawImage(frame.image, (W - frame.w * s) / 2, (H - frame.h * s) * (fit === 'cover' || near ? 0.42 : 0.5), frame.w * s, frame.h * s)
+    const w = frame.w * s, h = frame.h * s, x = (W - w) / 2, y = (H - h) * (fit === 'cover' || near ? 0.42 : 0.5)
+    if (deep) {
+      // Only the part on screen is worth drawing.
+      const left = Math.max(0, x), top = Math.max(0, y), wide = Math.min(W, x + w) - left, high = Math.min(H, y + h) - top
+      const k = ctx.canvas.width / W
+      const seen = parallax(frame.image as ImageBitmap, deep, camera(clip.move!, since, end - start), [(left - x) / w, 1 - (top + high - y) / h, wide / w, high / h], Math.round(wide * k), Math.round(high * k))
+      ctx.drawImage(seen, left, top, wide, high)
+    } else ctx.drawImage(frame.image, x, y, w, h)
     ctx.filter = 'none'
     const { style } = p.recipe
     if (style && style !== 'none') ctx.drawImage(stylize(ctx.canvas, style, Math.round(t * FPS), ctx.canvas.width / W), 0, 0, W, H)

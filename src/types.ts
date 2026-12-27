@@ -26,10 +26,14 @@ export type Clip = {
   /** Punch-in amount, 0 = none. */
   zoom: number
   transition: Transition
+  /** How the camera travels through a picture, once its depth is known. */
+  move?: Move
   /** Script scenes carry their own text; other clips caption from their media's words. */
   text?: string
   muted?: boolean
 }
+export const MOVES = ['push', 'orbit', 'crane', 'dolly', 'pull', 'crash'] as const
+export type Move = (typeof MOVES)[number]
 export type Transition = 'none' | 'flash' | 'dip' | 'pop'
 export const ASPECTS = { '9:16': [1080, 1920], '1:1': [1080, 1080], '4:5': [1080, 1350], '16:9': [1920, 1080] } as const
 export type Aspect = keyof typeof ASPECTS
@@ -48,6 +52,8 @@ export type Recipe = {
   /** Pauses longer than this many seconds are cut. */
   minSilence: number
   zoom: number
+  /** For pictures; missing in projects saved before 3D moves existed. */
+  move?: Move | 'none' | 'mixed'
   transition: Transition
   captionStyle: 'bida' | 'kahon' | 'simple'
   captionY: number
@@ -73,7 +79,7 @@ export type Project = {
 
 export const DEFAULT_RECIPE: Recipe = {
   jobs: { cut: true, caption: true, highlight: true, zoom: true, frame: true, transition: true, color: true, music: true, level: true },
-  aspect: '9:16', fit: 'blur', minSilence: 0.5, zoom: 0.12, transition: 'pop',
+  aspect: '9:16', fit: 'blur', minSilence: 0.5, zoom: 0.12, move: 'mixed', transition: 'pop',
   captionStyle: 'bida', captionY: 0.72, language: 'tagalog', model: 'base',
   music: 'lakad', musicVolume: 0.25,
 }

@@ -26,6 +26,20 @@ export function closeAll() {
   for (const o of opened.values()) o.then(x => x.image?.close()).catch(() => {})
   opened.clear()
   thumbs.clear()
+  for (const d of depths.values()) d.then(x => x?.close()).catch(() => {})
+  depths.clear()
+}
+
+const depths = new Map<string, Promise<ImageBitmap | undefined>>()
+/** How near each part of a picture is, bright being near, if it was ever measured. */
+export function depthOf(m: Media) {
+  let d = depths.get(m.id)
+  if (!d) depths.set(m.id, (d = readFile('media', `${m.id}.depth`).then(createImageBitmap).catch(() => undefined)))
+  return d
+}
+export async function saveDepth(m: Media, map: Blob) {
+  await writeFile('media', `${m.id}.depth`, map)
+  depths.delete(m.id)
 }
 
 /** Checks a picked file is something this phone can decode, then copies it into the app. */

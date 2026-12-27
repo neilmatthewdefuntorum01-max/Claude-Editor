@@ -1,7 +1,7 @@
 import { type Line, type Placed, captionLines, clipAt, layout, totalOf } from './auto'
-import { firstPicture, frameSink, open } from './media'
+import { firstPicture, frameSink } from './media'
 import { mix } from './mix'
-import { FPS, type Frame, decodeWidth, draw, frames } from './render'
+import { FPS, type Frame, decodeWidth, draw, frames, picture } from './render'
 import { ASPECTS, type Project, mediaOf } from './types'
 
 const SCALE = 0.5
@@ -53,10 +53,10 @@ export class Player {
         if (!here) { this.paint(null); continue }
         const m = mediaOf(this.p, here.clip.media)
         const at = here.clip.in + t - here.start
-        const key = `${m.id} ${at.toFixed(3)} ${this.p.recipe.aspect} ${this.p.recipe.fit}`
+        const key = `${m.id} ${at.toFixed(3)} ${this.p.recipe.aspect} ${this.p.recipe.fit} ${here.clip.move}`
         if (this.still?.key !== key) {
           let frame: Frame | null = null
-          if (m.kind === 'image') frame = { image: (await open(m)).image!, w: m.w, h: m.h }
+          if (m.kind === 'image') frame = await picture(m)
           else {
             const f = await (await frameSink(m, decodeWidth(this.p, m.id, SCALE), 0)).getCanvas(Math.max(at, await firstPicture(m)))
             if (f) frame = { image: f.canvas, w: f.canvas.width, h: f.canvas.height }

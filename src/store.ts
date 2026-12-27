@@ -40,7 +40,7 @@ export async function listProjects(): Promise<Project[]> {
 export async function deleteProject(p: Project) {
   await chain
   await removeFile('projects', p.id + '.json')
-  for (const m of p.media) await removeFile('media', m.id)
+  for (const m of p.media) { await removeFile('media', m.id); await removeFile('media', `${m.id}.depth`) }
 }
 
 export type Template = { name: string; recipe: Recipe }

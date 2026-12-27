@@ -1,4 +1,4 @@
-import { type Clip, type Look, type Media, type Project, type Range, type Word, mediaOf, uid } from './types'
+import { type Clip, type Look, MOVES, type Media, type Move, type Project, type Range, type Word, mediaOf, uid } from './types'
 
 /** Envelope hops per second. */
 export const HOPS = 100
@@ -267,4 +267,35 @@ export function captionWindows(speech: Range[], max = 28): Range[] {
     out.push([a, b])
   }
   return out
+}
+
+/** Where the camera stands: right, up and forward from where the photo was taken. `lens` 1 keeps the subject the same size. */
+export type Camera = { x: number; y: number; z: number; lens: number }
+export function camera(move: Move, since: number, length: number): Camera {
+  const u = Math.min(1, Math.max(0, since / Math.max(0.1, length)))
+  const s = u * u * (3 - 2 * u)
+  const at = (x: number, y: number, z: number, lens = 0) => ({ x, y, z, lens })
+  switch (move) {
+    case 'push': return at(0, 0, 0.4 * u)
+    case 'pull': return at(0, 0, 0.4 * (1 - u))
+    case 'crash': return at(0, 0, 0.42 * (1 - (1 - Math.min(1, since / 0.7)) ** 4) + 0.06 * u)
+    case 'orbit': return at(0.08 * (2 * s - 1), 0, 0.1)
+    case 'crane': return at(0, 0.075 * (1 - 2 * s), 0.06 + 0.1 * u)
+    case 'dolly': return at(0, 0, 0.42 * s, 1)
+  }
+}
+/** Gives picture clips a camera move; 'mixed' takes the moves in turn. */
+export function moveCamera(clips: Clip[], isPicture: (media: string) => boolean, move: Move | 'none' | 'mixed'): Clip[] {
+  let n = 0
+  return clips.map(c => (isPicture(c.media) ? { ...c, move: move === 'none' ? undefined : move === 'mixed' ? MOVES[n++ % MOVES.length] : move } : c))
+}
+
+/** Grows whatever is near by a few pixels, so hair and soft edges travel with their owner and not with the background. */
+export function widen(d: Uint8Array, w: number, h: number, by: number) {
+  const pass = (from: Uint8Array, step: number, place: (i: number) => number, size: number) => from.map((_, i) => {
+    let max = 0
+    for (let k = -by; k <= by; k++) { const at = place(i) + k; if (at >= 0 && at < size) max = Math.max(max, from[i + k * step]) }
+    return max
+  })
+  return pass(pass(d, 1, i => i % w, w), w, i => Math.floor(i / w), h)
 }

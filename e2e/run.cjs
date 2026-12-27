@@ -17,13 +17,13 @@ if (!existsSync(out + 'quiet.webm')) ff('-f', 'lavfi', '-i', 'mandelbrot=s=720x1
 if (!existsSync(out + 'photo.jpg')) ff('-f', 'lavfi', '-i', 'gradients=s=1600x1066:c0=0x224466:c1=0xee9944:d=1', '-frames:v', '1', out + 'photo.jpg')
 
 const part = process.argv[2]
+const port = '4199'
 if (!part) {
+  const server = spawn('node', ['node_modules/vite/bin/vite.js', 'preview', '--port', port, '--strictPort'], { cwd: __dirname + '/..', stdio: 'ignore' })
   const runs = ['auto', 'script'].map(p => new Promise(ok => spawn(process.execPath, [__filename, p], { stdio: 'inherit' }).on('exit', ok)))
-  return void Promise.all(runs).then(codes => process.exit(codes.every(c => c === 0) ? 0 : 1))
+  return void Promise.all(runs).then(codes => (server.kill(), process.exit(codes.every(c => c === 0) ? 0 : 1)))
 }
-const port = part === 'auto' ? '4199' : '4198'
 const captions = !!process.env.CAPTIONS
-const server = spawn('node', ['node_modules/vite/bin/vite.js', 'preview', '--port', port, '--strictPort'], { cwd: __dirname + '/..', stdio: 'ignore' })
 const step = s => console.log(`${((Date.now() - began) / 1000).toFixed(1)}s  ${s}`)
 const began = Date.now()
 
@@ -122,6 +122,8 @@ const began = Date.now()
   await page.locator('textarea').fill('Do you know why the sea is salty? Rain carries salt from 1000 mountains.\nSo please never drink it!')
   await files(() => button('Choose files').click(), 'quiet.webm')
   // The real service is tried in the phone test; here its answers are canned.
+  // Without internet pictures get a flat zoom; CAPTIONS=1 uses the real depth model.
+  if (!captions) await page.route('https://huggingface.co/**', r => r.abort())
   const cors = { 'access-control-allow-origin': '*' }
   await page.route('https://commons.wikimedia.org/**', r => r.fulfill({ headers: cors, json: { query: { pages: { 1: { title: 'File:Sea.jpg', index: 1, imageinfo: [{ url: 'https://upload.wikimedia.org/sea.jpg', thumburl: 'https://upload.wikimedia.org/330px-sea.jpg', width: 1600, mime: 'image/jpeg', extmetadata: { LicenseShortName: { value: 'CC0' } } }] } } } } }))
   await page.route('https://upload.wikimedia.org/**', r => r.fulfill({ headers: cors, path: out + 'photo.jpg' }))
@@ -135,11 +137,14 @@ const began = Date.now()
   await shot('7-script')
   await button('Build video').click()
   await button('Watch').waitFor({ timeout: 60e3 })
+  const zoomed = await page.locator('.crew li').nth(3).innerText()
   await button('Watch').click()
   await page.waitForTimeout(1200)
   await button('Pause').click()
   await shot('8-script-done')
   assert.equal(await page.locator('.clip').count(), 4) // three scenes; the 5s video starts over inside the last one
+  console.log('  zoom:', zoomed)
+  assert.match(zoomed, captions ? /1 3D move/ : /Flat zoom/)
   const s = await exported('script.mp4')
   step(`script video ${s.duration}s`)
 
@@ -155,4 +160,4 @@ const began = Date.now()
   assert.deepEqual(errors, [])
   await browser.close()
   console.log('OK', part)
-})().then(() => 0, e => (console.error(e), 1)).then(code => { server.kill(); process.exit(code) })
+})().then(() => 0, e => (console.error(e), 1)).then(code => process.exit(code))

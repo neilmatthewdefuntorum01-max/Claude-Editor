@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
-import { HOPS, buildScenes, captionLines, captionWindows, clipAt, cutSilence, duck, findSpeech, groupLines, layout, pickKeywords, placeTransitions, replaceWords, snapToSpeech, spreadWords, totalOf } from './auto'
+import { HOPS, buildScenes, camera, captionLines, captionWindows, clipAt, cutSilence, duck, findSpeech, groupLines, layout, moveCamera, pickKeywords, placeTransitions, replaceWords, snapToSpeech, spreadWords, totalOf, widen } from './auto'
 import { readPages } from './commons'
-import { type Clip, DEFAULT_RECIPE, type Media, type Project } from './types'
+import { type Clip, DEFAULT_RECIPE, MOVES, type Media, type Project } from './types'
 
 const env = (...parts: [sec: number, db: number][]) => Float32Array.from(parts.flatMap(([s, d]) => Array(Math.round(s * HOPS)).fill(d)))
 const clip = (o: Partial<Clip> = {}): Clip => ({ id: 'c', media: 'm', in: 0, out: 10, zoom: 0, transition: 'none', ...o })
@@ -81,4 +81,14 @@ test('only free pictures that are big enough are offered', () => {
     { title: 'Sea 2', thumb: 'https://x/thumb/330px-2.jpg', full: 'https://x/2.jpg' },
   ])
   expect(readPages(undefined)).toEqual([])
+})
+test('camera moves go to pictures only, and never travel past the nearest thing', () => {
+  const clips = ['a', 'v', 'a', 'a'].map(media => clip({ media }))
+  expect(moveCamera(clips, id => id === 'a', 'mixed').map(c => c.move)).toEqual(['push', undefined, 'orbit', 'crane'])
+  expect(moveCamera(moveCamera(clips, id => id === 'a', 'orbit'), id => id === 'a', 'none').some(c => c.move)).toBe(false)
+  for (const m of MOVES) for (const t of [-1, 0, 0.5, 2, 9]) expect(camera(m, t, 3).z).toBeLessThan(0.6)
+})
+test('near things grow by a few pixels in the depth map, without wrapping round the edges', () => {
+  const d = new Uint8Array(20); d[4] = 9 // 5 wide, 4 high, top right corner
+  expect([...widen(d, 5, 4, 1)]).toEqual([0, 0, 0, 9, 9, 0, 0, 0, 9, 9, ...Array(10).fill(0)])
 })

@@ -1,10 +1,9 @@
 // Shaders adapted from Lemo-Opuscar (https://github.com/lemomo-ai/lemo-opuscar), MIT, see public/lemo-opuscar-license.txt:
 // VHS from core/post/crt.js, Thermal from styles/thermal-camera, 1-bit from styles/one-bit-dither, Comic from styles/halftone-dossier.
+import { type Gl, paint, painter, texture } from './gl'
 import type { Style } from './types'
 
 const MODES: Style[] = ['vhs', 'thermal', 'onebit', 'comic']
-const VS = `#version 300 es
-in vec2 p; void main(){ gl_Position = vec4(p, 0, 1); }`
 const FS = `#version 300 es
 precision highp float;
 out vec4 o;
@@ -73,45 +72,17 @@ void main(){
   o = vec4(clamp(mode==0 ? vhs(P) : mode==1 ? thermal(P) : mode==2 ? onebit(P) : comic(P), 0., 1.), 1);
 }`
 
-let made: { gl: WebGL2RenderingContext; set: Record<'res' | 'k' | 'frame' | 'mode', WebGLUniformLocation | null> } | undefined
-
-function setUp() {
-  const gl = new OffscreenCanvas(1, 1).getContext('webgl2', { antialias: false, alpha: false })
-  if (!gl) throw new Error("This phone can't draw styles. Set Style to None in Look.")
-  const program = gl.createProgram()!
-  for (const [type, source] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]] as const) {
-    const s = gl.createShader(type)!
-    gl.shaderSource(s, source)
-    gl.compileShader(s)
-    gl.attachShader(program, s)
-  }
-  gl.bindAttribLocation(program, 0, 'p')
-  gl.linkProgram(program)
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error("This phone can't draw styles. Set Style to None in Look.")
-  gl.useProgram(program)
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-  gl.enableVertexAttribArray(0)
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
-  const u = (n: string) => gl.getUniformLocation(program, n)
-  return { gl, set: { res: u('res'), k: u('k'), frame: u('frame'), mode: u('mode') } }
-}
+let made: Gl | undefined
 
 /** Redraws a picture in a style. The result is valid until the next call. */
 export function stylize(source: HTMLCanvasElement | OffscreenCanvas, style: Style, frame: number, scale: number): OffscreenCanvas {
-  if (!made || made.gl.isContextLost()) made = setUp()
-  const { gl, set } = made
+  if (!made || made.gl.isContextLost()) texture((made = painter(FS)).gl, 0)
+  const { gl, at } = made
   const { width, height } = source
-  if (gl.canvas.width !== width || gl.canvas.height !== height) Object.assign(gl.canvas, { width, height })
-  gl.viewport(0, 0, width, height)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
-  gl.uniform2f(set.res, width, height)
-  gl.uniform1f(set.k, scale)
-  gl.uniform1f(set.frame, frame)
-  gl.uniform1i(set.mode, MODES.indexOf(style))
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-  return gl.canvas as OffscreenCanvas
+  gl.uniform2f(at('res'), width, height)
+  gl.uniform1f(at('k'), scale)
+  gl.uniform1f(at('frame'), frame)
+  gl.uniform1i(at('mode'), MODES.indexOf(style))
+  return paint(made, width, height)
 }

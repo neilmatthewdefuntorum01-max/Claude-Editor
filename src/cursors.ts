@@ -1,4 +1,5 @@
-import { cutSilence, pickKeywords, placeTransitions, punchIn } from './auto'
+import { cutSilence, moveCamera, pickKeywords, placeTransitions, punchIn } from './auto'
+import { makeDepth } from './depth'
 import { analyseAudio, analyseLook } from './media'
 import { song } from './music'
 import { ASPECTS, type Aspect, type Job, type Project, many, mediaOf } from './types'
@@ -8,7 +9,7 @@ export const CURSORS: Record<Job, { name: string; does: string; color: string }>
   cut: { name: 'Cut', does: 'Removes the silent parts', color: '#FF6B5E' },
   caption: { name: 'Caption', does: 'Writes down what is said', color: '#FFC21A' },
   highlight: { name: 'Highlight', does: 'Colors the important words', color: '#7CF5C4' },
-  zoom: { name: 'Zoom', does: 'Moves closer at each cut', color: '#5FC3FF' },
+  zoom: { name: 'Zoom', does: 'Moves closer at each cut, and in 3D through pictures', color: '#5FC3FF' },
   frame: { name: 'Frame', does: 'Shapes the video for phones', color: '#C79BFF' },
   transition: { name: 'Transition', does: 'Smooths the change between scenes', color: '#FF8FC7' },
   color: { name: 'Color', does: 'Improves light and color', color: '#FF9D42' },
@@ -93,7 +94,25 @@ export async function autoEdit(p: Project, report: Report, changed: () => void, 
       for (const m of spoken) if (p.words[m.id]) n += (p.words[m.id] = pickKeywords(p.words[m.id])).filter(w => w.key).length
       return n ? `${many(n, 'word')} highlighted` : 'Highlight ready'
     }),
-    start('zoom', 3, async () => { await cut; p.clips = punchIn(p.clips, p.recipe.zoom); return p.clips.length > 1 ? many(Math.floor(p.clips.length / 2), 'zoom') : 'Slow zoom in' }),
+    start('zoom', 3, async () => { 
+      await cut
+      p.clips = punchIn(p.clips, p.recipe.zoom)
+      const { move = 'none' } = p.recipe
+      const pictures = p.media.filter(m => m.kind === 'image' && p.clips.some(c => c.media === m.id))
+      if (pictures.length && move !== 'none') {
+        changed()
+        try {
+          for (const [i, m] of pictures.entries()) await makeDepth(m, text => { if (!signal.aborted) report('zoom', 'working', pictures.length > 1 ? `${text} (${i + 1} of ${pictures.length})` : text) })
+        } catch (e) {
+          console.warn(e, (e as Error).cause)
+          return `Flat zoom. ${e instanceof Error ? e.message : ''}`
+        }
+        signal.throwIfAborted()
+        p.clips = moveCamera(p.clips, id => mediaOf(p, id).kind === 'image', move)
+        return many(p.clips.filter(c => c.move).length, '3D move')
+      }
+      return p.clips.length > 1 ? many(Math.floor(p.clips.length / 2), 'zoom') : 'Slow zoom in'
+    }),
     start('frame', 4, async () => `${p.recipe.aspect}, ${p.recipe.fit === 'blur' ? 'blurred background' : 'fills the screen'}`),
     start('transition', 5, async () => {
       await cut
