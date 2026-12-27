@@ -62,7 +62,9 @@ async function main() {
     const file = new File(parts, 'subok.webm', { type: r.mimeType })
     HTMLInputElement.prototype.click = function () { const t = new DataTransfer(); t.items.add(file); this.files = t.files; this.dispatchEvent(new Event('change')) }
     document.querySelector('.start.main').click()
-    const enc = {}
+    const probe = Object.assign(document.createElement('video'), { src: URL.createObjectURL(file), muted: true })
+    await new Promise(ok => { probe.onloadeddata = ok; probe.load() })
+    const enc = { first: probe.currentTime }
     for (const codec of ['avc1.640028', 'hvc1.1.6.L120.90']) enc[codec] = (await VideoEncoder.isConfigSupported({ codec, width: 1080, height: 1920, bitrate: 9e6 })).supported
     enc.aac = (await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 160e3 })).supported
     return JSON.stringify({ size: file.size, type: r.mimeType, enc })
@@ -87,6 +89,13 @@ async function main() {
   const time = await run(() => document.querySelector('.transport span').textContent)
   console.log('played to', time)
   assert.notEqual(time, '0:00.0')
+  const seen = () => run(() => {
+    const c = document.querySelector('.stage canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+    let max = 0
+    for (let i = 0; i < d.length; i += 4) max = Math.max(max, d[i], d[i + 1], d[i + 2])
+    return JSON.stringify({ time: document.querySelector('.transport span').textContent, brightest: max, thumbs: [...document.querySelectorAll('.clip i')].map(i => i.style.backgroundImage.length) })
+  })
+  for (let i = 0; i < 6; i++) { console.log('seen', await seen()); await sleep(1500) }
   await run(() => { [...document.querySelectorAll('.bar button')].at(-1).click(); document.querySelector('dialog footer button').click() })
   const note = await until('export', () => run(() => { const t = document.querySelector('dialog').innerText; return /Tapos na|Hindi natapos/.test(t) && t }), 240e3).catch(async e => { shot('phone-stuck'); throw e })
   shot('phone-6-exported')
@@ -96,12 +105,14 @@ async function main() {
   console.log(p.streams.map(s => `${s.codec_name} ${s.width ?? ''}x${s.height ?? ''} ${s.duration}`).join('\n'))
   execFileSync('ffmpeg', ['-v', 'error', '-xerror', '-i', out + 'phone.mp4', '-f', 'null', '-'])
   assert(p.streams.some(s => s.width === 1080 && s.height === 1920) && p.streams.some(s => s.codec_type === 'audio'))
+  console.log('first picture at', String(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', '-read_intervals', '%+#1', out + 'phone.mp4'])).trim())
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', out + 'phone.mp4', '-vf', 'fps=2,scale=175:-1,tile=8x1', '-frames:v', '1', out + 'film.png'])
   adb('shell', 'input', 'keyevent', '4')
   await until('Back closes the sheet', () => run(() => !document.querySelector('dialog') && !!document.querySelector('.editor')), 10e3)
   adb('shell', 'input', 'keyevent', '4')
   await until('Back goes home', () => run(() => !!document.querySelector('.project')), 10e3)
   // Artifacts need a login to open; the log does not.
-  execFileSync('ffmpeg', ['-y', '-v', 'error', ...['1-home', '3-working', '5-playing', '6-exported'].flatMap(n => ['-i', `${out}phone-${n}.png`]), '-filter_complex', 'hstack=4,scale=1400:-1', '-q:v', '6', out + 'phone.jpg'])
+  execFileSync('ffmpeg', ['-y', '-v', 'error', ...['1-home', '3-working', '5-playing', '6-exported'].flatMap(n => ['-i', `${out}phone-${n}.png`]), '-i', out + 'film.png', '-filter_complex', '[0][1][2][3]hstack=4,scale=1400:-1[a];[4]scale=1400:-1[b];[a][b]vstack', '-q:v', '6', out + 'phone.jpg'])
   for (const part of readFileSync(out + 'phone.jpg').toString('base64').match(/.{1,4000}/g)) console.log('SCREENS ' + part)
   assert(+p.format.duration > 3 && +p.format.duration < 5.5, 'the pause was cut')
   console.log('OK')

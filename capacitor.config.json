@@ -2,5 +2,10 @@
   "appId": "app.siyam.editor",
   "appName": "Siyam",
   "webDir": "dist",
-  "backgroundColor": "#17120f"
+  "backgroundColor": "#17120f",
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    }
+  }
 }
