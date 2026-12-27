@@ -1,6 +1,6 @@
 # Siyam
 
-An automation video editor for Android. Nine cursors ("siyam" is Tagalog for nine) edit your video at the same time, entirely on the phone. No uploads, no account, no watermark.
+An automation video editor for Android. Nine cursors ("siyam" is Tagalog for nine) edit your video at the same time, entirely on the phone. No uploads, no account, no watermark. A free picture search sends only your search words to Wikimedia.
 
 **Install:** on your phone, download [Siyam.apk](../../releases/latest/download/Siyam.apk), open it, and allow the install. Needs Android 10 or newer and an up-to-date Android System WebView.
 
@@ -11,6 +11,8 @@ An automation video editor for Android. Nine cursors ("siyam" is Tagalog for nin
 | **Auto Edit** | Nine cursors: Cut (silence), Caption, Highlight, Zoom, Frame (shape), Transition, Color, Music, Volume (voice) |
 | **Script** | Text + pictures or videos (+ a voice recording if you have one) = a video with scenes and captions |
 | **Batch** | One template applied to many videos, saved straight to the gallery |
+| **Free pictures** | Search Wikimedia Commons inside the app. Only CC0 and public domain pictures are shown, so no credit is needed |
+| **Styles** | VHS, Thermal, 1-bit and Comic |
 | **By hand** | Split, delete, trim, move, undo, correct captions |
 
 The caption AI (Whisper) downloads once (40 to 248 MB) and works offline after that. It listens for Tagalog / Taglish or English.
@@ -28,6 +30,8 @@ npm run build && npx cap sync android && (cd android && ./gradlew assembleReleas
 - `src/auto.ts`: every editing decision, as pure functions
 - `src/cursors.ts`: the nine cursors and what each one waits for
 - `src/render.ts`, `src/mix.ts`: picture and sound, shared by preview and export
+- `src/style.ts`: the picture styles (one WebGL shader)
+- `src/commons.ts`: free picture search
 - `src/main.ts`: the screens
 - `android/.../GalleryPlugin.java`: saves to the gallery
 
@@ -36,3 +40,5 @@ To release, raise `versionName` in `android/app/build.gradle` and push. The buil
 `sideload.keystore` is public on purpose, so new builds install over old ones. Use your own private key before publishing to the Play Store.
 
 Inspired by [Concat](https://github.com/jub0t/Concat); none of its code is used here.
+
+The styles are adapted from [Lemo-Opuscar](https://github.com/lemomo-ai/lemo-opuscar) by Lemomo (LemoLab), MIT ([license](public/lemo-opuscar-license.txt)).

@@ -3,6 +3,7 @@ import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/figtree'
 import './style.css'
 import { buildScenes, layout, pickKeywords, replaceWords, splitScript, spreadWords, totalOf } from './auto'
+import { type Found, download, searchPictures } from './commons'
 import { CURSORS, type State, autoEdit } from './cursors'
 import { type Quality, exportVideo } from './export'
 import { analyseAudio, closeAll, importFile, thumbnails } from './media'
@@ -84,13 +85,57 @@ async function startAuto() {
   editor(p).cursorSheet()
 }
 
+// ---------------------------------------------------------------- Free pictures
+
+function freePictures(onFiles: (f: File[]) => void) {
+  const chosen = new Map<string, Found>()
+  const input = h('input', { type: 'text', placeholder: 'Search in English, like sunset or market', ariaLabel: 'Search pictures', enterKeyHint: 'search' })
+  const note = h('p', { className: 'dim small', style: 'margin:0' }, 'From Wikimedia Commons. Only pictures that are free to use without credit are shown. Your search words are sent to Wikimedia.')
+  const grid = h('div', { className: 'found' })
+  const search = h('button', { type: 'submit' }, 'Search')
+  const go = h('button', { className: 'main', disabled: true, onclick: () => use().catch(problem).finally(count) })
+  const count = () => { go.disabled = !chosen.size; go.textContent = chosen.size ? `Use ${many(chosen.size, 'picture')}` : 'Tap the pictures you want' }
+  async function find() {
+    if (!input.value.trim()) return
+    input.blur()
+    search.disabled = true
+    try {
+      const found = await searchPictures(input.value.trim())
+      note.textContent = found.length ? `${many(found.length, 'picture')} found.` : 'Nothing found. Try a simpler word.'
+      // Chosen pictures stay in view, so several searches can be combined.
+      grid.replaceChildren(...[...chosen.values(), ...found.filter(f => !chosen.has(f.full))].map(f => {
+        const b = h('button', { ariaPressed: String(chosen.has(f.full)), ariaLabel: f.title, onclick: () => {
+          if (!chosen.delete(f.full)) chosen.set(f.full, f)
+          b.ariaPressed = String(chosen.has(f.full))
+          count()
+        } }, h('img', { src: f.thumb, alt: '', loading: 'lazy' }))
+        return b
+      }))
+    } finally { search.disabled = false }
+  }
+  async function use() {
+    go.disabled = true
+    const files: File[] = []
+    for (const f of chosen.values()) {
+      go.textContent = `Downloading ${files.length + 1} of ${chosen.size}…`
+      files.push(await download(f))
+    }
+    if (!d.open) return
+    d.close()
+    onFiles(files)
+  }
+  count()
+  const d = sheet('Free pictures', h('div', {},
+    h('form', { className: 'row', onsubmit: (e: Event) => { e.preventDefault(); find().catch(problem) } }, input, search), note, grid), { footer: h('footer', {}, go) })
+}
+
 // ---------------------------------------------------------------- Script to video
 
 function scriptSheet() {
   let files: File[] = [], voice: File | undefined, rec: MediaRecorder | undefined
   const text = h('textarea', { placeholder: 'One scene per sentence.\nExample: Do you know why the sea is salty?', ariaLabel: 'Script' })
   const count = h('p', { className: 'dim small', style: 'margin:0' })
-  const pickMedia = h('button', { onclick: async () => { const f = await chooseFiles('video/*,image/*'); if (f.length) files = f; update() } })
+  const pickMedia = h('button', { className: 'grow', onclick: async () => { const f = await chooseFiles('video/*,image/*'); if (f.length) files = f; update() } })
   const pickVoice = h('button', { className: 'grow', onclick: async () => { voice = (await chooseFiles('audio/*,video/*', false))[0] ?? voice; update() } }, 'Choose audio')
   const record = h('button', { className: 'grow', onclick: () => toggleRecord().catch(() => toast('Allow the microphone to record.')) })
   const voiceNote = h('p', { className: 'dim small', style: 'margin:6px 0 0' })
@@ -98,7 +143,7 @@ function scriptSheet() {
   const update = () => {
     const n = splitScript(text.value).length
     count.textContent = n ? many(n, 'scene') : 'Each line or sentence becomes one scene.'
-    pickMedia.textContent = files.length ? `${many(files.length, 'file')} chosen. Change` : 'Choose pictures or videos'
+    pickMedia.textContent = files.length ? `${many(files.length, 'file')} chosen. Change` : 'Choose files'
     record.textContent = rec ? 'Stop recording' : 'Record voice'
     record.classList.toggle('bad', !!rec)
     voiceNote.textContent = voice ? `Voice: ${voice.name}. Scenes will follow its length.` : 'Optional. Without one, scenes last as long as they take to read.'
@@ -142,7 +187,7 @@ function scriptSheet() {
   update()
   sheet('Script to video', h('div', {},
     h('div', {}, text, count),
-    pickMedia,
+    h('div', { className: 'row' }, pickMedia, h('button', { className: 'grow', onclick: () => freePictures(f => { files = [...files, ...f]; update() }) }, 'Free pictures')),
     h('div', { className: 'field' }, h('span', {}, 'Voice'), h('div', { className: 'row' }, record, pickVoice), voiceNote),
   ), { footer: h('footer', {}, go), onClose: () => rec?.stop() })
 }
@@ -239,7 +284,7 @@ function editor(p: Project) {
   const tab = (text: string, i: Parameters<typeof icon>[0], fn: () => void, main = false) => h('button', { className: main ? 'main' : '', onclick: () => { player.pause(); fn() } }, icon(i), text)
   const tabs = h('nav', { className: 'tabs' },
     tab('9 Cursors', 'cursor', cursorSheet, true), tab('Caption', 'text', captionSheet), tab('Look', 'look', lookSheet), tab('Sound', 'sound', soundSheet),
-    tab('Add', 'add', () => addMedia().catch(problem)))
+    tab('Add', 'add', addSheet))
   const crew = h('div', { className: 'crew', hidden: true })
   const bar = h('div', { className: 'bar' },
     h('button', { className: 'plain', ariaLabel: 'Back', onclick: () => void home() }, icon('back')), name, undoButton, redoButton,
@@ -282,7 +327,7 @@ function editor(p: Project) {
         return el
       })),
       h('div', { className: 'lane sounds' },
-        ...(p.voice ? [at(h('div', { className: 'sound voice' }, 'Boses'), 0, Math.min(player.total, mediaOf(p, p.voice).duration))]
+        ...(p.voice ? [at(h('div', { className: 'sound voice' }, 'Voice'), 0, Math.min(player.total, mediaOf(p, p.voice).duration))]
           : jobs.music ? [at(h('div', { className: 'sound' }, MUSIC[p.recipe.music]), 0, player.total)] : [])))
   }
 
@@ -341,8 +386,14 @@ function editor(p: Project) {
     edit(() => { const [c] = p.clips.splice(i, 1); p.clips.splice(j, 0, c); selected = c.id })
     player.seek(player.placed[j].start)
   }
-  async function addMedia() {
-    const media = (await importAll(await chooseFiles('video/*,image/*'))).filter(m => m.kind !== 'audio')
+  function addSheet() {
+    const add = (files: File[]) => { if (files.length) { d.close(); addMedia(files).catch(problem) } }
+    const d = sheet('Add', h('div', {},
+      h('button', { onclick: () => void chooseFiles('video/*,image/*').then(add) }, 'Pictures or videos from this phone'),
+      h('button', { onclick: () => freePictures(add) }, 'Free pictures')), { half: true })
+  }
+  async function addMedia(files: File[]) {
+    const media = (await importAll(files)).filter(m => m.kind !== 'audio')
     if (media.length) edit(() => { p.media.push(...media); p.clips.push(...media.map(clipOf)) })
   }
 
@@ -491,6 +542,7 @@ function editor(p: Project) {
     sheet('Look', h('div', {},
       pick('Shape', r().aspect, { '9:16': '9:16', '4:5': '4:5', '1:1': '1:1', '16:9': '16:9' }, v => edit(() => (r().aspect = v))),
       pick("When it doesn't fit", r().fit, { blur: 'Blurred background', cover: 'Fill the screen' }, v => edit(() => (r().fit = v))),
+      pick('Style', r().style ?? 'none', { none: 'None', vhs: 'VHS', thermal: 'Thermal', onebit: '1-bit', comic: 'Comic' }, v => edit(() => (r().style = v))),
       pick('Transition', r().transition, { pop: 'Pop', flash: 'Flash', dip: 'Dip to black', none: 'None' }, v => edit(() => {
         r().transition = v
         r().jobs.transition = v !== 'none'
@@ -501,7 +553,8 @@ function editor(p: Project) {
         r().jobs.zoom = v > 0
         p.clips = p.clips.map((c, i) => ({ ...c, zoom: i % 2 ? v : 0 }))
       })),
-      pick('Auto color', r().jobs.color ? 'on' : 'off', { on: 'On', off: 'Off' }, v => edit(() => (r().jobs.color = v === 'on')))), { half: true })
+      pick('Auto color', r().jobs.color ? 'on' : 'off', { on: 'On', off: 'Off' }, v => edit(() => (r().jobs.color = v === 'on'))),
+      h('p', { className: 'dim small', style: 'margin:0' }, 'Styles adapted from Lemo-Opuscar by Lemomo (LemoLab), MIT license.')), { half: true })
   }
 
   function soundSheet() {

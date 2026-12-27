@@ -106,6 +106,11 @@ progress { width: 100%; height: 10px; appearance: none; border: 0; border-radius
 progress::-webkit-progress-bar { background: var(--line); }
 progress::-webkit-progress-value { background: var(--mango); }
 
+.found { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.found button { padding: 0; aspect-ratio: 1; overflow: hidden; border: 3px solid transparent; }
+.found button[aria-pressed=true] { border-color: var(--mango); }
+.found img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
 /* Keeps the whole picture, captions included, above a half sheet. */
 body:has(dialog.half) .stage { flex: 0 0 calc(44dvh - var(--top) - 112px); }
 

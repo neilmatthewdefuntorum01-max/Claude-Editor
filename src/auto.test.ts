@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { HOPS, buildScenes, captionLines, captionWindows, clipAt, cutSilence, duck, findSpeech, groupLines, layout, pickKeywords, placeTransitions, replaceWords, snapToSpeech, spreadWords, totalOf } from './auto'
+import { readPages } from './commons'
 import { type Clip, DEFAULT_RECIPE, type Media, type Project } from './types'
 
 const env = (...parts: [sec: number, db: number][]) => Float32Array.from(parts.flatMap(([s, d]) => Array(Math.round(s * HOPS)).fill(d)))
@@ -70,4 +71,14 @@ test('lookup and ducking', () => {
   expect([0, 0.99, 1, 2.9, 3, 99].map(t => clipAt(pl, t))).toEqual([0, 0, 1, 1, 2, 2])
   expect(duck([[1, 2]], 1.5)).toBeCloseTo(0.3)
   expect(duck([[1, 2]], 5)).toBe(1)
+})
+
+test('only free pictures that are big enough are offered', () => {
+  const page = (index: number, license: string, width = 4000, mime = 'image/jpeg') => ({ title: `File:Sea ${index}.jpg`, index, imageinfo: [{ url: `https://x/${index}.jpg`, thumburl: `https://x/thumb/330px-${index}.jpg`, width, mime, extmetadata: { LicenseShortName: { value: license } } }] })
+  const got = readPages({ a: page(2, 'Public domain', 1000), b: page(1, 'CC0'), c: page(3, 'CC BY-SA 4.0'), d: page(4, 'CC0', 300), e: page(5, 'CC0', 4000, 'image/tiff'), f: { title: 'File:x', index: 6 } })
+  expect(got).toEqual([
+    { title: 'Sea 1', thumb: 'https://x/thumb/330px-1.jpg', full: 'https://x/thumb/1920px-1.jpg' },
+    { title: 'Sea 2', thumb: 'https://x/thumb/330px-2.jpg', full: 'https://x/2.jpg' },
+  ])
+  expect(readPages(undefined)).toEqual([])
 })

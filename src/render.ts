@@ -1,5 +1,6 @@
 import { type Line, type Placed, clipAt, totalOf } from './auto'
 import { firstPicture, frameSink, open } from './media'
+import { stylize } from './style'
 import { ASPECTS, type Project, mediaOf } from './types'
 
 export const FPS = 30
@@ -91,6 +92,8 @@ export function draw(ctx: Ctx, p: Project, placed: Placed[], lines: Line[], t: n
     // Faces sit above centre, so zoom around there.
     ctx.drawImage(frame.image, (W - frame.w * s) / 2, (H - frame.h * s) * (fit === 'cover' || near ? 0.42 : 0.5), frame.w * s, frame.h * s)
     ctx.filter = 'none'
+    const { style } = p.recipe
+    if (style && style !== 'none') ctx.drawImage(stylize(ctx.canvas, style, Math.round(t * FPS), ctx.canvas.width / W), 0, 0, W, H)
   }
   const next = placed[placed.indexOf(here) + 1]
   if (trans === 'flash') veil(ctx, W, H, '#fff', 1 - since / 0.22)

@@ -1,4 +1,4 @@
-// Drives the built app in Chromium at phone size: auto edit, export, script to video.
+// Drives the built app in Chromium at phone size: auto edit and export in one run, script and batch in another, side by side.
 // Needs ffmpeg and playwright. CAPTIONS=1 also downloads the caption model and uses it.
 const { chromium } = require('playwright')
 const { execFileSync, spawn } = require('node:child_process')
@@ -16,13 +16,19 @@ if (!existsSync(out + 'talk.webm')) {
 if (!existsSync(out + 'quiet.webm')) ff('-f', 'lavfi', '-i', 'mandelbrot=s=720x1280:r=30', '-t', '5', '-c:v', 'libvpx', '-b:v', '2M', out + 'quiet.webm')
 if (!existsSync(out + 'photo.jpg')) ff('-f', 'lavfi', '-i', 'gradients=s=1600x1066:c0=0x224466:c1=0xee9944:d=1', '-frames:v', '1', out + 'photo.jpg')
 
+const part = process.argv[2]
+if (!part) {
+  const runs = ['auto', 'script'].map(p => new Promise(ok => spawn(process.execPath, [__filename, p], { stdio: 'inherit' }).on('exit', ok)))
+  return void Promise.all(runs).then(codes => process.exit(codes.every(c => c === 0) ? 0 : 1))
+}
+const port = part === 'auto' ? '4199' : '4198'
 const captions = !!process.env.CAPTIONS
-const server = spawn('node', ['node_modules/vite/bin/vite.js', 'preview', '--port', '4199', '--strictPort'], { cwd: __dirname + '/..', stdio: 'ignore' })
+const server = spawn('node', ['node_modules/vite/bin/vite.js', 'preview', '--port', port, '--strictPort'], { cwd: __dirname + '/..', stdio: 'ignore' })
 const step = s => console.log(`${((Date.now() - began) / 1000).toFixed(1)}s  ${s}`)
 const began = Date.now()
 
 ;(async () => {
-  await new Promise(r => setTimeout(r, 1200))
+  for (let i = 0; i < 60 && !(await fetch(`http://localhost:${port}`).catch(() => 0)); i++) await new Promise(r => setTimeout(r, 250))
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'], ...(captions && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: 'localhost' } } : {}) })
   const page = await browser.newPage({ viewport: { width: 412, height: 892 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
   const errors = []
@@ -45,8 +51,9 @@ const began = Date.now()
     return { duration: +p.format.duration, v: p.streams.find(s => s.codec_type === 'video'), a: p.streams.find(s => s.codec_type === 'audio') }
   }
 
-  await page.goto('http://localhost:4199')
+  await page.goto(`http://localhost:${port}`)
   await page.getByText('Auto Edit').waitFor()
+  if (part === 'auto') {
   await shot('1-home')
   await files(() => page.locator('.start.main').click(), 'talk.webm', 'quiet.webm')
   await page.locator('dialog').waitFor()
@@ -86,6 +93,18 @@ const began = Date.now()
   await shot('6-caption')
   await page.getByRole('button', { name: 'Close' }).click()
 
+  await page.locator('.tabs').getByText('Look').click()
+  const pixels = () => page.locator('.stage canvas').evaluate(c => [...c.getContext('2d').getImageData(0, c.height / 2, c.width, 1).data].join())
+  const looks = new Set([await pixels()])
+  for (const s of ['VHS', 'Thermal', '1-bit', 'Comic']) {
+    await button(s).click()
+    await page.waitForTimeout(500)
+    looks.add(await pixels())
+    await shot(`6b-${s}`)
+  }
+  assert.equal(looks.size, 5, 'every style changes the picture')
+  await page.getByRole('button', { name: 'Close' }).click()
+
   const e = await exported('auto.mp4')
   step(`exported ${e.v.width}x${e.v.height} ${e.v.codec_name}/${e.a.codec_name} ${e.duration}s`)
   assert.equal(e.v.width, 720)
@@ -97,10 +116,22 @@ const began = Date.now()
   await page.reload()
   await page.locator('.project').first().waitFor()
   assert.equal(await page.locator('.project').count(), 1, 'project survives a restart')
+  } else {
 
   await page.locator('.start', { hasText: 'Script' }).click()
   await page.locator('textarea').fill('Do you know why the sea is salty? Rain carries salt from 1000 mountains.\nSo please never drink it!')
-  await files(() => button('Choose pictures or videos').click(), 'photo.jpg', 'quiet.webm')
+  await files(() => button('Choose files').click(), 'quiet.webm')
+  // The real service is tried in the phone test; here its answers are canned.
+  const cors = { 'access-control-allow-origin': '*' }
+  await page.route('https://commons.wikimedia.org/**', r => r.fulfill({ headers: cors, json: { query: { pages: { 1: { title: 'File:Sea.jpg', index: 1, imageinfo: [{ url: 'https://upload.wikimedia.org/sea.jpg', thumburl: 'https://upload.wikimedia.org/330px-sea.jpg', width: 1600, mime: 'image/jpeg', extmetadata: { LicenseShortName: { value: 'CC0' } } }] } } } } }))
+  await page.route('https://upload.wikimedia.org/**', r => r.fulfill({ headers: cors, path: out + 'photo.jpg' }))
+  await button('Free pictures').click()
+  await page.getByLabel('Search pictures').fill('sea')
+  await button('Search').click()
+  await page.getByRole('button', { name: 'Sea', exact: true }).click()
+  await shot('6c-free')
+  await button('Use 1 picture').click()
+  await button('2 files chosen').waitFor()
   await shot('7-script')
   await button('Build video').click()
   await button('Watch').waitFor({ timeout: 60e3 })
@@ -108,7 +139,7 @@ const began = Date.now()
   await page.waitForTimeout(1200)
   await button('Pause').click()
   await shot('8-script-done')
-  assert.equal(await page.locator('.clip').count(), 3)
+  assert.equal(await page.locator('.clip').count(), 4) // three scenes; the 5s video starts over inside the last one
   const s = await exported('script.mp4')
   step(`script video ${s.duration}s`)
 
@@ -120,7 +151,8 @@ const began = Date.now()
   await page.getByText('Saved', { exact: true }).waitFor()
   await shot('9-batch')
   step('batch saved')
+  }
   assert.deepEqual(errors, [])
   await browser.close()
-  console.log('OK')
+  console.log('OK', part)
 })().then(() => 0, e => (console.error(e), 1)).then(code => { server.kill(); process.exit(code) })

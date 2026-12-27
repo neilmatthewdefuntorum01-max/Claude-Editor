@@ -36,11 +36,15 @@ export type Aspect = keyof typeof ASPECTS
 export const JOBS = ['cut', 'caption', 'highlight', 'zoom', 'frame', 'transition', 'color', 'music', 'level'] as const
 export type Job = (typeof JOBS)[number]
 
+export type Style = 'none' | 'vhs' | 'thermal' | 'onebit' | 'comic'
+
 /** Everything a template remembers. */
 export type Recipe = {
   jobs: Record<Job, boolean>
   aspect: Aspect
   fit: 'blur' | 'cover'
+  /** Missing in projects saved before styles existed. */
+  style?: Style
   /** Pauses longer than this many seconds are cut. */
   minSilence: number
   zoom: number
