@@ -1,6 +1,6 @@
 // Installs the debug APK on the connected phone or emulator, edits a video made on the spot, exports it, and checks the file.
 const { execFileSync } = require('node:child_process')
-const { mkdirSync, writeFileSync } = require('node:fs')
+const { mkdirSync, readFileSync, writeFileSync } = require('node:fs')
 const assert = require('node:assert')
 const out = __dirname + '/out/'
 mkdirSync(out, { recursive: true })
@@ -95,6 +95,13 @@ async function main() {
   console.log(p.streams.map(s => `${s.codec_name} ${s.width ?? ''}x${s.height ?? ''} ${s.duration}`).join('\n'))
   execFileSync('ffmpeg', ['-v', 'error', '-xerror', '-i', out + 'phone.mp4', '-f', 'null', '-'])
   assert(p.streams.some(s => s.width === 1080 && s.height === 1920) && p.streams.some(s => s.codec_type === 'audio'))
+  adb('shell', 'input', 'keyevent', '4')
+  await until('Back closes the sheet', () => run(() => !document.querySelector('dialog') && !!document.querySelector('.editor')), 10e3)
+  adb('shell', 'input', 'keyevent', '4')
+  await until('Back goes home', () => run(() => !!document.querySelector('.project')), 10e3)
+  // Artifacts need a login to open; the log does not.
+  execFileSync('ffmpeg', ['-y', '-v', 'error', ...['1-home', '3-working', '5-playing', '6-exported'].flatMap(n => ['-i', `${out}phone-${n}.png`]), '-filter_complex', 'hstack=4,scale=1400:-1', '-q:v', '6', out + 'phone.jpg'])
+  console.log('SCREENS ' + readFileSync(out + 'phone.jpg').toString('base64'))
   assert(+p.format.duration > 3 && +p.format.duration < 5.5, 'the pause was cut')
   console.log('OK')
 }
