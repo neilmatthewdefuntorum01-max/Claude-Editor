@@ -24,6 +24,7 @@ async function main() {
   }, 60e3)
   const ws = new WebSocket(page.webSocketDebuggerUrl)
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no })
+  ws.onclose = () => { console.error('The app closed'); process.exit(1) }
   let id = 0
   const waiting = new Map()
   ws.onmessage = ({ data }) => {

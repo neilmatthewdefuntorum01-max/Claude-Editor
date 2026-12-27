@@ -18,18 +18,21 @@ const PPS = 60 // timeline pixels per second
 const clone = <T>(v: T): T => structuredClone(v)
 let leave: (() => void) | undefined
 
-/** One history entry per screen, so the phone's Back button works. */
 function screen(el: HTMLElement, onLeave?: () => void) {
   leave?.()
   leave = onLeave
   document.querySelectorAll('dialog').forEach(d => d.close())
   app.replaceChildren(el)
 }
-addEventListener('popstate', () => {
+/** The phone's Back button, called from MainActivity. False means there is nowhere left to go. */
+function back() {
   const open = [...document.querySelectorAll('dialog')].at(-1)
-  if (open) { history.pushState({}, ''); open.dispatchEvent(new Event('cancel', { cancelable: true })) && open.close() }
-  else void home()
-})
+  if (open) { if (open.dispatchEvent(new Event('cancel', { cancelable: true }))) open.close() }
+  else if (leave) void home()
+  else return false
+  return true
+}
+Object.assign(window, { siyamBack: back })
 
 // ---------------------------------------------------------------- Home
 
@@ -84,7 +87,6 @@ async function startAuto() {
 // ---------------------------------------------------------------- Script to video
 
 function scriptSheet() {
-  history.pushState({}, '')
   let files: File[] = [], voice: File | undefined, rec: MediaRecorder | undefined
   const text = h('textarea', { placeholder: 'Isang eksena bawat pangungusap.\nHalimbawa: Alam mo ba kung bakit maalat ang dagat?', ariaLabel: 'Script' })
   const count = h('p', { className: 'dim small', style: 'margin:0' })
@@ -153,7 +155,6 @@ function templatePicker(onPick: (r: Recipe) => void) {
 }
 
 function batchSheet() {
-  history.pushState({}, '')
   let recipe = lastRecipe(), files: File[] = [], stop: AbortController | undefined
   const list = h('div', { style: 'display:grid;gap:10px' })
   const choose = h('button', { onclick: async () => { const f = await chooseFiles('video/*'); if (f.length) files = f; show() } })
@@ -218,7 +219,6 @@ function batchSheet() {
 // ---------------------------------------------------------------- Editor
 
 function editor(p: Project) {
-  history.pushState({}, '')
   let selected: string | undefined
   let undo: string[] = [], redo: string[] = []
   let working: AbortController | undefined
@@ -242,7 +242,7 @@ function editor(p: Project) {
     tab('Dagdag', 'add', () => addMedia().catch(problem)))
   const crew = h('div', { className: 'crew', hidden: true })
   const bar = h('div', { className: 'bar' },
-    h('button', { className: 'plain', ariaLabel: 'Bumalik', onclick: () => history.back() }, icon('back')), name, undoButton, redoButton,
+    h('button', { className: 'plain', ariaLabel: 'Bumalik', onclick: () => void home() }, icon('back')), name, undoButton, redoButton,
     h('button', { className: 'main', onclick: () => exportSheet() }, 'I-export'))
 
   const player = new Player(canvas, onTime, problem)
