@@ -28,7 +28,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx cap sync android
-      - run: ./gradlew assembleRelease assembleDebug --no-daemon
+      - run: ./gradlew -I ci-mirror.gradle assembleRelease assembleDebug --no-daemon
         working-directory: android
       - run: |
           mkdir apk

@@ -1,0 +1,9 @@
+// Maven Central rate-limits GitHub's shared runners (HTTP 429), so CI reads Google's mirror of it instead.
+def useMirror = { repo ->
+    if (repo instanceof MavenArtifactRepository && repo.url.host == 'repo.maven.apache.org')
+        repo.url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+}
+allprojects {
+    buildscript.repositories.configureEach(useMirror)
+    repositories.configureEach(useMirror)
+}

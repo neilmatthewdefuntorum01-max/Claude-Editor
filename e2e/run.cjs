@@ -74,6 +74,8 @@ const began = Date.now()
   assert.notEqual(played, '0:00.0')
 
   const n = await page.locator('.clip').count()
+  await page.locator('.scroller').evaluate(e => (e.scrollLeft = 60)) // well inside the first clip
+  await page.getByText('0:01.0').waitFor()
   await button('Hatiin').click()
   assert.equal(await page.locator('.clip').count(), n + 1)
   await page.getByLabel('I-undo').click()
