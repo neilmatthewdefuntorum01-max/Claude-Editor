@@ -315,3 +315,13 @@ export function widen(d: Uint8Array, w: number, h: number, by: number) {
   })
   return pass(pass(d, 1, i => i % w, w), w, i => Math.floor(i / w), h)
 }
+
+/** Puts an AI video where its picture was. Undefined if the picture is gone, or a script scene lasts longer than the video. */
+export function swapPicture(clips: Clip[], id: string | undefined, picture: string, video: string, duration: number): Clip[] | undefined {
+  const c = clips.find(x => x.id === id && x.media === picture)
+  if (!c) return
+  const length = c.out - c.in
+  if (c.text !== undefined && duration < length - 0.15) return
+  const { move: _, ...rest } = c
+  return clips.map(x => (x === c ? { ...rest, media: video, in: 0, out: c.text === undefined ? duration : Math.min(length, duration) } : x))
+}

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { HOPS, buildScenes, camera, captionLines, captionWindows, clipAt, cutSilence, duck, findSpeech, groupLines, layout, montage, moveCamera, pickKeywords, placeTransitions, replaceWords, snapToSpeech, spreadWords, totalOf, widen } from './auto'
+import { HOPS, buildScenes, camera, captionLines, captionWindows, clipAt, cutSilence, duck, findSpeech, groupLines, layout, montage, moveCamera, pickKeywords, placeTransitions, replaceWords, snapToSpeech, spreadWords, totalOf, swapPicture, widen } from './auto'
 import { readPages } from './commons'
 import { recipeFor } from './modes'
 import { type Clip, DEFAULT_RECIPE, MOVES, type Media, type Project } from './types'
@@ -107,4 +107,14 @@ test('a mode starts from its own settings and keeps what was changed', () => {
   expect(recipeFor('affiliate', { ending: '', title: 'Old', music: 'sarili' })).toMatchObject({ label: '#ad', ending: '', music: 'lakad' })
   expect(recipeFor('affiliate', { title: 'Old' }).title).toBeUndefined()
   expect(recipeFor('auto').beats).toBeUndefined()
+})
+test('an AI video takes the place of its picture, and never shortens a script scene', () => {
+  const a = clip({ id: 'a', media: 'pic', out: 3, move: 'orbit' }), b = clip({ id: 'b', media: 'pic', out: 6, text: 'hi' })
+  const got = swapPicture([a, b], 'a', 'pic', 'ai', 5)!
+  expect(got[0]).toMatchObject({ id: 'a', media: 'ai', in: 0, out: 5 })
+  expect(got[0].move).toBeUndefined()
+  expect(got[1]).toBe(b)
+  expect(swapPicture([a, b], 'b', 'pic', 'ai', 5)).toBeUndefined()
+  expect(swapPicture([a, b], 'b', 'pic', 'ai', 8)![1].out).toBe(6)
+  expect(swapPicture([a, b], 'gone', 'pic', 'ai', 5)).toBeUndefined()
 })

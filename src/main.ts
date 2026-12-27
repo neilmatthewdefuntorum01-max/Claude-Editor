@@ -2,12 +2,13 @@ import '@fontsource/anton'
 import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/figtree'
 import './style.css'
-import { buildScenes, layout, moveCamera, pickKeywords, replaceWords, splitScript, spreadWords, totalOf } from './auto'
+import { buildScenes, layout, moveCamera, pickKeywords, replaceWords, splitScript, spreadWords, swapPicture, totalOf } from './auto'
 import { type Found, download, searchPictures } from './commons'
 import { CURSORS, type State, autoEdit } from './cursors'
 import { makeDepth } from './depth'
 import { type Quality, exportVideo } from './export'
-import { analyseAudio, closeAll, importFile, thumbnails } from './media'
+import { type Order, type Shot, fetchVideo, forget, getKey, orders, price, setKey, upload } from './higgsfield'
+import { analyseAudio, closeAll, importFile, open, thumbnails } from './media'
 import { MODES, type ModeKey, recipeFor } from './modes'
 import { keepAwake, saveVideo } from './native'
 import { Player } from './player'
@@ -64,8 +65,7 @@ async function home() {
       h('button', { className: 'start main', onclick: () => startAuto().catch(problem) }, title, does),
       h('button', { className: 'start', onclick: () => scriptSheet() }, h('b', {}, 'Script'), h('span', {}, 'Turn text and pictures into a video')),
       h('button', { className: 'start', onclick: () => batchSheet() }, h('b', {}, 'Batch'), h('span', {}, 'One template for many videos'))),
-    list,
-    h('p', { className: 'other dim small' }, 'Open source alternative: ', h('a', { href: 'https://github.com/OpenCut-app/OpenCut', target: '_blank', rel: 'noopener' }, 'OpenCut'))))
+    list))
   show()
   const projects = await listProjects()
   if (!projects.length) return
@@ -305,6 +305,8 @@ function editor(p: Project) {
     tab('9 Cursors', 'cursor', cursorSheet, true), tab('Caption', 'text', captionSheet), tab('Look', 'look', lookSheet), tab('Sound', 'sound', soundSheet),
     tab('Add', 'add', addSheet))
   const crew = h('div', { className: 'crew', hidden: true })
+  const making = h('p', { className: 'ai small', role: 'status', hidden: true })
+  const left = new AbortController()
   const bar = h('div', { className: 'bar' },
     h('button', { className: 'plain', ariaLabel: 'Back', onclick: () => void home() }, icon('back')), name, undoButton, redoButton,
     h('button', { className: 'main', onclick: () => exportSheet() }, 'Export'))
@@ -312,7 +314,7 @@ function editor(p: Project) {
   const player = new Player(canvas, onTime, problem)
   const view = h('div', { className: 'editor' }, bar, h('div', { className: 'stage' }, canvas),
     h('div', { className: 'transport' }, now, playButton, length),
-    h('div', { className: 'timeline' }, scroller, h('div', { className: 'needle' })), tools, tabs, crew)
+    h('div', { className: 'timeline' }, scroller, h('div', { className: 'needle' })), making, tools, tabs, crew)
 
   function onTime() {
     now.textContent = clock(player.time)
@@ -409,7 +411,108 @@ function editor(p: Project) {
     const add = (files: File[]) => { if (files.length) { d.close(); addMedia(files).catch(problem) } }
     const d = sheet('Add', h('div', {},
       h('button', { onclick: () => void chooseFiles('video/*,image/*').then(add) }, 'Pictures or videos from this phone'),
-      h('button', { onclick: () => freePictures(add) }, 'Free pictures')), { half: true })
+      h('button', { onclick: () => freePictures(add) }, 'Free pictures'),
+      h('button', { onclick: () => { d.close(); aiSheet() } }, 'AI video from a picture (paid)')), { half: true })
+  }
+
+  // ---- Paid AI video
+
+  function aiSheet() {
+    const site = h('a', { href: 'https://console.higgsfield.ai', target: '_blank', rel: 'noopener' }, 'console.higgsfield.ai')
+    if (!getKey()) {
+      const secret = (label: string) => h('input', { type: 'password', ariaLabel: label, placeholder: label, autocomplete: 'off', spellcheck: false })
+      const id = secret('Key ID'), code = secret('Key secret')
+      const d = sheet('Connect Higgsfield', h('div', {},
+        h('p', { style: 'margin:0' }, 'Higgsfield turns a picture into moving video. It is a separate, paid service. You need your own API key and balance from ', site, '.'), id, code,
+        h('p', { className: 'dim small', style: 'margin:0' }, 'The key is saved only on this phone and sent only to Higgsfield. Anyone who can use this phone can spend its balance.')), {
+        footer: h('footer', {}, h('button', { className: 'main', onclick: () => {
+          const key = [id.value, code.value].map(v => v.trim())
+          if (!key.every(v => /^[\x21-\x39\x3b-\x7e]+$/.test(v))) return toast('Enter both the key ID and the key secret.')
+          setKey(key.join(':'))
+          d.close()
+          aiSheet()
+        } }, 'Save key')),
+      })
+      return
+    }
+    const pictures = p.media.filter(m => m.kind === 'image')
+    if (!pictures.length) return toast('Add a picture to this project first.')
+    const clip = p.clips[current()]
+    let from = pictures.find(m => m.id === clip?.media) ?? pictures[0]
+    const target = () => (from.id === clip?.media ? clip : p.clips.find(c => c.media === from.id))
+    const length = target() ? target()!.out - target()!.in : 5
+    let duration = Math.min(15, Math.max(3, Math.ceil(length - 0.05))), resolution: Shot['resolution'] = '720p', camera = ''
+    let quote: Shot | undefined, busy = false
+    const sent = new Map<string, string>()
+    const words = h('textarea', { ariaLabel: 'What should happen', placeholder: 'What should happen?\nExample: The waves roll in and her hair moves in the wind.', maxLength: 2000, oninput: () => changed() })
+    const go = h('button', { className: 'main', onclick: () => void next().catch(problem).finally(() => { busy = false; body.inert = false; if (!quote) label() }) })
+    const label = () => { go.disabled = busy; go.textContent = busy ? 'Asking Higgsfield…' : 'Check price' }
+    const changed = () => { quote = undefined; label() }
+    const grid = h('div', { className: 'found', role: 'group', ariaLabel: 'Picture' }, ...pictures.map((m, i) => {
+      const b = h('button', { ariaPressed: String(m === from), ariaLabel: `Picture ${i + 1}`, onclick: () => {
+        from = m
+        for (const x of grid.children) x.ariaPressed = String(x === b)
+        changed()
+      } })
+      void thumbnails(m).then(t => b.append(h('img', { src: t.urls[0], alt: '' }))).catch(() => {})
+      return b
+    }))
+    const body = h('div', {}, grid, words,
+      pick<string>('Camera', '', { '': 'Up to the AI', 'Slow push in.': 'Push in', 'The camera orbits around the subject.': 'Orbit', 'Crane shot rising up.': 'Crane', 'Fast crash zoom into the subject.': 'Crash zoom', 'FPV drone flying through the scene.': 'Drone', 'Handheld camera with natural shake.': 'Handheld', 'Static camera.': 'Still' }, v => { camera = v; changed() }),
+      slider('Length', duration, [3, 15, 1], v => `${v}s`, v => { duration = v; changed() }),
+      pick<Shot['resolution']>('Quality', resolution, { '720p': '720p, cheaper', '1080p': '1080p' }, v => { resolution = v; changed() }),
+      h('p', { className: 'dim small', style: 'margin:0' }, 'Checking the price sends this picture and your text to Higgsfield, and is free. The video has no sound. Made with Kling 3.0 Turbo.'),
+      h('button', { className: 'plain', onclick: () => { setKey(''); d.close(); aiSheet() } }, 'Change key'))
+    async function next() {
+      if (quote) {
+        const order: Order = { key: crypto.randomUUID(), project: p.id, clip: target()?.id, media: from.id, shot: quote }
+        d.close()
+        return void make(order)
+      }
+      const prompt = `${words.value.trim()} ${camera}`.trim()
+      if (!prompt) return toast('Say what should happen, or pick a camera move.')
+      busy = body.inert = true
+      label()
+      let image_url = sent.get(from.id)
+      if (!image_url) {
+        const image = (await open(from)).image!, s = Math.min(1, 1920 / Math.max(from.w, from.h))
+        const c = new OffscreenCanvas(Math.round(from.w * s), Math.round(from.h * s))
+        c.getContext('2d')!.drawImage(image, 0, 0, c.width, c.height)
+        sent.set(from.id, (image_url = await upload(await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 }))))
+      }
+      const shot: Shot = { prompt, image_url, duration, resolution }
+      const usd = await price(shot)
+      quote = shot
+      go.disabled = false
+      go.textContent = `Make video for $${usd < 0.1 ? usd.toFixed(3) : usd.toFixed(2)}`
+    }
+    label()
+    const d = sheet('AI video', body, { footer: h('footer', {}, go) })
+  }
+
+  let jobs = 0
+  async function make(order: Order) {
+    jobs++
+    making.hidden = false
+    try {
+      const file = await fetchVideo(order, text => (making.textContent = `AI video: ${text.toLowerCase()}. You can keep editing.`), left.signal)
+      const m = await importFile(file)
+      while (working) await new Promise(ok => setTimeout(ok, 500)) // Auto Edit may still put the old clips back
+      left.signal.throwIfAborted()
+      let swapped: Project['clips'] | undefined
+      edit(() => {
+        p.media.push(m)
+        swapped = swapPicture(p.clips, order.clip, order.media, m.id, m.duration)
+        p.clips = swapped ?? [...p.clips, clipOf(m)]
+      })
+      await saveProject(p)
+      forget(order)
+      toast(swapped ? 'The AI video is in place of its picture.' : 'The AI video is at the end.')
+    } catch (e) {
+      if (left.signal.aborted) return
+      problem(e)
+      if (orders().some(o => o.key === order.key)) toast(`${e instanceof Error ? e.message : 'The AI video did not arrive.'} Open this project again to get the video.`)
+    } finally { making.hidden = !--jobs }
   }
   async function addMedia(files: File[]) {
     const media = (await importAll(files)).filter(m => m.kind !== 'audio')
@@ -665,6 +768,7 @@ function editor(p: Project) {
   }
 
   screen(view, () => {
+    left.abort()
     working?.abort()
     keepAwake(false)
     document.getElementById('cursors')!.replaceChildren()
@@ -673,6 +777,7 @@ function editor(p: Project) {
     closeAll()
   })
   refresh()
+  for (const o of orders()) if (o.project === p.id) void make(o) // paid for, but not here yet
   return { cursorSheet, run }
 }
 

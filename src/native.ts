@@ -13,7 +13,7 @@ const gallery = registerPlugin<Gallery>('Gallery')
 export const isApp = Capacitor.isNativePlatform()
 export const keepAwake = (on: boolean) => { if (isApp) void gallery.keepAwake({ on }) }
 
-const base64 = (b: Blob) =>
+export const base64 = (b: Blob) =>
   new Promise<string>((ok, no) => {
     const r = new FileReader()
     r.onload = () => ok((r.result as string).split(',')[1])

@@ -3,6 +3,7 @@
   "appName": "Siyam",
   "webDir": "dist",
   "backgroundColor": "#17120f",
+  "loggingBehavior": "none",
   "plugins": {
     "SystemBars": {
       "style": "DARK"

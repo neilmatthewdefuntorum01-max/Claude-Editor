@@ -87,6 +87,7 @@ jobs:
             **Install:** tap `Siyam.apk` below, open it, and allow the install. Needs Android 10 or newer and an up-to-date Android System WebView.
 
             **Good to know**
+            - AI video is optional and paid: it needs your own Higgsfield API key and balance.
             - Captions and 3D camera moves each need internet once, to download their AI (40 to 248 MB, and 27 MB).
             - Tested on an Android 15 emulator, not yet on a wide range of phones.
         run: |

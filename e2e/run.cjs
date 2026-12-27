@@ -53,7 +53,6 @@ const began = Date.now()
 
   await page.goto(`http://localhost:${port}`)
   await page.getByText('Auto Edit').waitFor()
-  assert.match(await page.getByRole('link', { name: 'OpenCut' }).getAttribute('href'), /OpenCut-app/)
   if (part === 'auto') {
   await shot('1-home')
   await files(() => page.locator('.start.main').click(), 'talk.webm', 'quiet.webm')
@@ -148,6 +147,68 @@ const began = Date.now()
       await button('Back').click()
     }
     step('five modes')
+
+    // Higgsfield, played by this test: one lost answer, then the app is left before the video is ready.
+    const calls = [], cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type,idempotency-key,x-amz-tagging', 'access-control-allow-methods': '*' }
+    let ready = false, lost = true
+    const model = 'kling-video/v3.0-turbo/image-to-video'
+    await page.route(/higgsfield\.ai|storage\.test/, r => {
+      const q = r.request(), path = new URL(q.url()).pathname.slice(1), say = (json, status = 200) => r.fulfill({ status, headers: cors, json })
+      if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors })
+      calls.push({ path, method: q.method(), auth: q.headers().authorization, once: q.headers()['idempotency-key'], body: q.method() === 'POST' ? q.postDataJSON() : null })
+      if (path === 'in.jpg') return say({})
+      if (path === 'out.mp4') return r.fulfill({ headers: cors, contentType: 'video/mp4', path: out + 'quiet.webm' })
+      if (q.headers().authorization !== 'Key good:secret') return say({ detail: 'Invalid credentials' }, 401)
+      if (path === 'files/generate-upload-url') return say({ upload_url: 'https://storage.test/in.jpg', public_url: 'https://storage.test/seen.jpg', upload_headers: { 'x-amz-tagging': 'a=b' } })
+      if (path === 'estimate/' + model) return say({ usd: '0.336' })
+      if (path === model) return lost ? ((lost = false), say({}, 502)) : say({ status: 'queued', request_id: 'r1' })
+      return say(ready ? { status: 'completed', video: { url: 'https://storage.test/out.mp4' } } : { status: 'in_progress' })
+    })
+    await page.getByRole('tab', { name: 'Auto' }).click()
+    await files(() => page.locator('.start.main').click(), 'photo.jpg')
+    await page.getByRole('button', { name: 'Close' }).click()
+    const connect = async id => {
+      await page.getByLabel('Key ID').fill(id)
+      await page.getByLabel('Key secret').fill('secret')
+      if (id === 'good') await shot('h1-key')
+      await button('Save key').click()
+    }
+    await page.locator('.tabs').getByText('Add').click()
+    await button('AI video from a picture (paid)').click()
+    await connect('bad')
+    await page.getByLabel('What should happen').fill('Waves roll in.')
+    await button('Check price').click()
+    await page.getByText('did not accept this key').waitFor()
+    await button('Change key').click()
+    await connect('good')
+    await page.getByLabel('What should happen').fill('Waves roll in.')
+    await button('Orbit').click()
+    await button('Check price').click()
+    await button('Make video for $0.34').waitFor()
+    await shot('h2-price')
+    assert(!calls.some(c => c.path === model), 'nothing is ordered before the price is accepted')
+    await button('1080p').click()
+    await button('Check price').click() // another setting, another price
+    await button('Make video for $0.34').click()
+    await page.getByText('being made').waitFor()
+    await shot('h3-making')
+    await button('Back').click()
+    ready = true
+    await page.locator('.project').first().click()
+    await page.getByText('in place of its picture').waitFor()
+    await page.waitForTimeout(500)
+    await shot('h4-done')
+    assert.equal(await page.locator('.clip').count(), 1)
+    assert(await length() > 4, 'the clip is as long as the video')
+    const orders = calls.filter(c => c.path === model)
+    assert.equal(orders.length, 2)
+    assert(orders[0].once && orders[0].once === orders[1].once, 'the retry cannot be charged twice')
+    assert.deepEqual(orders[1].body, { prompt: 'Waves roll in. The camera orbits around the subject.', image_url: 'https://storage.test/seen.jpg', duration: 3, resolution: '1080p' })
+    assert(calls.filter(c => /in\.jpg|out\.mp4/.test(c.path)).every(c => !c.auth), 'the key goes only to Higgsfield')
+    assert.equal(await page.evaluate(() => localStorage.getItem('higgsfield-orders')), '[]')
+    // The refused key and the lost answer are logged on purpose.
+    errors.splice(0, errors.length, ...errors.filter(e => !/did not accept this key|status of (401|502)/.test(e)))
+    step('AI video')
   } else {
 
   await page.locator('.start', { hasText: 'Script' }).click()
