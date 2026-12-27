@@ -2,7 +2,7 @@
 
 An automation video editor for Android. Nine cursors ("siyam" is Tagalog for nine) edit your video at the same time, entirely on the phone. No uploads, no account, no watermark.
 
-**Install:** open [Actions](../../actions/workflows/android.yml), pick the latest run with a ✓, and download **Siyam-apk**. Unzip it, open `Siyam.apk`, and allow the install. Needs Android 10 or newer and an up-to-date Android System WebView.
+**Install:** on your phone, download [Siyam.apk](../../releases/latest/download/Siyam.apk), open it, and allow the install. Needs Android 10 or newer and an up-to-date Android System WebView.
 
 ## What it does
 
@@ -30,6 +30,8 @@ npm run build && npx cap sync android && (cd android && ./gradlew assembleReleas
 - `src/render.ts`, `src/mix.ts`: picture and sound, shared by preview and export
 - `src/main.ts`: the screens
 - `android/.../GalleryPlugin.java`: saves to the gallery
+
+To release, raise `versionName` in `android/app/build.gradle` and push a matching tag such as `v0.2.0`.
 
 `sideload.keystore` is public on purpose, so new builds install over old ones. Use your own private key before publishing to the Play Store.
 
