@@ -60,6 +60,11 @@ async function main() {
     await new Promise(ok => { r.onstop = ok; r.stop() })
     clearInterval(paint)
     const file = new File(parts, 'subok.webm', { type: r.mimeType })
+    window.trail = []
+    addEventListener('contextlost', e => trail.push('lost ' + e.target.className), true)
+    addEventListener('contextrestored', () => trail.push('restored'), true)
+    const paintImage = CanvasRenderingContext2D.prototype.drawImage
+    CanvasRenderingContext2D.prototype.drawImage = function (img, ...a) { if (this.canvas.width === 540) window.last = { img, a, filter: this.filter, n: (window.last?.n ?? 0) + 1 }; return paintImage.call(this, img, ...a) }
     HTMLInputElement.prototype.click = function () { const t = new DataTransfer(); t.items.add(file); this.files = t.files; this.dispatchEvent(new Event('change')) }
     document.querySelector('.start.main').click()
     const probe = Object.assign(document.createElement('video'), { src: URL.createObjectURL(file), muted: true })
@@ -93,7 +98,10 @@ async function main() {
     const c = document.querySelector('.stage canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
     let max = 0
     for (let i = 0; i < d.length; i += 4) max = Math.max(max, d[i], d[i + 1], d[i + 2])
-    return JSON.stringify({ time: document.querySelector('.transport span').textContent, brightest: max, thumbs: [...document.querySelectorAll('.clip i')].map(i => i.style.backgroundImage.length) })
+    const probe = new OffscreenCanvas(8, 8).getContext('2d')
+    if (window.last) probe.drawImage(last.img, 0, 0, 8, 8)
+    const ctx = c.getContext('2d')
+    return JSON.stringify({ trail, lost: ctx.isContextLost?.(), alpha: d[3], last: window.last && [last.n, last.img.constructor.name, last.img.width, last.a.map(Math.round), last.filter], source: [...probe.getImageData(4, 1, 1, 1).data], thumbHeight: document.querySelector('.clip i')?.offsetHeight, time: document.querySelector('.transport span').textContent, brightest: max, thumbs: [...document.querySelectorAll('.clip i')].map(i => i.style.backgroundImage.length) })
   })
   for (let i = 0; i < 6; i++) { console.log('seen', await seen()); await sleep(1500) }
   shot('phone-5b-paused')
