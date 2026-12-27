@@ -11,12 +11,12 @@ export type Quality = 720 | 1080
 export async function exportVideo(p: Project, quality: Quality, progress: (f: number) => void, signal: AbortSignal): Promise<File> {
   const placed = layout(p.clips), lines = captionLines(p, placed)
   const total = totalOf(placed)
-  if (total < 0.1) throw new Error('Walang clip sa timeline.')
+  if (total < 0.1) throw new Error('There are no clips on the timeline.')
   const scale = quality / 1080
   const [W, H] = ASPECTS[p.recipe.aspect].map(v => Math.round((v * scale) / 2) * 2)
   const bitrate = quality === 1080 ? 9e6 : 4.5e6
   const codec = await getFirstEncodableVideoCodec(['avc', 'hevc', 'vp9', 'av1'], { width: W, height: H, bitrate })
-  if (!codec) throw new Error('Walang video encoder ang phone na ito. I-update ang Android System WebView.')
+  if (!codec) throw new Error('This phone has no usable video encoder. Update Android System WebView.')
   if (!(await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48000 }))) (await import('@mediabunny/aac-encoder')).registerAacEncoder()
 
   const name = `${p.id}.mp4`

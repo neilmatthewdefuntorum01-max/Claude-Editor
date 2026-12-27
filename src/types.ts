@@ -76,3 +76,4 @@ export const DEFAULT_RECIPE: Recipe = {
 
 export const uid = () => crypto.randomUUID().slice(0, 8)
 export const mediaOf = (p: Project, id: string) => p.media.find(m => m.id === id)!
+export const many = (n: number, thing: string) => `${n} ${thing}${n === 1 ? '' : 's'}`

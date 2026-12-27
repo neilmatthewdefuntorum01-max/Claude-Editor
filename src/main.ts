@@ -9,7 +9,7 @@ import { analyseAudio, closeAll, importFile, thumbnails } from './media'
 import { keepAwake, saveVideo } from './native'
 import { Player } from './player'
 import { type Template, deleteProject, listProjects, loadTemplates, saveProject, saveTemplates } from './store'
-import { DEFAULT_RECIPE, JOBS, type Job, type Media, type Project, type Recipe, mediaOf, uid } from './types'
+import { DEFAULT_RECIPE, JOBS, type Job, type Media, type Project, type Recipe, many, mediaOf, uid } from './types'
 import { arrow, chooseFiles, clock, h, icon, pick, problem, sheet, slider, toast } from './ui'
 import { MODEL_MB } from './whisper'
 
@@ -40,20 +40,20 @@ async function home() {
   const list = h('div')
   screen(h('div', { className: 'home' },
     h('div', { className: 'brand display' }, h('img', { src: '/icon.svg', alt: '' }), 'Siyam'),
-    h('h1', {}, 'Siyam na cursor ang ', h('span', { className: 'nowrap' }, 'mag-e-edit'), ' para sa iyo.'),
+    h('h1', {}, 'Nine cursors edit your video for you.'),
     h('div', { className: 'starts' },
-      h('button', { className: 'start main', onclick: () => startAuto().catch(problem) }, h('b', {}, 'Auto Edit'), h('span', {}, 'Pumili ng video. Putol, caption, zoom, kulay at tugtog, sabay-sabay.')),
-      h('button', { className: 'start', onclick: () => scriptSheet() }, h('b', {}, 'Script'), h('span', {}, 'Teksto at larawan, gagawing video')),
-      h('button', { className: 'start', onclick: () => batchSheet() }, h('b', {}, 'Batch'), h('span', {}, 'Isang template sa maraming video'))),
+      h('button', { className: 'start main', onclick: () => startAuto().catch(problem) }, h('b', {}, 'Auto Edit'), h('span', {}, 'Pick a video. Cuts, captions, zooms, color and music, all at once.')),
+      h('button', { className: 'start', onclick: () => scriptSheet() }, h('b', {}, 'Script'), h('span', {}, 'Turn text and pictures into a video')),
+      h('button', { className: 'start', onclick: () => batchSheet() }, h('b', {}, 'Batch'), h('span', {}, 'One template for many videos'))),
     list))
   const projects = await listProjects()
   if (!projects.length) return
-  list.append(h('h2', {}, 'Mga project'), ...projects.map(p =>
+  list.append(h('h2', {}, 'Projects'), ...projects.map(p =>
     h('div', { className: 'project' },
-      h('button', { onclick: () => editor(p) }, h('div', { className: 'cut-text' }, p.name), h('small', {}, `${clock(totalOf(layout(p.clips)))} · ${new Date(p.updated).toLocaleDateString('fil-PH', { month: 'short', day: 'numeric' })}`)),
+      h('button', { onclick: () => editor(p) }, h('div', { className: 'cut-text' }, p.name), h('small', {}, `${clock(totalOf(layout(p.clips)))} · ${new Date(p.updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`)),
       h('button', {
-        className: 'plain bad', ariaLabel: `Burahin ang ${p.name}`,
-        onclick: async () => { if (confirm(`Burahin ang "${p.name}"? Hindi na ito maibabalik.`)) { await deleteProject(p); void home() } },
+        className: 'plain bad', ariaLabel: `Delete ${p.name}`,
+        onclick: async () => { if (confirm(`Delete "${p.name}"? This can't be undone.`)) { await deleteProject(p); void home() } },
       }, icon('trash')))))
 }
 
@@ -69,7 +69,7 @@ const lastRecipe = (): Recipe => {
 async function importAll(files: File[]): Promise<Media[]> {
   const out: Media[] = []
   for (const [i, f] of files.entries()) {
-    toast(`Kinokopya ang ${i + 1} sa ${files.length}…`)
+    toast(`Copying ${i + 1} of ${files.length}…`)
     await importFile(f).then(m => out.push(m), problem)
   }
   return out
@@ -88,20 +88,20 @@ async function startAuto() {
 
 function scriptSheet() {
   let files: File[] = [], voice: File | undefined, rec: MediaRecorder | undefined
-  const text = h('textarea', { placeholder: 'Isang eksena bawat pangungusap.\nHalimbawa: Alam mo ba kung bakit maalat ang dagat?', ariaLabel: 'Script' })
+  const text = h('textarea', { placeholder: 'One scene per sentence.\nExample: Do you know why the sea is salty?', ariaLabel: 'Script' })
   const count = h('p', { className: 'dim small', style: 'margin:0' })
   const pickMedia = h('button', { onclick: async () => { const f = await chooseFiles('video/*,image/*'); if (f.length) files = f; update() } })
-  const pickVoice = h('button', { className: 'grow', onclick: async () => { voice = (await chooseFiles('audio/*,video/*', false))[0] ?? voice; update() } }, 'Pumili ng audio')
-  const record = h('button', { className: 'grow', onclick: () => toggleRecord().catch(() => toast('Payagan ang mikropono para makapag-record.')) })
+  const pickVoice = h('button', { className: 'grow', onclick: async () => { voice = (await chooseFiles('audio/*,video/*', false))[0] ?? voice; update() } }, 'Choose audio')
+  const record = h('button', { className: 'grow', onclick: () => toggleRecord().catch(() => toast('Allow the microphone to record.')) })
   const voiceNote = h('p', { className: 'dim small', style: 'margin:6px 0 0' })
-  const go = h('button', { className: 'main', onclick: () => build().catch(e => { problem(e); update() }) }, 'Buuin ang video')
+  const go = h('button', { className: 'main', onclick: () => build().catch(e => { problem(e); update() }) }, 'Build video')
   const update = () => {
     const n = splitScript(text.value).length
-    count.textContent = n ? `${n} eksena` : 'Ang bawat linya o pangungusap ay magiging isang eksena.'
-    pickMedia.textContent = files.length ? `${files.length} file ang napili. Palitan` : 'Pumili ng mga larawan o video'
-    record.textContent = rec ? 'Itigil ang record' : 'I-record ang boses'
+    count.textContent = n ? many(n, 'scene') : 'Each line or sentence becomes one scene.'
+    pickMedia.textContent = files.length ? `${many(files.length, 'file')} chosen. Change` : 'Choose pictures or videos'
+    record.textContent = rec ? 'Stop recording' : 'Record voice'
     record.classList.toggle('bad', !!rec)
-    voiceNote.textContent = voice ? `Boses: ${voice.name}. Susunod ang mga eksena sa haba nito.` : 'Opsyonal. Kung wala, sa bilis ng pagbasa ibabase ang haba.'
+    voiceNote.textContent = voice ? `Voice: ${voice.name}. Scenes will follow its length.` : 'Optional. Without one, scenes last as long as they take to read.'
     go.disabled = !n || !files.length || !!rec
   }
   async function toggleRecord() {
@@ -112,7 +112,7 @@ function scriptSheet() {
     rec.ondataavailable = e => parts.push(e.data)
     rec.onstop = () => {
       stream.getTracks().forEach(t => t.stop())
-      voice = new File(parts, 'Record', { type: rec!.mimeType })
+      voice = new File(parts, 'Recording', { type: rec!.mimeType })
       rec = undefined
       update()
     }
@@ -127,13 +127,13 @@ function scriptSheet() {
     let v: Media | undefined
     if (voice) {
       v = await importFile(voice)
-      if (!v.hasAudio) throw new Error('Walang tunog ang napiling boses.')
+      if (!v.hasAudio) throw new Error('The chosen voice file has no sound.')
       await analyseAudio(v, 0.3, () => {})
       p.media.push(v)
       p.voice = v.id
     }
     p.clips = buildScenes(text.value, media.filter(m => m.kind !== 'audio'), v)
-    if (!p.clips.length) throw new Error('Pumili ng kahit isang larawan o video.')
+    if (!p.clips.length) throw new Error('Choose at least one picture or video.')
     p.recipe.jobs.caption = true
     await saveProject(p)
     editor(p).run()
@@ -143,14 +143,14 @@ function scriptSheet() {
   sheet('Script to video', h('div', {},
     h('div', {}, text, count),
     pickMedia,
-    h('div', { className: 'field' }, h('span', {}, 'Boses'), h('div', { className: 'row' }, record, pickVoice), voiceNote),
+    h('div', { className: 'field' }, h('span', {}, 'Voice'), h('div', { className: 'row' }, record, pickVoice), voiceNote),
   ), { footer: h('footer', {}, go), onClose: () => rec?.stop() })
 }
 
 // ---------------------------------------------------------------- Batch
 
 function templatePicker(onPick: (r: Recipe) => void) {
-  const all: Template[] = [{ name: 'Huling ginamit', recipe: lastRecipe() }, ...loadTemplates()]
+  const all: Template[] = [{ name: 'Last used', recipe: lastRecipe() }, ...loadTemplates()]
   return pick<string>('Template', '0', Object.fromEntries(all.map((t, i) => [String(i), t.name])), i => onPick(clone(all[+i].recipe)))
 }
 
@@ -160,11 +160,11 @@ function batchSheet() {
   const choose = h('button', { onclick: async () => { const f = await chooseFiles('video/*'); if (f.length) files = f; show() } })
   const go = h('button', { className: 'main', onclick: () => (stop ? stop.abort() : run()) })
   const show = () => {
-    choose.textContent = files.length ? `${files.length} video ang napili. Palitan` : 'Pumili ng mga video'
-    go.textContent = stop ? 'Itigil' : 'I-edit at i-save lahat'
+    choose.textContent = files.length ? `${many(files.length, 'video')} chosen. Change` : 'Choose videos'
+    go.textContent = stop ? 'Stop' : 'Edit and save all'
     go.disabled = !files.length
     choose.disabled = !!stop
-    if (!stop) list.replaceChildren(...files.map(f => h('div', {}, h('div', { className: 'cut-text' }, f.name), h('small', { className: 'dim' }, 'Nakapila'), h('progress', { max: 1, value: 0 }))))
+    if (!stop) list.replaceChildren(...files.map(f => h('div', {}, h('div', { className: 'cut-text' }, f.name), h('small', { className: 'dim' }, 'Waiting'), h('progress', { max: 1, value: 0 }))))
   }
   async function run() {
     const { signal } = (stop = new AbortController())
@@ -176,7 +176,7 @@ function batchSheet() {
       if (signal.aborted) break
       const note = rows[i].querySelector('small')!, bar = rows[i].querySelector('progress')!
       try {
-        note.textContent = 'Kinokopya'
+        note.textContent = 'Copying'
         const m = await importFile(file)
         const p = newProject(m.name, [m], r)
         p.clips = [clipOf(m)]
@@ -191,29 +191,29 @@ function batchSheet() {
         }, () => {}, signal)
         signal.throwIfAborted()
         await saveProject(p)
-        note.textContent = 'Ine-export'
+        note.textContent = 'Exporting'
         const out = await exportVideo(p, 1080, f => (bar.value = 0.4 + f * 0.6), signal)
         await saveVideo(out, p.name)
-        note.textContent = failed.length ? `Na-save, pero hindi nagawa: ${failed.join(', ')}` : 'Na-save na'
+        note.textContent = failed.length ? `Saved, but these failed: ${failed.join(', ')}` : 'Saved'
         ok++
       } catch (e) {
         if (!signal.aborted) console.error(e)
-        note.textContent = signal.aborted ? 'Itinigil' : e instanceof Error ? e.message : 'Hindi natapos'
+        note.textContent = signal.aborted ? 'Stopped' : e instanceof Error ? e.message : 'Did not finish'
       }
       closeAll()
     }
     keepAwake(false)
     stop = undefined
-    go.textContent = 'I-edit at i-save lahat'
+    go.textContent = 'Edit and save all'
     choose.disabled = false
-    toast(`${ok} sa ${queue.length} video ang na-save. Nasa Mga project din ang mga ito.`)
+    toast(`${ok} of ${many(queue.length, 'video')} saved. They are in Projects too.`)
   }
   show()
   const d = sheet('Batch', h('div', {}, templatePicker(r => (recipe = r)), choose, list), {
     footer: h('footer', {}, go),
     onClose: () => { stop?.abort(); void home() },
   })
-  d.oncancel = e => { if (stop && !confirm('Itigil ang batch?')) e.preventDefault() }
+  d.oncancel = e => { if (stop && !confirm('Stop the batch?')) e.preventDefault() }
 }
 
 // ---------------------------------------------------------------- Editor
@@ -228,22 +228,22 @@ function editor(p: Project) {
   const playButton = h('button', { className: 'plain', onclick: () => (player.playing ? player.pause() : void player.play()) })
   const track = h('div', { className: 'track' })
   const scroller = h('div', { className: 'scroller', onscroll: onScroll, onpointerdown: () => player.pause() }, track)
-  const undoButton = h('button', { className: 'plain', ariaLabel: 'I-undo', onclick: () => travel(undo, redo) }, icon('undo'))
-  const redoButton = h('button', { className: 'plain', ariaLabel: 'I-redo', onclick: () => travel(redo, undo) }, icon('redo'))
-  const name = h('input', { type: 'text', value: p.name, ariaLabel: 'Pangalan ng project', onchange: () => { p.name = name.value.trim() || p.name; name.value = p.name; save() } })
+  const undoButton = h('button', { className: 'plain', ariaLabel: 'Undo', onclick: () => travel(undo, redo) }, icon('undo'))
+  const redoButton = h('button', { className: 'plain', ariaLabel: 'Redo', onclick: () => travel(redo, undo) }, icon('redo'))
+  const name = h('input', { type: 'text', value: p.name, ariaLabel: 'Project name', onchange: () => { p.name = name.value.trim() || p.name; name.value = p.name; save() } })
 
   const tool = (text: string, fn: () => void) => h('button', { onclick: fn }, text)
   const tools = h('div', { className: 'tools' },
-    tool('Hatiin', split), tool('Burahin', removeClip), tool('Putol sa kaliwa', () => trim('in')), tool('Putol sa kanan', () => trim('out')),
-    tool('Iurong pakaliwa', () => move(-1)), tool('Iurong pakanan', () => move(1)))
+    tool('Split', split), tool('Delete', removeClip), tool('Trim left', () => trim('in')), tool('Trim right', () => trim('out')),
+    tool('Move left', () => move(-1)), tool('Move right', () => move(1)))
   const tab = (text: string, i: Parameters<typeof icon>[0], fn: () => void, main = false) => h('button', { className: main ? 'main' : '', onclick: () => { player.pause(); fn() } }, icon(i), text)
   const tabs = h('nav', { className: 'tabs' },
-    tab('9 Cursor', 'cursor', cursorSheet, true), tab('Caption', 'text', captionSheet), tab('Itsura', 'look', lookSheet), tab('Tunog', 'sound', soundSheet),
-    tab('Dagdag', 'add', () => addMedia().catch(problem)))
+    tab('9 Cursors', 'cursor', cursorSheet, true), tab('Caption', 'text', captionSheet), tab('Look', 'look', lookSheet), tab('Sound', 'sound', soundSheet),
+    tab('Add', 'add', () => addMedia().catch(problem)))
   const crew = h('div', { className: 'crew', hidden: true })
   const bar = h('div', { className: 'bar' },
-    h('button', { className: 'plain', ariaLabel: 'Bumalik', onclick: () => void home() }, icon('back')), name, undoButton, redoButton,
-    h('button', { className: 'main', onclick: () => exportSheet() }, 'I-export'))
+    h('button', { className: 'plain', ariaLabel: 'Back', onclick: () => void home() }, icon('back')), name, undoButton, redoButton,
+    h('button', { className: 'main', onclick: () => exportSheet() }, 'Export'))
 
   const player = new Player(canvas, onTime, problem)
   const view = h('div', { className: 'editor' }, bar, h('div', { className: 'stage' }, canvas),
@@ -252,7 +252,7 @@ function editor(p: Project) {
 
   function onTime() {
     now.textContent = clock(player.time)
-    const label = player.playing ? 'Ihinto' : 'I-play'
+    const label = player.playing ? 'Pause' : 'Play'
     if (playButton.ariaLabel !== label) { playButton.ariaLabel = label; playButton.replaceChildren(icon(player.playing ? 'pause' : 'play')) }
     const x = player.time * PPS
     if (Math.abs(scroller.scrollLeft - x) > 1.5) scroller.scrollLeft = x
@@ -260,7 +260,7 @@ function editor(p: Project) {
   function onScroll() {
     if (!player.playing && Math.abs(scroller.scrollLeft - player.time * PPS) > 1.5) player.seek(scroller.scrollLeft / PPS)
   }
-  const save = () => void saveProject(p).catch(() => toast('Hindi na-save. Baka puno na ang storage.'))
+  const save = () => void saveProject(p).catch(() => toast('Not saved. Storage may be full.'))
 
   function refresh() {
     player.refresh(p)
@@ -310,7 +310,7 @@ function editor(p: Project) {
   }
   function split() {
     const i = player.placed.findIndex(x => player.time > x.start + 0.1 && player.time < x.end - 0.1)
-    if (i < 0) return toast('Ilipat ang linya sa loob ng clip bago hatiin.')
+    if (i < 0) return toast('Move the line inside a clip before splitting.')
     edit(() => {
       const { clip, start } = player.placed[i], at = clip.in + player.time - start
       let left = clip.text, right = clip.text
@@ -323,12 +323,12 @@ function editor(p: Project) {
     })
   }
   function removeClip() {
-    if (p.clips.length < 2) return toast('Ito na lang ang natitirang clip.')
+    if (p.clips.length < 2) return toast('This is the only clip left.')
     edit(() => { p.clips.splice(current(), 1); selected = undefined })
   }
   function trim(side: 'in' | 'out') {
     const i = player.placed.findIndex(x => player.time > x.start + 0.05 && player.time < x.end - 0.05)
-    if (i < 0) return toast('Ilipat ang linya sa loob ng clip bago putulin.')
+    if (i < 0) return toast('Move the line inside a clip before trimming.')
     edit(() => {
       const { clip, start } = player.placed[i]
       p.clips[i] = { ...clip, [side]: clip.in + player.time - start }
@@ -357,23 +357,23 @@ function editor(p: Project) {
       body.replaceChildren(
         h('div', {}, ...JOBS.map(j => h('label', { className: 'job' }, arrow(CURSORS[j].color), h('div', {}, h('b', {}, CURSORS[j].name), h('small', {}, CURSORS[j].does)),
           h('input', { type: 'checkbox', role: 'switch', checked: r.jobs[j], onchange: (e: Event) => set(() => (r.jobs[j] = (e.target as HTMLInputElement).checked)) })))),
-        slider('Haba ng tahimik na puputulin', r.minSilence, [0.2, 1.5, 0.1], v => `${v.toFixed(1)}s pataas`, v => set(() => (r.minSilence = v))),
+        slider('Cut pauses longer than', r.minSilence, [0.2, 1.5, 0.1], v => `${v.toFixed(1)}s`, v => set(() => (r.minSilence = v))),
         ...languagePicks(r, set),
-        h('div', { className: 'field' }, h('span', {}, 'Mga template'),
+        h('div', { className: 'field' }, h('span', {}, 'Templates'),
           h('div', { className: 'pick' },
             ...templates.map((t, i) => h('div', { className: 'row', style: 'gap:2px' },
-              h('button', { onclick: () => { edit(() => (p.recipe = { ...clone(t.recipe), music: t.recipe.music === 'sarili' && !p.music ? 'lakad' : t.recipe.music })); render(); toast(`Ginamit ang "${t.name}"`) } }, t.name),
-              h('button', { className: 'plain bad', ariaLabel: `Burahin ang template na ${t.name}`, onclick: () => { saveTemplates(templates.filter((_, k) => k !== i)); render() } }, icon('trash')))),
+              h('button', { onclick: () => { edit(() => (p.recipe = { ...clone(t.recipe), music: t.recipe.music === 'sarili' && !p.music ? 'lakad' : t.recipe.music })); render(); toast(`Using "${t.name}"`) } }, t.name),
+              h('button', { className: 'plain bad', ariaLabel: `Delete template ${t.name}`, onclick: () => { saveTemplates(templates.filter((_, k) => k !== i)); render() } }, icon('trash')))),
             h('button', { onclick: () => {
-              const n = prompt('Pangalan ng template')?.trim()
+              const n = prompt('Template name')?.trim()
               if (!n) return
               saveTemplates([...templates.filter(t => t.name !== n), { name: n, recipe: clone(r) }])
               render()
-              toast('Na-save. Magagamit din ito sa Batch.')
-            } }, 'I-save ang settings bilang template'))))
+              toast('Saved. You can use it in Batch too.')
+            } }, 'Save settings as template'))))
     }
     render()
-    const d = sheet('Auto Edit gamit ang 9 cursor', body, { footer: h('footer', {}, h('button', { className: 'main', onclick: () => { d.close(); void run() } }, 'Simulan')) })
+    const d = sheet('Auto Edit with 9 cursors', body, { footer: h('footer', {}, h('button', { className: 'main', onclick: () => { d.close(); void run() } }, 'Start')) })
   }
 
   async function run() {
@@ -392,7 +392,7 @@ function editor(p: Project) {
     const state = {} as Record<Job, State>
     const cards = {} as Record<Job, HTMLElement>, arrows = {} as Record<Job, HTMLElement>
     const list = h('ul', {}, ...JOBS.map(j => (cards[j] = h('li', { style: `--c:${CURSORS[j].color}` }, h('b', {}, CURSORS[j].name), h('div')))))
-    const end = h('button', { style: 'width:100%', onclick: () => working?.abort() }, 'Itigil')
+    const end = h('button', { style: 'width:100%', onclick: () => working?.abort() }, 'Stop')
     crew.replaceChildren(list, end)
     for (const j of JOBS) layer.append((arrows[j] = h('div', { className: 'cursor', style: `--c:${CURSORS[j].color};opacity:0` }, arrow(CURSORS[j].color), h('span', {}, CURSORS[j].name))))
 
@@ -435,7 +435,7 @@ function editor(p: Project) {
     save()
     refresh()
     player.seek(0)
-    end.textContent = 'Panoorin'
+    end.textContent = 'Watch'
     end.className = 'main'
     end.onclick = () => { finish(); void player.play() }
   }
@@ -444,9 +444,9 @@ function editor(p: Project) {
 
   function languagePicks(r: Recipe, set: (f: () => void) => void) {
     return [
-      pick('Wika sa video', r.language, { tagalog: 'Tagalog / Taglish', english: 'English' }, v => set(() => (r.language = v))),
-      pick('Caption AI', r.model, { tiny: `Mabilis (${MODEL_MB.tiny} MB)`, base: `Balanse (${MODEL_MB.base} MB)`, small: `Pinakatumpak (${MODEL_MB.small} MB)` }, v => set(() => (r.model = v))),
-      h('p', { className: 'dim small', style: 'margin:-8px 0 0' }, 'Isang beses lang ida-download. Pagkatapos, gumagana kahit walang internet.'),
+      pick('Language spoken in the video', r.language, { tagalog: 'Tagalog / Taglish', english: 'English' }, v => set(() => (r.language = v))),
+      pick('Caption AI', r.model, { tiny: `Fast (${MODEL_MB.tiny} MB)`, base: `Balanced (${MODEL_MB.base} MB)`, small: `Most accurate (${MODEL_MB.small} MB)` }, v => set(() => (r.model = v))),
+      h('p', { className: 'dim small', style: 'margin:-8px 0 0' }, 'Downloads once, then works without internet.'),
     ]
   }
 
@@ -461,12 +461,12 @@ function editor(p: Project) {
       show()
     }
     const show = () => list.replaceChildren(...player.lines.map((l, i) => {
-      const input = h('input', { type: 'text', value: l.words.map(w => w.text).join(' '), ariaLabel: `Caption sa ${clock(l.t0)}`, onchange: () => setLine(i, input.value) })
+      const input = h('input', { type: 'text', value: l.words.map(w => w.text).join(' '), ariaLabel: `Caption at ${clock(l.t0)}`, onchange: () => setLine(i, input.value) })
       return h('div', { className: 'line' }, h('button', { onclick: () => player.seek(l.t0 + 0.05) }, clock(l.t0)), input)
     }))
     const add = () => {
       const here = player.placed.findLast(x => x.start <= player.time + 1e-6)
-      const text = here && prompt('Ano ang nakasulat?')?.trim()
+      const text = here && prompt('What should it say?')?.trim()
       if (!here || !text) return
       edit(() => {
         const { clip, start, end } = here
@@ -479,86 +479,86 @@ function editor(p: Project) {
     show()
     const r = () => p.recipe
     sheet('Caption', h('div', {},
-      pick('Ipakita', r().jobs.caption ? 'on' : 'off', { on: 'Oo', off: 'Hindi' }, v => edit(() => (r().jobs.caption = v === 'on'))),
-      pick('Estilo', r().captionStyle, { bida: 'Bida', kahon: 'Kahon', simple: 'Simple' }, v => edit(() => (r().captionStyle = v))),
-      slider('Taas ng caption', 1 - r().captionY, [0.1, 0.9, 0.02], v => `${Math.round(v * 100)}%`, v => edit(() => (r().captionY = 1 - v))),
-      h('div', { className: 'field' }, h('span', {}, 'Mga salita'), h('p', { className: 'dim small', style: 'margin:0 0 8px' }, 'I-tap para itama. Burahin ang laman para alisin.'), list),
-      h('button', { onclick: add }, 'Magdagdag ng caption sa oras na ito')), { half: true })
+      pick('Show captions', r().jobs.caption ? 'on' : 'off', { on: 'On', off: 'Off' }, v => edit(() => (r().jobs.caption = v === 'on'))),
+      pick('Style', r().captionStyle, { bida: 'Bold', kahon: 'Box', simple: 'Simple' }, v => edit(() => (r().captionStyle = v))),
+      slider('Caption height', 1 - r().captionY, [0.1, 0.9, 0.02], v => `${Math.round(v * 100)}%`, v => edit(() => (r().captionY = 1 - v))),
+      h('div', { className: 'field' }, h('span', {}, 'Words'), h('p', { className: 'dim small', style: 'margin:0 0 8px' }, 'Tap to correct. Clear the text to remove a line.'), list),
+      h('button', { onclick: add }, 'Add a caption at this time')), { half: true })
   }
 
   function lookSheet() {
     const r = () => p.recipe
-    sheet('Itsura', h('div', {},
-      pick('Hugis', r().aspect, { '9:16': '9:16', '4:5': '4:5', '1:1': '1:1', '16:9': '16:9' }, v => edit(() => (r().aspect = v))),
-      pick('Kapag hindi sakto', r().fit, { blur: 'Malabong likod', cover: 'Punuin ang screen' }, v => edit(() => (r().fit = v))),
-      pick('Transition', r().transition, { pop: 'Pop', flash: 'Flash', dip: 'Dilim', none: 'Wala' }, v => edit(() => {
+    sheet('Look', h('div', {},
+      pick('Shape', r().aspect, { '9:16': '9:16', '4:5': '4:5', '1:1': '1:1', '16:9': '16:9' }, v => edit(() => (r().aspect = v))),
+      pick("When it doesn't fit", r().fit, { blur: 'Blurred background', cover: 'Fill the screen' }, v => edit(() => (r().fit = v))),
+      pick('Transition', r().transition, { pop: 'Pop', flash: 'Flash', dip: 'Dip to black', none: 'None' }, v => edit(() => {
         r().transition = v
         r().jobs.transition = v !== 'none'
         p.clips = p.clips.map((c, i) => ({ ...c, transition: i && (c.transition !== 'none' || p.clips[i - 1].media !== c.media) ? v : 'none' }))
       })),
-      slider('Lapit ng zoom', r().zoom, [0, 0.3, 0.02], v => (v ? `${Math.round(v * 100)}%` : 'Wala'), v => edit(() => {
+      slider('Zoom amount', r().zoom, [0, 0.3, 0.02], v => (v ? `${Math.round(v * 100)}%` : 'None'), v => edit(() => {
         r().zoom = v
         r().jobs.zoom = v > 0
         p.clips = p.clips.map((c, i) => ({ ...c, zoom: i % 2 ? v : 0 }))
       })),
-      pick('Auto kulay', r().jobs.color ? 'on' : 'off', { on: 'Oo', off: 'Hindi' }, v => edit(() => (r().jobs.color = v === 'on')))), { half: true })
+      pick('Auto color', r().jobs.color ? 'on' : 'off', { on: 'On', off: 'Off' }, v => edit(() => (r().jobs.color = v === 'on')))), { half: true })
   }
 
   function soundSheet() {
     const r = () => p.recipe
     const body = h('div')
     const show = () => body.replaceChildren(
-      pick('Tugtog', r().jobs.music ? r().music : 'wala', { wala: 'Wala', ...MUSIC, sarili: p.music ? mediaOf(p, p.music).name : 'Sariling music' }, async v => {
+      pick('Music', r().jobs.music ? r().music : 'wala', { wala: 'None', ...MUSIC, sarili: p.music ? mediaOf(p, p.music).name : 'Your own music' }, async v => {
         if (v !== 'sarili') return edit(() => { r().jobs.music = v !== 'wala'; if (v !== 'wala') r().music = v })
         const [f] = await chooseFiles('audio/*', false)
         const m = f && (await importFile(f).catch(problem))
-        if (m && !m.hasAudio) toast('Walang tunog ang file na iyan.')
+        if (m && !m.hasAudio) toast('That file has no sound.')
         else if (m) edit(() => { p.media.push(m); p.music = m.id; r().music = 'sarili'; r().jobs.music = true })
         show()
       }),
-      slider('Lakas ng tugtog', r().musicVolume, [0, 1, 0.05], v => `${Math.round(v * 100)}%`, v => edit(() => (r().musicVolume = v))),
-      pick('Pantayin ang lakas ng boses', r().jobs.level ? 'on' : 'off', { on: 'Oo', off: 'Hindi' }, v => edit(() => (r().jobs.level = v === 'on'))),
-      h('p', { className: 'dim small', style: 'margin:0' }, 'Kusang humihina ang tugtog kapag may nagsasalita. Gawa ng app ang mga kasamang tugtog, kaya walang copyright claim.'))
+      slider('Music volume', r().musicVolume, [0, 1, 0.05], v => `${Math.round(v * 100)}%`, v => edit(() => (r().musicVolume = v))),
+      pick('Even out voice volume', r().jobs.level ? 'on' : 'off', { on: 'On', off: 'Off' }, v => edit(() => (r().jobs.level = v === 'on'))),
+      h('p', { className: 'dim small', style: 'margin:0' }, 'Music gets quieter when someone is talking. The included music is made by the app, so there are no copyright claims.'))
     show()
-    sheet('Tunog', body, { half: true })
+    sheet('Sound', body, { half: true })
   }
 
   function exportSheet() {
     player.pause()
     let quality: Quality = 1080, stop: AbortController | undefined
-    const note = h('p', { style: 'margin:0' }, `${clock(player.total)} na video, MP4, walang watermark.`)
+    const note = h('p', { style: 'margin:0' }, `${clock(player.total)} video, MP4, no watermark.`)
     const progress = h('progress', { max: 1, value: 0, hidden: true })
-    const go = h('button', { className: 'main', onclick: () => (stop ? stop.abort() : work()) }, 'I-export')
-    const picks = pick<string>('Linaw', '1080', { 720: '720p, mas mabilis', 1080: '1080p' }, v => (quality = +v as Quality))
+    const go = h('button', { className: 'main', onclick: () => (stop ? stop.abort() : work()) }, 'Export')
+    const picks = pick<string>('Quality', '1080', { 720: '720p, faster', 1080: '1080p' }, v => (quality = +v as Quality))
     async function work() {
       stop = new AbortController()
       picks.inert = true
       progress.hidden = false
-      go.textContent = 'Itigil'
+      go.textContent = 'Stop'
       keepAwake(true)
       const began = performance.now()
       try {
         const file = await exportVideo(p, quality, f => {
           progress.value = f
           const left = f > 0.05 ? ((performance.now() - began) / f) * (1 - f) / 1000 : 0
-          note.textContent = `${Math.round(f * 100)}%${left > 3 ? `, mga ${left > 90 ? `${Math.round(left / 60)} minuto` : `${Math.round(left)} segundo`} pa` : ''}. Huwag isara ang app.`
+          note.textContent = `${Math.round(f * 100)}%${left > 3 ? `, about ${left > 90 ? `${Math.round(left / 60)} minutes` : `${Math.round(left)} seconds`} left` : ''}. Keep the app open.`
         }, stop.signal)
-        note.textContent = 'Sine-save…'
+        note.textContent = 'Saving…'
         const { share } = await saveVideo(file, p.name)
-        note.textContent = 'Tapos na. Nasa gallery na ang video, sa album na Siyam.'
-        if (share) picks.replaceWith(h('button', { onclick: () => share().catch(problem) }, 'I-share'))
+        note.textContent = 'Done. The video is in your gallery, in the Siyam album.'
+        if (share) picks.replaceWith(h('button', { onclick: () => share().catch(problem) }, 'Share'))
       } catch (e) {
-        note.textContent = stop.signal.aborted ? 'Itinigil ang export.' : 'Hindi natapos ang export.'
+        note.textContent = stop.signal.aborted ? 'Export stopped.' : 'Export did not finish.'
         progress.hidden = true
         if (!stop.signal.aborted) problem(e)
       }
       keepAwake(false)
       stop = undefined
       picks.inert = false
-      go.textContent = 'I-export ulit'
+      go.textContent = 'Export again'
     }
-    const d = sheet('I-export', h('div', {}, picks, note, progress), { footer: h('footer', {}, go), onClose: () => stop?.abort() })
-    d.oncancel = e => { if (stop && !confirm('Itigil ang export?')) e.preventDefault() }
+    const d = sheet('Export', h('div', {}, picks, note, progress), { footer: h('footer', {}, go), onClose: () => stop?.abort() })
+    d.oncancel = e => { if (stop && !confirm('Stop the export?')) e.preventDefault() }
   }
 
   screen(view, () => {
@@ -573,9 +573,9 @@ function editor(p: Project) {
   return { cursorSheet, run }
 }
 
-const MUSIC = { lakad: 'Lakad', lambing: 'Lambing', kaba: 'Kaba', sarili: 'Sariling music' }
+const MUSIC = { lakad: 'Upbeat', lambing: 'Mellow', kaba: 'Tense', sarili: 'Your own music' }
 
-if (!('VideoEncoder' in window)) document.body.textContent = 'Kailangan ng mas bagong Android System WebView o Chrome para sa Siyam. I-update ito sa Play Store.'
+if (!('VideoEncoder' in window)) document.body.textContent = 'Siyam needs a newer Android System WebView or Chrome. Update it in the Play Store.'
 else {
   // Canvas text needs the fonts loaded before the first frame.
   void Promise.all([document.fonts.load('40px Anton'), document.fonts.load('800 40px "Figtree Variable"')]).finally(() => home().catch(problem))

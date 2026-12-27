@@ -38,7 +38,7 @@ public class GalleryPlugin extends Plugin {
             open.put(uri.toString(), resolver().openOutputStream(uri));
             call.resolve(new JSObject().put("id", uri.toString()));
         } catch (Exception e) {
-            call.reject("Hindi mabuksan ang gallery.", e);
+            call.reject("Can't open the gallery.", e);
         }
     }
 
@@ -48,7 +48,7 @@ public class GalleryPlugin extends Plugin {
             open.get(call.getString("id")).write(Base64.decode(call.getString("data"), Base64.DEFAULT));
             call.resolve();
         } catch (Exception e) {
-            call.reject("Hindi na-save ang video. Baka puno na ang storage.", e);
+            call.reject("Video not saved. Storage may be full.", e);
         }
     }
 
@@ -62,7 +62,7 @@ public class GalleryPlugin extends Plugin {
             resolver().update(Uri.parse(id), v, null, null);
             call.resolve(new JSObject().put("uri", id));
         } catch (Exception e) {
-            call.reject("Hindi natapos ang pag-save.", e);
+            call.reject("Saving did not finish.", e);
         }
     }
 
@@ -86,7 +86,7 @@ public class GalleryPlugin extends Plugin {
             .setType("video/mp4")
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        getActivity().startActivity(Intent.createChooser(send, "I-share ang video"));
+        getActivity().startActivity(Intent.createChooser(send, "Share video"));
         call.resolve();
     }
 

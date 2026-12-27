@@ -32,23 +32,23 @@ export function closeAll() {
 export async function importFile(file: File): Promise<Media> {
   const m: Media = { id: uid(), name: file.name.replace(/\.[^.]+$/, ''), kind: 'video', duration: 0, w: 0, h: 0, hasAudio: false }
   if (file.type.startsWith('image/')) {
-    const img = await createImageBitmap(file).catch(() => { throw new Error(`Hindi mabuksan ang larawang "${file.name}".`) })
+    const img = await createImageBitmap(file).catch(() => { throw new Error(`Can't open the picture "${file.name}".`) })
     Object.assign(m, { kind: 'image', w: img.width, h: img.height, duration: 3 })
     img.close()
   } else {
-    const o = await openBlob(file).catch(() => { throw new Error(`Hindi suportado ang file na "${file.name}".`) })
-    if (o.video && !(await o.video.canDecode())) throw new Error(`Hindi kayang basahin ng phone na ito ang video codec ng "${file.name}".`)
-    if (!o.video && !o.audio) throw new Error(`Walang video o tunog ang "${file.name}".`)
+    const o = await openBlob(file).catch(() => { throw new Error(`"${file.name}" is not a supported file.`) })
+    if (o.video && !(await o.video.canDecode())) throw new Error(`This phone can't read the video codec of "${file.name}".`)
+    if (!o.video && !o.audio) throw new Error(`"${file.name}" has no video or sound.`)
     m.kind = o.video ? 'video' : 'audio'
     m.hasAudio = !!o.audio && (await o.audio.canDecode())
-    if (!o.video && !m.hasAudio) throw new Error(`Hindi kayang basahin ang tunog ng "${file.name}".`)
+    if (!o.video && !m.hasAudio) throw new Error(`Can't read the sound of "${file.name}".`)
     m.duration = await (o.video ?? o.audio)!.computeDuration()
     m.w = o.video ? await o.video.getDisplayWidth() : 0
     m.h = o.video ? await o.video.getDisplayHeight() : 0
-    if (!(m.duration > 0)) throw new Error(`Walang laman ang "${file.name}".`)
+    if (!(m.duration > 0)) throw new Error(`"${file.name}" is empty.`)
   }
   await writeFile('media', m.id, file).catch(e => {
-    throw new Error(e?.name === 'QuotaExceededError' ? 'Puno na ang storage ng phone.' : `Hindi na-save ang "${file.name}".`)
+    throw new Error(e?.name === 'QuotaExceededError' ? "The phone's storage is full." : `Couldn't save "${file.name}".`)
   })
   return m
 }

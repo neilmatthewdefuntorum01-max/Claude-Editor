@@ -1,24 +1,24 @@
 import { cutSilence, pickKeywords, placeTransitions, punchIn } from './auto'
 import { analyseAudio, analyseLook } from './media'
 import { song } from './music'
-import { ASPECTS, type Aspect, type Job, type Project, mediaOf } from './types'
+import { ASPECTS, type Aspect, type Job, type Project, many, mediaOf } from './types'
 import { transcribe } from './whisper'
 
 export const CURSORS: Record<Job, { name: string; does: string; color: string }> = {
-  cut: { name: 'Putol', does: 'Tinatanggal ang mga tahimik na parte', color: '#FF6B5E' },
-  caption: { name: 'Caption', does: 'Isinusulat ang sinasabi sa video', color: '#FFC21A' },
-  highlight: { name: 'Diin', does: 'Kinukulayan ang mahahalagang salita', color: '#7CF5C4' },
-  zoom: { name: 'Zoom', does: 'Lumalapit sa bawat putol', color: '#5FC3FF' },
-  frame: { name: 'Kwadro', does: 'Inaayos ang hugis para sa phone', color: '#C79BFF' },
-  transition: { name: 'Lipat', does: 'Nilalagyan ng transition ang palit ng eksena', color: '#FF8FC7' },
-  color: { name: 'Kulay', does: 'Pinagaganda ang liwanag at kulay', color: '#FF9D42' },
-  music: { name: 'Musika', does: 'Naglalagay ng tugtog na humihina kapag may nagsasalita', color: '#B6E34A' },
-  level: { name: 'Lakas', does: 'Pinapantay ang lakas ng boses', color: '#F4EDE2' },
+  cut: { name: 'Cut', does: 'Removes the silent parts', color: '#FF6B5E' },
+  caption: { name: 'Caption', does: 'Writes down what is said', color: '#FFC21A' },
+  highlight: { name: 'Highlight', does: 'Colors the important words', color: '#7CF5C4' },
+  zoom: { name: 'Zoom', does: 'Moves closer at each cut', color: '#5FC3FF' },
+  frame: { name: 'Frame', does: 'Shapes the video for phones', color: '#C79BFF' },
+  transition: { name: 'Transition', does: 'Smooths the change between scenes', color: '#FF8FC7' },
+  color: { name: 'Color', does: 'Improves light and color', color: '#FF9D42' },
+  music: { name: 'Music', does: 'Adds music that gets quieter under speech', color: '#B6E34A' },
+  level: { name: 'Volume', does: 'Evens out the voice', color: '#F4EDE2' },
 }
 export type State = 'waiting' | 'working' | 'done' | 'failed' | 'off'
 export type Report = (job: Job, state: State, text: string) => void
 
-/** The output shape closest to the first picture, for when Kwadro is off. */
+/** The output shape closest to the first picture, for when Frame is off. */
 function nearestAspect(p: Project): Aspect {
   const m = p.clips[0] && mediaOf(p, p.clips[0].media)
   const off = (a: Aspect) => Math.abs(Math.log((ASPECTS[a][0] / ASPECTS[a][1]) / (m.w / m.h)))
@@ -38,17 +38,17 @@ export async function autoEdit(p: Project, report: Report, changed: () => void, 
   const heard = (async () => {
     for (const m of used) {
       signal.throwIfAborted()
-      await analyseAudio(m, p.recipe.minSilence, f => report('cut', 'working', `Nakikinig ${Math.round(f * 100)}%`))
+      await analyseAudio(m, p.recipe.minSilence, f => report('cut', 'working', `Listening ${Math.round(f * 100)}%`))
     }
   })()
   const spoken = used.filter(m => m.kind === 'video' && p.clips.some(c => c.media === m.id && !c.muted && c.text === undefined))
 
   const start = (job: Job, i: number, work: () => Promise<string>) => (async () => {
-    if (!jobs[job]) return report(job, 'off', 'Naka-off')
-    report(job, 'waiting', 'Naghihintay')
+    if (!jobs[job]) return report(job, 'off', 'Off')
+    report(job, 'waiting', 'Waiting')
     await nap(i * pace * 0.2)
     try {
-      report(job, 'working', 'Sinisimulan')
+      report(job, 'working', 'Starting')
       const [text] = await Promise.all([work(), nap(pace)])
       signal.throwIfAborted()
       changed()
@@ -65,7 +65,7 @@ export async function autoEdit(p: Project, report: Report, changed: () => void, 
     const before = p.clips.reduce((s, c) => s + c.out - c.in, 0)
     p.clips = cutSilence(p.clips, id => mediaOf(p, id).speech)
     const saved = before - p.clips.reduce((s, c) => s + c.out - c.in, 0)
-    return saved > 0.05 ? `${saved.toFixed(1)}s na tahimik ang natanggal` : 'Walang tahimik na natanggal'
+    return saved > 0.05 ? `${saved.toFixed(1)}s of silence removed` : 'No silence to remove'
   })
   const captioned = start('caption', 1, async () => {
     await heard
@@ -74,15 +74,15 @@ export async function autoEdit(p: Project, report: Report, changed: () => void, 
       if (!m.speech?.length) continue
       voices++
       const words = await transcribe(m, p.recipe, text => { signal.throwIfAborted(); report('caption', 'working', text) }).catch(e => {
-        throw /fetch|network|load/i.test(String(e?.message)) ? new Error('Kailangan ng internet para i-download ang caption AI sa unang gamit.') : e
+        throw /fetch|network|load/i.test(String(e?.message)) ? new Error('The caption AI needs internet to download the first time.') : e
       })
       signal.throwIfAborted()
       p.words[m.id] = words
       n += words.length
       changed()
     }
-    if (p.clips.some(c => c.text)) return 'Galing sa script ang caption'
-    return !voices ? 'Walang nagsasalita' : n ? `${n} salita` : 'Walang naintindihang salita'
+    if (p.clips.some(c => c.text)) return 'Captions come from the script'
+    return !voices ? 'Nobody is talking' : n ? many(n, 'word') : 'No words understood'
   })
   await Promise.all([
     cut,
@@ -91,25 +91,25 @@ export async function autoEdit(p: Project, report: Report, changed: () => void, 
       await captioned
       let n = 0
       for (const m of spoken) if (p.words[m.id]) n += (p.words[m.id] = pickKeywords(p.words[m.id])).filter(w => w.key).length
-      return n ? `${n} salitang may diin` : 'Handa ang highlight'
+      return n ? `${many(n, 'word')} highlighted` : 'Highlight ready'
     }),
-    start('zoom', 3, async () => { await cut; p.clips = punchIn(p.clips, p.recipe.zoom); return p.clips.length > 1 ? `${Math.floor(p.clips.length / 2)} lapit` : 'Dahan-dahang lapit' }),
-    start('frame', 4, async () => `${p.recipe.aspect}, ${p.recipe.fit === 'blur' ? 'malabong likod' : 'puno ang screen'}`),
+    start('zoom', 3, async () => { await cut; p.clips = punchIn(p.clips, p.recipe.zoom); return p.clips.length > 1 ? many(Math.floor(p.clips.length / 2), 'zoom') : 'Slow zoom in' }),
+    start('frame', 4, async () => `${p.recipe.aspect}, ${p.recipe.fit === 'blur' ? 'blurred background' : 'fills the screen'}`),
     start('transition', 5, async () => {
       await cut
       p.clips = placeTransitions(p.clips, p.recipe.transition)
       const n = p.clips.filter(c => c.transition !== 'none').length
-      return n ? `${n} transition` : 'Walang palit ng eksena'
+      return n ? many(n, 'transition') : 'No scene changes'
     }),
     start('color', 6, async () => {
       for (const m of used) if (m.kind !== 'audio') m.look = await analyseLook(m)
-      return 'Naayos ang kulay'
+      return 'Color corrected'
     }),
     start('music', 7, async () => {
       if (p.recipe.music !== 'sarili') await song(p.recipe.music)
-      else if (!p.music) throw new Error('Pumili muna ng sariling music sa Tunog.')
-      return 'May tugtog na'
+      else if (!p.music) throw new Error('Choose your own music in Sound first.')
+      return 'Music added'
     }),
-    start('level', 8, async () => { await heard; return 'Pantay na ang boses' }),
+    start('level', 8, async () => { await heard; return 'Voice evened out' }),
   ])
 }

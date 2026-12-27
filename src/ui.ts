@@ -48,13 +48,13 @@ export function toast(text: string) {
 }
 export function problem(e: unknown) {
   console.error(e)
-  toast(e instanceof Error && e.message ? e.message : 'May naging problema. Subukan ulit.')
+  toast(e instanceof Error && e.message ? e.message : 'Something went wrong. Try again.')
 }
 
 /** A bottom sheet. `half` keeps the preview visible above it. */
 export function sheet(title: string, body: HTMLElement, o: { half?: boolean; footer?: HTMLElement; onClose?: () => void } = {}) {
   const d = h('dialog', { className: o.half ? 'half' : '', ariaLabel: title },
-    h('header', {}, h('h2', {}, title), h('button', { className: 'plain', ariaLabel: 'Isara', onclick: () => d.close() }, icon('close'))),
+    h('header', {}, h('h2', {}, title), h('button', { className: 'plain', ariaLabel: 'Close', onclick: () => d.close() }, icon('close'))),
     body, o.footer)
   body.classList.add('body')
   d.onclose = () => {

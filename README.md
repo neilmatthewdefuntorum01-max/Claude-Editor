@@ -1,36 +1,36 @@
 # Siyam
 
-Automation video editor para sa Android. Siyam na cursor ang sabay-sabay na nag-e-edit ng video mo, lahat sa loob ng phone. Walang upload, walang account, walang watermark.
+An automation video editor for Android. Nine cursors ("siyam" is Tagalog for nine) edit your video at the same time, entirely on the phone. No uploads, no account, no watermark.
 
-**I-install:** buksan ang [Actions](../../actions/workflows/android.yml), piliin ang pinakabagong run na may ✓, at i-download ang **Siyam-apk**. I-unzip, buksan ang `Siyam.apk`, at payagan ang pag-install. Kailangan ang Android 10 pataas at updated na Android System WebView.
+**Install:** open [Actions](../../actions/workflows/android.yml), pick the latest run with a ✓, and download **Siyam-apk**. Unzip it, open `Siyam.apk`, and allow the install. Needs Android 10 or newer and an up-to-date Android System WebView.
 
-## Mga kaya nito
+## What it does
 
 | | |
 |---|---|
-| **Auto Edit** | Siyam na cursor: Putol (tahimik), Caption, Diin (highlight), Zoom, Kwadro (hugis), Lipat (transition), Kulay, Musika, Lakas (boses) |
-| **Script** | Teksto + larawan o video (+ boses kung meron) = video na may eksena at caption |
-| **Batch** | Isang template sa maraming video, diretso sa gallery |
-| **Manual** | Hatiin, burahin, putulin, ilipat, i-undo, itama ang caption |
+| **Auto Edit** | Nine cursors: Cut (silence), Caption, Highlight, Zoom, Frame (shape), Transition, Color, Music, Volume (voice) |
+| **Script** | Text + pictures or videos (+ a voice recording if you have one) = a video with scenes and captions |
+| **Batch** | One template applied to many videos, saved straight to the gallery |
+| **By hand** | Split, delete, trim, move, undo, correct captions |
 
-Ang caption AI (Whisper) ay isang beses dina-download (40 hanggang 248 MB) at gumagana offline pagkatapos.
+The caption AI (Whisper) downloads once (40 to 248 MB) and works offline after that. It listens for Tagalog / Taglish or English.
 
-## Para sa developer
+## For developers
 
 ```sh
 npm install
-npm run dev        # sa browser
+npm run dev        # in a browser
 npm test           # logic
-npm run e2e        # buong app sa Chromium (kailangan ng ffmpeg at playwright; CAPTIONS=1 para isama ang Whisper)
+npm run e2e        # the whole app in Chromium (needs ffmpeg and playwright; CAPTIONS=1 includes Whisper)
 npm run build && npx cap sync android && (cd android && ./gradlew assembleRelease)
 ```
 
-- `src/auto.ts`: lahat ng desisyon sa pag-edit, purong functions
-- `src/cursors.ts`: ang siyam na cursor at kung ano ang hinihintay ng bawat isa
-- `src/render.ts`, `src/mix.ts`: larawan at tunog, iisa para sa preview at export
-- `src/main.ts`: mga screen
-- `android/.../GalleryPlugin.java`: pag-save sa gallery
+- `src/auto.ts`: every editing decision, as pure functions
+- `src/cursors.ts`: the nine cursors and what each one waits for
+- `src/render.ts`, `src/mix.ts`: picture and sound, shared by preview and export
+- `src/main.ts`: the screens
+- `android/.../GalleryPlugin.java`: saves to the gallery
 
-Ang `sideload.keystore` ay sadyang pampubliko para ma-update ang app nang hindi ina-uninstall. Gumamit ng sariling pribadong key bago ilagay sa Play Store.
+`sideload.keystore` is public on purpose, so new builds install over old ones. Use your own private key before publishing to the Play Store.
 
-Inspirasyon ang [Concat](https://github.com/jub0t/Concat); walang code nito ang ginamit dito.
+Inspired by [Concat](https://github.com/jub0t/Concat); none of its code is used here.

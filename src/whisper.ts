@@ -18,7 +18,7 @@ function ask(model: string, language: string, pcm: Float32Array, onDownload: (mb
       done()
       data.error ? reject(new Error(data.error)) : resolve(data.chunks!)
     }
-    const fail = (e: ErrorEvent) => { done(); w.terminate(); worker = undefined; reject(new Error(e.message || 'Huminto ang caption engine')) }
+    const fail = (e: ErrorEvent) => { done(); w.terminate(); worker = undefined; reject(new Error(e.message || 'The caption engine stopped')) }
     w.addEventListener('message', on)
     w.addEventListener('error', fail)
     w.postMessage({ id, model, language, pcm }, [pcm.buffer])
@@ -30,8 +30,8 @@ export async function transcribe(m: Media, r: Recipe, status: (text: string, at:
   const words: Word[] = []
   const windows = captionWindows(m.speech ?? [])
   for (const [i, [a, b]] of windows.entries()) {
-    status(`Nakikinig ${i + 1}/${windows.length}`, a)
-    const chunks = await ask(r.model, r.language, (await pcm16k(m, a, b)).slice(), (mb, of) => status(`Dina-download ang AI ${Math.round(mb)}/${Math.round(of)} MB`, a))
+    status(`Listening ${i + 1}/${windows.length}`, a)
+    const chunks = await ask(r.model, r.language, (await pcm16k(m, a, b)).slice(), (mb, of) => status(`Downloading AI ${Math.round(mb)}/${Math.round(of)} MB`, a))
     for (const c of chunks) {
       const text = c.text.trim()
       const t0 = Math.min(b, a + c.timestamp[0])
