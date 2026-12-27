@@ -101,8 +101,8 @@ async function main() {
   await until('Back goes home', () => run(() => !!document.querySelector('.project')), 10e3)
   // Artifacts need a login to open; the log does not.
   execFileSync('ffmpeg', ['-y', '-v', 'error', ...['1-home', '3-working', '5-playing', '6-exported'].flatMap(n => ['-i', `${out}phone-${n}.png`]), '-filter_complex', 'hstack=4,scale=1400:-1', '-q:v', '6', out + 'phone.jpg'])
-  console.log('SCREENS ' + readFileSync(out + 'phone.jpg').toString('base64'))
+  for (const part of readFileSync(out + 'phone.jpg').toString('base64').match(/.{1,4000}/g)) console.log('SCREENS ' + part)
   assert(+p.format.duration > 3 && +p.format.duration < 5.5, 'the pause was cut')
   console.log('OK')
 }
-main().then(() => 0, e => { console.error(e); try { writeFileSync(out + 'logcat.txt', adb('logcat', '-d')); shot('phone-failed') } catch {} return 1 }).then(c => process.exit(c))
+main().then(() => 0, e => { console.error(e); try { writeFileSync(out + 'logcat.txt', adb('logcat', '-d')); shot('phone-failed') } catch {} return 1 }).then(c => process.stdout.write('', () => process.exit(c))) // let the log drain first
