@@ -31,7 +31,7 @@ npm run build && npx cap sync android && (cd android && ./gradlew assembleReleas
 - `src/main.ts`: the screens
 - `android/.../GalleryPlugin.java`: saves to the gallery
 
-To release, raise `versionName` in `android/app/build.gradle` and push a matching tag such as `v0.2.0`.
+To release, raise `versionName` in `android/app/build.gradle` and push. The build publishes it once the phone test passes.
 
 `sideload.keystore` is public on purpose, so new builds install over old ones. Use your own private key before publishing to the Play Store.
 

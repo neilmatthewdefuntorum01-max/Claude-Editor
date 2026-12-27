@@ -68,14 +68,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with: { name: phone-test, path: e2e/out }
 
-  # A tag such as v0.1.0 becomes a public release once the phone test passes.
+  # A versionName that has no release yet becomes a public one, once the phone test passes.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
     needs: phone
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with: { name: Siyam-apk }
       - env:
@@ -89,4 +89,8 @@ jobs:
             **Good to know**
             - Captions need internet once, to download the AI (40 to 248 MB).
             - Tested on an Android 15 emulator, not yet on a wide range of phones.
-        run: gh release create "$GITHUB_REF_NAME" Siyam.apk --verify-tag --title "Siyam ${GITHUB_REF_NAME#v}" --notes "$NOTES"
+        run: |
+          version=$(sed -n 's/.*versionName "\(.*\)"/\1/p' android/app/build.gradle)
+          test -n "$version"
+          if gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -qxF "v$version"; then echo "v$version is already released"; exit; fi
+          gh release create "v$version" Siyam.apk --target "$GITHUB_SHA" --title "Siyam $version" --notes "$NOTES"
