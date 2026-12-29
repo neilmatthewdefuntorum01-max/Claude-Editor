@@ -79,6 +79,7 @@
   <section id="v-connect" class="view" hidden>
     <header class="top"><h2>Your accounts</h2><p>You log in on each site itself. This app never sees those passwords.</p></header>
     <form id="pass-form" class="card">
+      <label id="server-box" hidden>Server address<input id="server" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="ai-office.your-name.workers.dev"></label>
       <label>Office password<input id="office-pass" type="password" autocomplete="current-password" required></label>
       <button class="btn wide">Unlock</button>
     </form>
@@ -127,6 +128,7 @@
     <button class="btn wide">Save</button>
   </form>
 </dialog>
+<script src="js/native.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

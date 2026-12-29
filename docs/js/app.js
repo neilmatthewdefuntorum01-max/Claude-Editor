@@ -329,7 +329,7 @@ async function toggleRecord(scene) {
     changed(); return;
   }
   pause();
-  try { recording = { scene, handle: await voice.recordVoice() }; render(); } catch { toast("Couldn't open the microphone. Allow it in site settings."); }
+  try { recording = { scene, handle: await voice.recordVoice() }; render(); } catch { toast("Couldn't open the microphone. Allow Microphone in your phone's settings for this app or browser."); }
 }
 
 function pause() { player.stop(); voice.hush(); $('v-video').classList.remove('playing'); }
@@ -369,7 +369,7 @@ $('export').onclick = async () => {
 async function saveFile() {
   const file = new File([finished.blob], finished.name, { type: finished.blob.type });
   if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: project.title }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.share({ files: [file], title: project.title }); return; } catch (e) { if (window.AndroidOffice) toast(e.message); if (window.AndroidOffice || e.name === 'AbortError') return; }
   }
   const url = URL.createObjectURL(file);
   const a = el('a', { href: url, download: file.name });
@@ -466,12 +466,15 @@ function renderLog() {
 $('log-clear').onclick = () => { clearLog(); renderLog(); };
 
 /* ---------- Mga account ---------- */
+const phoneApp = window.AndroidOffice; // APK lang: may sariling address ng server
+$('server-box').hidden = !phoneApp;
+if (phoneApp) $('server').value = phoneApp.server();
 const STATUS = { connected: 'Connected', expired: 'Needs reconnecting' };
 const connectError = (e) => {
   if (!(e instanceof ConnectError)) throw e;
   if (e.status === 401) { settings.officePass = ''; saveSettings(settings); $('accounts').hidden = true; }
-  $('pass-form').hidden = Boolean(settings.officePass) || e.status === 404;
-  $('connect-msg').textContent = e.message;
+  $('pass-form').hidden = !phoneApp && (Boolean(settings.officePass) || e.status === 404);
+  $('connect-msg').textContent = phoneApp && e.status === 404 ? 'No AI Office server at that address. Enter the workers.dev link from your Cloudflare setup.' : e.message;
 };
 async function loadAccounts() {
   $('pass-form').hidden = Boolean(settings.officePass);
@@ -495,6 +498,7 @@ function accountRow(id, a, status) {
       if (on) { await api(settings.officePass, `/${id}`, 'DELETE'); await loadAccounts(); return; }
       const { url } = await api(settings.officePass, `/${id}/connect`, 'POST');
       if (!url?.startsWith('https://')) throw new ConnectError("Composio didn't return a login link.");
+      btn.disabled = !phoneApp;
       location.href = url; // babalik dito na may ?connect=…
     } catch (e) { connectError(e); btn.disabled = false; }
   };
@@ -507,10 +511,16 @@ function accountRow(id, a, status) {
 }
 $('pass-form').onsubmit = (e) => {
   e.preventDefault();
+  if (phoneApp) {
+    $('server').value = phoneApp.setServer($('server').value);
+    if (!$('server').value) { $('connect-msg').textContent = 'Enter your server address, like ai-office.your-name.workers.dev.'; return; }
+  }
   settings.officePass = $('office-pass').value; $('office-pass').value = '';
   saveSettings(settings); loadAccounts();
 };
 window.addEventListener('pageshow', (e) => { if (e.persisted && !$('v-connect').hidden) loadAccounts(); });
+// Sa APK, sa browser nagla-log in; pagbalik sa app, tingnan ulit.
+if (phoneApp) document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('v-connect').hidden) loadAccounts(); });
 async function backFromLogin() {
   const id = new URLSearchParams(location.search).get('connect');
   if (!Object.hasOwn(ACCOUNTS, id || '')) return;
@@ -525,4 +535,4 @@ loadProject().then((p) => { if (p && !project) { project = p; render(); refresh(
 render();
 document.fonts?.load('800 40px "Baloo 2"').then(() => project && !player.playing && player.draw(player.t)).catch(() => {});
 backFromLogin();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && !phoneApp) navigator.serviceWorker.register('sw.js').catch(() => {});

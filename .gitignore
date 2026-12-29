@@ -4,3 +4,7 @@ out/
 .env
 .dev.vars
 .wrangler
+*.jks
+android/build/
+.gradle/
+local.properties

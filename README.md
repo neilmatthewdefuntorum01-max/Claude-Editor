@@ -29,6 +29,19 @@ The microphone needs HTTPS. Pick one:
 
 Then use **Add to Home Screen** in Chrome (Android) or Safari (iPhone).
 
+**C. Android app (APK)**
+
+Download: [`download/AI-Office.apk`](download/AI-Office.apk). `android/` wraps the same app for Android 10 and later. It uses the phone's own speech recognition and voice, and saves videos to the gallery (**Movies/AI Office**). For the Connect tab, do setup A first, then enter your `workers.dev` address in the tab.
+
+To build it you need a JDK (17+) and the Android SDK (`platforms;android-35`, `build-tools;35.0.0`):
+
+```sh
+export ANDROID_HOME=/path/to/sdk OFFICE_KEYSTORE=/path/to/ai-office.jks OFFICE_KEYSTORE_PASSWORD=...
+android/build.sh      # writes android/build/AI-Office.apk
+```
+
+Raise `VERSION_CODE` in `build.sh` for each update and always sign with the same key. Keep the key out of this repo: anyone holding it can sign fake updates.
+
 ## Things to say
 
 - “Make a video about Mayon Volcano”
@@ -97,5 +110,6 @@ npm start          # app only, http://localhost:8080
 npm run server     # app + Connect API; put the two secrets in .dev.vars
 npm test           # logic and server
 npm run test:e2e   # full flow in a browser (needs playwright and ffmpeg)
+npm run test:native # the parts only the Android app uses
 npm run vendor     # rebundle the Anthropic SDK
 ```
