@@ -1,0 +1,15 @@
+{
+  "name": "ai-office",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8080 -d docs",
+    "test": "node --test tests/unit.test.js",
+    "test:e2e": "node tests/e2e.mjs",
+    "vendor": "esbuild @anthropic-ai/sdk --bundle --format=esm --platform=browser --minify --outfile=docs/vendor/anthropic.js"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "esbuild": "^0.25.0"
+  }
+}

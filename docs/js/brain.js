@@ -1,0 +1,134 @@
+// Purong logic na walang DOM: pag-intindi ng utos at libreng (walang API key) script writer.
+
+const norm = (s) => s.toLowerCase().normalize('NFKC').replace(/\s+/g, ' ').trim();
+
+const NUMBER_WORDS = {
+  isa: 1, one: 1, una: 1, dalawa: 2, two: 2, tatlo: 3, three: 3, apat: 4, four: 4,
+  lima: 5, five: 5, anim: 6, six: 6, pito: 7, seven: 7, walo: 8, eight: 8,
+};
+
+export function sceneNumber(text) {
+  const m = norm(text).match(/(?:scene|eksena|eksenang)\s*(?:number|no\.?|#)?\s*(\d+|[a-z]+)/);
+  if (!m) return 0;
+  return /^\d+$/.test(m[1]) ? Number(m[1]) : NUMBER_WORDS[m[1]] || 0;
+}
+
+const LEAD = new RegExp('^(?:' + [
+  'hey', 'hi', 'hello', 'ok', 'okay', 'sige', 'please', 'paki', 'pwede(?: ba| bang)?', 'puwede(?: ba| bang)?',
+  'sachi', 'nofie', 'cloud', 'bruno', 'oreo', 'can you', 'could you',
+].join('|') + ')[\\s,.!]+', 'i');
+
+// Tinatanggal ang utos para paksa na lang ang matira.
+export function extractTopic(text) {
+  let t = text.trim().replace(/[.!?]+$/, '');
+  for (let i = 0; i < 5 && LEAD.test(t); i++) t = t.replace(LEAD, '');
+  const about = t.match(/(?:tungkol(?:\s+(?:sa|kay|kina|dito sa))?|patungkol\s+(?:sa|kay)|hinggil\s+sa|about|na ang (?:title|pamagat|topic|paksa)(?: ay)?|(?:ang )?(?:title|pamagat|topic|paksa)(?: ay|:| is)|titled)\s+(.+)$/i);
+  if (about) t = about[1];
+  else {
+    t = t
+      .replace(/^(?:i-?)?(?:gawa|gumawa|gawan|gawin|make|create|hanap|hanapan|hanapin|maghanap|humanap|kuha|kumuha|kunan|find|search|get|palitan|change|research|i-research|mag-research)\s+/i, '')
+      .replace(/^(?:(?:ka|mo|mong|tayo|ako|akong|me|natin|kayo|nyo|ninyo|ang|ng|nang|na|a|an|the|some|for|mga)\s+)+/i, '')
+      .replace(/^(?:(?:maikling|short|bagong|new)\s+)?(?:video|videos|vid|bidyo|reel|reels|short|shorts|tiktok|image|images|larawan|litrato|picture|pictures|photo|photos|clip|clips|footage)\b\s*/i, '')
+      .replace(/^(?:(?:at|or|o|and)\s+(?:video|videos|image|images|larawan|litrato|clips?)\s*)/i, '')
+      .replace(/^(?:(?:ng|nang|ni|sa|of|for|mga|na)\s+)+/i, '');
+  }
+  return t.replace(/^["'“”]+|["'“”]+$/g, '').trim();
+}
+
+const has = (t, re) => re.test(t);
+
+// Ginagamit kapag walang Claude API key. Kapag may key, si Claude ang umiintindi.
+export function parseCommand(text) {
+  const t = norm(text);
+  const scene = sceneNumber(t);
+  if (has(t, /^(?:tigil|itigil(?: mo)?(?: na)?|stop|cancel|tama na|hinto|ihinto(?: mo)?)[.! ]*$/)) return { action: 'stop', topic: '', scene: 0 };
+  if (scene && has(t, /palit|change|replace|ibahin|baguhin/)) {
+    const m = text.match(/(?:scene|eksena\w*)\s*(?:number|no\.?|#)?\s*\S+\s+(?:ng|sa|to|with|gamit ang|into|by)\s+(.+)$/i);
+    return { action: 'scene_media', topic: (m ? m[1] : '').replace(/[.!?]+$/, '').trim(), scene };
+  }
+  if (has(t, /^(?:i-?|pa)?(?:play|preview)\b|panoorin|ipakita mo ang video/)) return { action: 'preview', topic: '', scene: 0 };
+  if (has(t, /\bi?-?(?:export|download|save)\b/)) return { action: 'export', topic: '', scene: 0 };
+  if (has(t, /blender|opuscar|\b3d\b/)) return { action: 'studio', topic: '', scene: 0 };
+  if (has(t, /hashtag|caption para|i-?publish|i-?post|description|marketing/)) return { action: 'publish', topic: '', scene: 0 };
+  const media = has(t, /hanap|kuha|kunan|kumuha|\bfind\b|\bsearch\b|\bget\b/) && has(t, /video|image|larawan|litrato|picture|photo|clip|footage|bidyo/);
+  if (media) return { action: 'find_media', topic: extractTopic(text), scene: 0 };
+  if (has(t, /research|saliksik/)) return { action: 'research', topic: extractTopic(text), scene: 0 };
+  if (has(t, /gawa|gawin|\bmake\b|\bcreate\b|tungkol|\babout\b|video|reel|title|pamagat|topic|paksa/)) return { action: 'make_video', topic: extractTopic(text), scene: 0 };
+  if (has(t, /^(?:hi|hello|hey|kumusta|kamusta|musta|good (?:morning|afternoon|evening)|magandang|salamat|thank)/) || t.length < 3) return { action: 'chat', topic: '', scene: 0 };
+  if (has(t, /\?$|^(?:ano|paano|bakit|sino|kailan|saan|kaya mo|what|how|why|who|when|where)\b/)) return { action: 'chat', topic: '', scene: 0 };
+  return { action: 'make_video', topic: extractTopic(text), scene: 0 };
+}
+
+export function sentences(text) {
+  return text
+    .replace(/^=+.*=+$/gm, ' ')
+    .replace(/\([^()]*\)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([.,;:])/g, '$1')
+    .split(/(?<=[.!?])\s+(?=[A-ZÀ-Þ0-9"“])/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 30 && /[.!?]["”]?$/.test(s));
+}
+
+const words = (s) => s.split(/\s+/).filter(Boolean);
+export const readSeconds = (s) => Math.min(20, Math.max(3, Math.round((words(s).length / 2.4 + 0.6) * 2) / 2));
+
+export function shortCaption(s, max = 9) {
+  const w = words(s);
+  return w.length <= max ? s : w.slice(0, max).join(' ').replace(/[,;:.]+$/, '') + '…';
+}
+
+function clip(s, max = 32) {
+  const w = words(s);
+  if (w.length <= max) return s;
+  const head = w.slice(0, max).join(' ');
+  const cut = Math.max(head.lastIndexOf(','), head.lastIndexOf(';'));
+  return (cut > 40 ? head.slice(0, cut) : head).replace(/[,;:.]+$/, '') + '.';
+}
+
+export function offlineScript(title, facts) {
+  const body = sentences(facts).slice(0, 5).map((s) => clip(s));
+  if (!body.length) throw new Error('Kulang ang nakuhang impormasyon para makagawa ng script.');
+  const lines = [`Alam mo ba ang kuwento ng ${title}?`, ...body, 'Kung may natutunan ka, i-follow mo kami para sa susunod!'];
+  return lines.map((narration, i) => ({
+    narration,
+    caption: i === 0 ? title : i === lines.length - 1 ? 'I-follow para sa susunod!' : shortCaption(narration),
+    query: title,
+    seconds: readSeconds(narration),
+  }));
+}
+
+export function offlinePack(title) {
+  const tag = '#' + title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+  return {
+    titles: [`${title}: Ang Kuwentong Dapat Mong Malaman`, `Alam Mo Ba Ito Tungkol sa ${title}?`, `${title} sa Loob ng Isang Minuto`],
+    description: `Ang kuwento ng ${title}, pinaikli para sa iyo. Ano ang pinaka-nagulat ka? I-comment mo sa baba!`,
+    hashtags: [tag, '#AlamMoBa', '#Pinoy', '#Shorts', '#LearnOnTikTok'],
+    tip: 'I-post nang vertical (9:16) at sagutin ang mga unang comment.',
+  };
+}
+
+const STYLE_HINTS = [
+  [/bulkan|volcano|lindol|earthquake|bagyo|typhoon|mapa|bansa|island|isla|giyera|war/i, 'satellite-briefing'],
+  [/kape|coffee|probinsya|farm|bukid|kalikasan|nature|bulaklak|dagat|beach/i, 'watercolor'],
+  [/robot|\bai\b|computer|cellphone|phone|tech|internet|gadget/i, 'circuit-board'],
+  [/makina|machine|engine|kotse|car|tren|barko|eroplano/i, 'teardown'],
+  [/space|planeta|kalawakan|araw|buwan|mars|science|siyensya/i, 'flat-space-explainer'],
+  [/negosyo|business|pera|money|ekonomiya|presyo/i, 'dataviz'],
+  [/multo|horror|aswang|misteryo|mystery|krimen/i, 'dark-documentary'],
+  [/rizal|bonifacio|kasaysayan|history|bayani|hero/i, 'vintage-collage'],
+];
+export const suggestStyle = (title) => STYLE_HINTS.find(([re]) => re.test(title))?.[1] || 'caption-news';
+
+export function creditsText(scenes) {
+  const seen = new Set();
+  const out = [];
+  for (const { media: m } of scenes) {
+    if (!m || m.source === 'Phone' || seen.has(m.link)) continue;
+    seen.add(m.link);
+    out.push(`“${m.title}” ni ${m.author || 'hindi nakasaad'} (${m.license}, ${m.source}) ${m.link}`);
+  }
+  return out.join('\n');
+}
+
+export const totalSeconds = (scenes) => scenes.reduce((n, s) => n + s.seconds, 0);
