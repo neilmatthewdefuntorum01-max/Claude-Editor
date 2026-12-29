@@ -3,11 +3,11 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const canListen = Boolean(SR);
 
 const ERRORS = {
-  'not-allowed': 'Hindi pinayagan ang microphone. Buksan ang site settings ng browser at payagan ang Microphone.',
-  'service-not-allowed': 'Naka-off ang speech recognition ng phone. Sa iPhone: Settings, General, Keyboard, Enable Dictation.',
-  'audio-capture': 'Walang makitang microphone.',
-  network: 'Kailangan ng internet ang pakikinig. Tingnan ang connection.',
-  'language-not-supported': 'Hindi suportado ng phone ang wikang ito. Palitan sa Settings.',
+  'not-allowed': "The microphone isn't allowed. Open your browser's site settings and allow Microphone.",
+  'service-not-allowed': 'Speech recognition is off on this phone. On iPhone: Settings, General, Keyboard, Enable Dictation.',
+  'audio-capture': 'No microphone found.',
+  network: 'Listening needs the internet. Check your connection.',
+  'language-not-supported': "This phone doesn't support that language. Change it in Settings.",
 };
 
 let rec;
@@ -26,7 +26,7 @@ export function listen(lang, onPartial) {
       heard = Array.from(e.results, (x) => x[0].transcript).join(' ').trim();
       onPartial(heard);
     };
-    r.onerror = (e) => { if (e.error !== 'no-speech' && e.error !== 'aborted') fail = ERRORS[e.error] || `Problema sa mic: ${e.error}`; };
+    r.onerror = (e) => { if (e.error !== 'no-speech' && e.error !== 'aborted') fail = ERRORS[e.error] || `Microphone problem: ${e.error}`; };
     r.onend = () => { if (rec === r) rec = null; fail ? no(new Error(fail)) : ok(r.cancelled ? '' : heard); };
     try { r.start(); } catch (e) { no(e); }
   });

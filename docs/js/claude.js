@@ -1,4 +1,6 @@
 // Claude API gamit ang sariling key ng user. Sa phone lang nakatago ang key at sa Anthropic lang ipinapadala.
+import { logApi, usdFor } from './log.js';
+
 let sdk;
 const load = () => (sdk ||= import('../vendor/anthropic.js'));
 
@@ -25,14 +27,23 @@ export async function ask({ key, model, system, messages, schema, webSearch = fa
   let container;
   let msg;
   for (let i = 0; i < 5; i++) {
-    msg = await client.beta.messages.stream({ ...params, messages: history, ...(container && { container }) }, { signal }).finalMessage();
+    const t0 = performance.now();
+    const ms = () => Math.round(performance.now() - t0);
+    try {
+      msg = await client.beta.messages.stream({ ...params, messages: history, ...(container && { container }) }, { signal }).finalMessage();
+    } catch (e) {
+      if (!signal?.aborted) logApi({ service: 'claude', status: e.status || 0, ms: ms(), model });
+      throw e;
+    }
+    const { input_tokens: tin = 0, output_tokens: tout = 0 } = msg.usage;
+    logApi({ service: 'claude', status: 200, ms: ms(), model: msg.model, tokens_in: tin, tokens_out: tout, usd: usdFor(msg.model, tin, tout) });
     blocks.push(...msg.content);
     container = msg.container?.id || container;
     if (msg.stop_reason !== 'pause_turn') break;
     history.push({ role: 'assistant', content: msg.content });
   }
-  if (msg.stop_reason === 'refusal') throw new Error('Tinanggihan ni Claude ang paksang ito. Subukan ang ibang paksa.');
-  if (msg.stop_reason !== 'end_turn') throw new Error(`Hindi natapos ang sagot (${msg.stop_reason}). Subukan ulit.`);
+  if (msg.stop_reason === 'refusal') throw new Error('Claude declined this topic. Try a different one.');
+  if (msg.stop_reason !== 'end_turn') throw new Error(`The answer was cut short (${msg.stop_reason}). Try again.`);
 
   const sources = new Map();
   for (const b of blocks) {
@@ -44,13 +55,21 @@ export async function ask({ key, model, system, messages, schema, webSearch = fa
   return { text, data: schema ? JSON.parse(text) : undefined, sources: [...sources.values()].slice(0, 6) };
 }
 
+/** Libre: listahan lang ng modelo ang hinihingi. */
+export async function testKey(key) {
+  const { default: Anthropic } = await load();
+  const t0 = performance.now();
+  const log = (status) => logApi({ service: 'claude', status, ms: Math.round(performance.now() - t0) });
+  try { await new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true }).models.list({ limit: 1 }); log(200); } catch (e) { log(e.status || 0); throw e; }
+}
+
 export async function explain(err) {
   const { default: A } = await load().catch(() => ({}));
   if (!A) return err.message;
-  if (err instanceof A.AuthenticationError) return 'Mali o expired ang Claude API key. Ayusin sa Settings.';
-  if (err instanceof A.PermissionDeniedError) return 'Walang pahintulot ang API key na ito para sa napiling modelo.';
-  if (err instanceof A.RateLimitError) return 'Naabot ang limit ng Claude API. Maghintay sandali.';
-  if (err instanceof A.APIConnectionError) return 'Hindi maabot si Claude. Tingnan ang internet.';
+  if (err instanceof A.AuthenticationError) return 'The Claude API key is wrong or expired. Fix it in Settings.';
+  if (err instanceof A.PermissionDeniedError) return "This API key isn't allowed to use the selected model.";
+  if (err instanceof A.RateLimitError) return 'Claude API limit reached. Wait a moment.';
+  if (err instanceof A.APIConnectionError) return "Can't reach Claude. Check your internet.";
   if (err instanceof A.APIError) return `Claude API: ${err.message}`;
   return err.message;
 }

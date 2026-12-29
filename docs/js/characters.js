@@ -34,3 +34,9 @@ const FACE = {
 };
 
 export const avatar = (id) => `<svg viewBox="0 0 120 122" aria-hidden="true">${FACE[id]}</svg>`;
+
+// Buong katawan para sa opisina: paa sa (0,0), may paddle at tasa na ipinapakita lang kapag kailangan.
+const leg = (x) => `<g class="leg"><rect x="${x - 7}" y="114" width="14" height="24" rx="6" fill="#2b1650"/><rect x="${x - 8}" y="132" width="19" height="9" rx="4.500" fill="#fff"/></g>`;
+export const figure = (id) => `<ellipse rx="17" ry="4.500" fill="#160a26" opacity=".22"/><g class="fig"><g transform="scale(.46) translate(-60 -141)">${leg(48)}${leg(72)}${FACE[id]}
+  <g class="paddle"><path d="M92 102l14-12" stroke="#2b1650" stroke-width="6" stroke-linecap="round"/><rect x="100" y="62" width="25" height="31" rx="11" fill="#18a999" stroke="#fff" stroke-width="3"/></g>
+  <g class="cup"><rect x="84" y="92" width="18" height="21" rx="4" fill="#fff"/><rect x="84" y="98" width="18" height="8" fill="#d63c22"/><path d="M89 87c-3-5 3-7 0-12M97 87c-3-5 3-7 0-12" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g></g></g>`;

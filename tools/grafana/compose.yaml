@@ -1,0 +1,28 @@
+# App + Loki (imbakan ng logs) + Grafana (dashboard). Sa computer na ito lang bukas ang mga port.
+name: ai-office
+services:
+  app:
+    image: nginx:1.29-alpine
+    ports: ["127.0.0.1:8080:80"]
+    volumes:
+      - ../../docs:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [loki]
+  loki:
+    image: grafana/loki:3.7.11
+    command: -config.file=/etc/loki/local-config.yaml
+    environment: { JAEGER_DISABLED: "true" }
+    volumes: ["loki:/loki"]
+  grafana:
+    image: grafana/grafana:13.4.1
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Gumawa ng tools/grafana/.env na may GRAFANA_PASSWORD}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/dashboards:ro
+    depends_on: [loki]
+volumes: { loki: {}, grafana: {} }

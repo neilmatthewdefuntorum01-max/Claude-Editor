@@ -1,0 +1,9 @@
+{
+  // Cloudflare Worker: ibinubukas ang app (docs/) at ang /api/* na may hawak ng Composio key.
+  "name": "ai-office",
+  "main": "server/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "docs", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "send_metrics": false
+}

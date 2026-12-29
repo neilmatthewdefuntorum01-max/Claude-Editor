@@ -16,10 +16,10 @@ export function wrap(ctx, text, max) {
 }
 
 const once = (el, ok, ms = 12000) => new Promise((res, no) => {
-  const t = setTimeout(() => no(new Error('Matagal mag-load ang media')), ms);
+  const t = setTimeout(() => no(new Error('The media took too long to load')), ms);
   const end = (f, v) => { clearTimeout(t); el.removeEventListener(ok, good); el.removeEventListener('error', bad); f(v); };
   const good = () => end(res, el);
-  const bad = () => end(no, new Error('Hindi mabuksan ng phone ang file na ito'));
+  const bad = () => end(no, new Error("This phone can't open that file"));
   el.addEventListener(ok, good);
   el.addEventListener('error', bad);
 });
@@ -204,12 +204,12 @@ export class Player {
 
   /** Real-time ang export: kasinghaba ng video ang paghihintay. */
   async export(onProgress, signal) {
-    if (!window.MediaRecorder || !this.canvas.captureStream) throw new Error('Hindi kaya ng browser na ito ang mag-export. Gumamit ng bagong Chrome o Safari.');
+    if (!window.MediaRecorder || !this.canvas.captureStream) throw new Error("This browser can't export. Use a recent Chrome or Safari.");
     const mime = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
     const saved = [this.onTick, this.onScene, this.onEnd];
     let lock;
     let cancel;
-    const hidden = () => document.hidden && cancel(new Error('Huminto ang export dahil umalis ka sa app. Panatilihing bukas ang screen at subukan ulit.'));
+    const hidden = () => document.hidden && cancel(new Error('The export stopped because you left the app. Keep the screen on and try again.'));
     const abort = () => cancel(new DOMException('Itinigil', 'AbortError'));
     try {
       lock = await navigator.wakeLock?.request('screen').catch(() => null);
@@ -228,7 +228,7 @@ export class Player {
       const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6e6, audioBitsPerSecond: 128e3 });
       const parts = [];
       rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
-      const flushed = new Promise((ok, no) => { rec.onstop = ok; rec.onerror = (e) => no(e.error || new Error('Pumalya ang recorder')); });
+      const flushed = new Promise((ok, no) => { rec.onstop = ok; rec.onerror = (e) => no(e.error || new Error('The recorder failed')); });
       flushed.catch(() => {});
       rec.start(1000);
       try { await Promise.race([ended, cancelled, flushed]); } finally { if (rec.state !== 'inactive') rec.stop(); }

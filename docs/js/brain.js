@@ -26,11 +26,11 @@ export function extractTopic(text) {
   if (about) t = about[1];
   else {
     t = t
-      .replace(/^(?:i-?)?(?:gawa|gumawa|gawan|gawin|make|create|hanap|hanapan|hanapin|maghanap|humanap|kuha|kumuha|kunan|find|search|get|palitan|change|research|i-research|mag-research)\s+/i, '')
+      .replace(/^(?:i-?)?(?:gawa|gumawa|gawan|gawin|make|create|hanap|hanapan|hanapin|maghanap|humanap|kuha|kumuha|kunan|find|look for|show|search|get|write|palitan|change|research|i-research|mag-research)\s+/i, '')
       .replace(/^(?:(?:ka|mo|mong|tayo|ako|akong|me|natin|kayo|nyo|ninyo|ang|ng|nang|na|a|an|the|some|for|mga)\s+)+/i, '')
       .replace(/^(?:(?:maikling|short|bagong|new)\s+)?(?:video|videos|vid|bidyo|reel|reels|short|shorts|tiktok|image|images|larawan|litrato|picture|pictures|photo|photos|clip|clips|footage)\b\s*/i, '')
-      .replace(/^(?:(?:at|or|o|and)\s+(?:video|videos|image|images|larawan|litrato|clips?)\s*)/i, '')
-      .replace(/^(?:(?:ng|nang|ni|sa|of|for|mga|na)\s+)+/i, '');
+      .replace(/^(?:(?:at|or|o|and)\s+(?:videos?|images?|larawan|litrato|clips?|pictures?|photos?)\b\s*)/i, '')
+      .replace(/^(?:(?:ng|nang|ni|sa|of|for|mga|na|a|an|the|some)\s+)+/i, '');
   }
   return t.replace(/^["'“”]+|["'“”]+$/g, '').trim();
 }
@@ -49,8 +49,8 @@ export function parseCommand(text) {
   if (has(t, /^(?:i-?|pa)?(?:play|preview)\b|panoorin|ipakita mo ang video/)) return { action: 'preview', topic: '', scene: 0 };
   if (has(t, /\bi?-?(?:export|download|save)\b/)) return { action: 'export', topic: '', scene: 0 };
   if (has(t, /blender|opuscar|\b3d\b/)) return { action: 'studio', topic: '', scene: 0 };
-  if (has(t, /hashtag|caption para|i-?publish|i-?post|description|marketing/)) return { action: 'publish', topic: '', scene: 0 };
-  const media = has(t, /hanap|kuha|kunan|kumuha|\bfind\b|\bsearch\b|\bget\b/) && has(t, /video|image|larawan|litrato|picture|photo|clip|footage|bidyo/);
+  if (has(t, /hashtag|caption para|captions? for|i-?publish|i-?post|description|marketing/)) return { action: 'publish', topic: '', scene: 0 };
+  const media = has(t, /hanap|kuha|kunan|kumuha|\bfind\b|\blook for\b|\bsearch\b|\bget\b/) && has(t, /video|image|larawan|litrato|picture|photo|clip|footage|bidyo/);
   if (media) return { action: 'find_media', topic: extractTopic(text), scene: 0 };
   if (has(t, /research|saliksik/)) return { action: 'research', topic: extractTopic(text), scene: 0 };
   if (has(t, /gawa|gawin|\bmake\b|\bcreate\b|tungkol|\babout\b|video|reel|title|pamagat|topic|paksa/)) return { action: 'make_video', topic: extractTopic(text), scene: 0 };
@@ -88,11 +88,11 @@ function clip(s, max = 32) {
 
 export function offlineScript(title, facts) {
   const body = sentences(facts).slice(0, 5).map((s) => clip(s));
-  if (!body.length) throw new Error('Kulang ang nakuhang impormasyon para makagawa ng script.');
-  const lines = [`Alam mo ba ang kuwento ng ${title}?`, ...body, 'Kung may natutunan ka, i-follow mo kami para sa susunod!'];
+  if (!body.length) throw new Error('Not enough information to write a script.');
+  const lines = [`Do you know the story of ${title}?`, ...body, 'Learned something new? Follow us for the next one!'];
   return lines.map((narration, i) => ({
     narration,
-    caption: i === 0 ? title : i === lines.length - 1 ? 'I-follow para sa susunod!' : shortCaption(narration),
+    caption: i === 0 ? title : i === lines.length - 1 ? 'Follow for more!' : shortCaption(narration),
     query: title,
     seconds: readSeconds(narration),
   }));
@@ -101,10 +101,10 @@ export function offlineScript(title, facts) {
 export function offlinePack(title) {
   const tag = '#' + title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
   return {
-    titles: [`${title}: Ang Kuwentong Dapat Mong Malaman`, `Alam Mo Ba Ito Tungkol sa ${title}?`, `${title} sa Loob ng Isang Minuto`],
-    description: `Ang kuwento ng ${title}, pinaikli para sa iyo. Ano ang pinaka-nagulat ka? I-comment mo sa baba!`,
-    hashtags: [tag, '#AlamMoBa', '#Pinoy', '#Shorts', '#LearnOnTikTok'],
-    tip: 'I-post nang vertical (9:16) at sagutin ang mga unang comment.',
+    titles: [`${title}: The Story You Should Know`, `Did You Know This About ${title}?`, `${title} in One Minute`],
+    description: `The story of ${title}, made short for you. What surprised you most? Tell us in the comments!`,
+    hashtags: [tag, '#DidYouKnow', '#Explained', '#Shorts', '#LearnOnTikTok'],
+    tip: 'Post it vertically (9:16) and reply to the first comments.',
   };
 }
 
@@ -126,7 +126,7 @@ export function creditsText(scenes) {
   for (const { media: m } of scenes) {
     if (!m || m.source === 'Phone' || seen.has(m.link)) continue;
     seen.add(m.link);
-    out.push(`“${m.title}” ni ${m.author || 'hindi nakasaad'} (${m.license}, ${m.source}) ${m.link}`);
+    out.push(`“${m.title}” by ${m.author || 'not stated'} (${m.license}, ${m.source}) ${m.link}`);
   }
   return out.join('\n');
 }

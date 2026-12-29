@@ -1,6 +1,6 @@
 // Settings sa localStorage; project (may kasamang mga Blob) sa IndexedDB.
 const KEY = 'ai-office-settings';
-const DEFAULTS = { claudeKey: '', model: 'claude-opus-5-6', pexelsKey: '', lang: 'fil-PH', speak: true, handsFree: true };
+const DEFAULTS = { ai: 'claude', freeKeys: {}, freeModels: {}, claudeKey: '', model: 'claude-opus-5-6', pexelsKey: '', officePass: '', voiceLang: 'en-US', speak: true, handsFree: true, grafana: false };
 
 export function loadSettings() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEFAULTS }; }

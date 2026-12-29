@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { creditsText, extractTopic, offlineScript, parseCommand, sentences, suggestStyle } from '../docs/js/brain.js';
+import { breakPlan, route } from '../docs/js/office.js';
 import { onTopic, pickDerivative } from '../docs/js/media.js';
 import { blenderPrompt, opuscarPrompt, projectJSON } from '../docs/js/bridge.js';
+import { readJSON } from '../docs/js/ai.js';
+import { logApi, lokiPayload, readLog, serviceOf, usdFor } from '../docs/js/log.js';
 import { STYLES } from '../docs/js/styles.js';
 
 test('naiintindihan ang mga utos', () => {
@@ -19,7 +22,7 @@ test('naiintindihan ang mga utos', () => {
     ['i-export mo na', 'export', ''],
     ['i-play ang video', 'preview', ''],
     ['Gawan mo ng caption at hashtags ang video', 'publish', ''],
-    ['kumusta', 'chat', ''],
+    ['kumusta', 'chat', ''], ['Research Mayon Volcano', 'research', 'Mayon Volcano'], ['Find videos and images of Mayon', 'find_media', 'Mayon'], ['Look for pictures of a jeepney', 'find_media', 'jeepney'], ['Write captions and hashtags for the video', 'publish', ''], ['export the video', 'export', ''], ['Sachi, can you make me a short video about coffee', 'make_video', 'coffee'],
   ];
   for (const [say, action, topic] of cases) assert.deepEqual([say, parseCommand(say).action, parseCommand(say).topic], [say, action, topic]);
 });
@@ -57,10 +60,40 @@ test('inaalis ang resultang walang kinalaman', () => {
   assert.equal(onTopic('Penafrancia sa Naga', 'Peñafrancia'), true);
 });
 
+test('hindi naitatala ang key o topic', () => {
+  const box = {};
+  globalThis.localStorage = { getItem: (k) => box[k] ?? null, setItem: (k, v) => { box[k] = v; } };
+  logApi({ service: 'claude', status: 401, ms: 5, model: 'claude-opus-5-6', key: 'sk-lihim', topic: 'pribado' });
+  assert.doesNotMatch(JSON.stringify(box), /lihim|pribado/);
+  assert.equal(readLog()[0].level, 'error');
+  assert.equal(lokiPayload(readLog()[0]).streams[0].stream.service, 'claude');
+  assert.equal(usdFor('claude-opus-5-6', 1e6, 1e6), 24);
+  assert.equal(serviceOf('https://evilwikipedia.org/x'), 'other');
+  delete globalThis.localStorage;
+});
+
+test('sagot ng libreng modelo: tinatanggap ang maayos, tinatanggihan ang hindi', () => {
+  const s = { type: 'object', required: ['a'], properties: { a: { type: 'array', items: { type: 'string' } } } };
+  assert.deepEqual(readJSON('<think>{x}</think>```json\n{"a":["b"]}\n```', s), { a: ['b'] });
+  for (const bad of ['wala', '{"a":"b"}', '{}', '{"a":[1]}']) assert.throws(() => readJSON(bad, s));
+});
+
 test('mga utos para sa studio', () => {
   const p = { title: 'Mayon', ratio: '9:16', style: suggestStyle('Bulkang Mayon'), sources: [], scenes: [{ narration: 'N', caption: 'C', seconds: 3, media: { kind: 'image', blob: {}, source: 'Phone' } }] };
   assert.ok(STYLES.some(([id]) => id === p.style));
   assert.match(opuscarPrompt(p), /^\/lemo-opuscar:lemo-opuscar .*satellite-briefing/);
   assert.equal(projectJSON(p).scenes[0].media, null);
   JSON.parse(blenderPrompt(p).match(/```json\n([\s\S]+)\n```/)[1]);
+});
+
+test('office: everyone can walk anywhere, and nobody shares a spot on break', () => {
+  const spots = ['sachi', 'nofie', 'cloud', 'bruno', 'oreo', 'cafe1', 'cafe2', 'cafe3', 'court1', 'court2', 'court3', 'court4'];
+  for (const a of spots) for (const b of spots) { const p = route(a, b); assert.equal(p[0], a); assert.equal(p.at(-1), b); }
+  for (let i = 0; i < 200; i++) {
+    const free = spots.slice(0, 1 + (i % 5));
+    const plan = Object.values(breakPlan(free));
+    assert.equal(new Set(plan).size, free.length);
+    assert.ok(plan.every((p) => spots.includes(p)), plan.join());
+    assert.ok([0, 2, 4].includes(plan.filter((p) => p.startsWith('court')).length));
+  }
 });

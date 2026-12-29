@@ -1,5 +1,7 @@
 // Paghahanap ng larawan at video na may malinaw na lisensya at puwedeng i-edit sa browser (CORS).
 
+import { loggedFetch } from './log.js';
+
 const strip = (html = '') => new DOMParser().parseFromString(html, 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
 const https = (u) => (/^https:\/\//.test(u || '') ? u : '');
 
@@ -19,15 +21,15 @@ async function request(url, signal, headers) {
   for (const pause of [0, 1500, 4000]) {
     if (pause) await wait(pause);
     signal?.throwIfAborted();
-    const r = await fetch(url, { signal, headers }).catch((e) => { if (signal?.aborted) throw e; });
-    if (!r) { why = `Hindi makakonekta sa ${host}; subukan ulit mamaya`; continue; }
+    const r = await loggedFetch(url, { signal, headers }).catch((e) => { if (signal?.aborted) throw e; });
+    if (!r) { why = `Can't reach ${host}; try again later`; continue; }
     if (r.ok) {
       const d = await r.json();
       if (!d.error) return d;
-      why = `Abala ang ${host}; subukan ulit mamaya`; // 200 pa rin ang MediaWiki kahit may error
+      why = `${host} is busy; try again later`; // 200 pa rin ang MediaWiki kahit may error
       continue;
     }
-    why = r.status === 429 ? `Abala ang ${host}; subukan ulit mamaya` : `${host}: HTTP ${r.status}`;
+    why = r.status === 429 ? `${host} is busy; try again later` : `${host}: HTTP ${r.status}`;
     if (r.status !== 429 && r.status < 500) break;
   }
   throw new Error(why);
@@ -55,7 +57,7 @@ function wikiItem(pg, kind) {
   if (m.NonFree?.value === 'true' || /fair use|non-free/i.test(license)) return null;
   const base = {
     id: 'wm-' + pg.title.replace(/^[^:]+:/, ''), kind, title: pg.title.replace(/^[^:]+:|\.\w+$/g, ''), author: strip(m.Artist?.value).slice(0, 80),
-    license: license || 'tingnan sa link', link: https(i.descriptionurl), source: 'Wikimedia Commons', thumb: https(i.thumburl),
+    license: license || 'see link', link: https(i.descriptionurl), source: 'Wikimedia Commons', thumb: https(i.thumburl),
   };
   if (!base.thumb) return null;
   if (!video) return i.width < 500 || !/jpeg|png|webp/.test(i.mime) ? null : { ...base, src: base.thumb, backup: https(i.url) };
@@ -133,7 +135,7 @@ export async function searchMedia(q, { kind = 'all', pexelsKey = '', portrait = 
   if (kind !== 'image') jobs.push(commons(q, 'video', signal));
   if (kind !== 'video') jobs.push(openverse(q, signal), commons(q, 'image', signal));
   const res = await Promise.allSettled(jobs);
-  if (signal?.aborted) throw new DOMException('Itinigil', 'AbortError');
+  if (signal?.aborted) throw new DOMException('Stopped', 'AbortError');
   return {
     items: interleave(res.filter((r) => r.status === 'fulfilled').map((r) => r.value)),
     errors: res.filter((r) => r.status === 'rejected').map((r) => r.reason.message),
@@ -143,12 +145,12 @@ export async function searchMedia(q, { kind = 'all', pexelsKey = '', portrait = 
 const MAX_BYTES = 60e6;
 // Ginagawang Blob ang file para mai-export ang canvas at magamit kahit offline.
 export async function download(item, signal) {
-  let r = await fetch(item.src, { signal }).catch((e) => { if (signal?.aborted || !item.backup) throw e; });
-  if (!r?.ok && item.backup) r = await fetch(item.backup, { signal });
-  if (!r.ok) throw new Error(`Hindi ma-download (HTTP ${r.status})`);
-  if (Number(r.headers.get('content-length')) > MAX_BYTES) { r.body?.cancel(); throw new Error('Masyadong malaki ang file'); }
+  let r = await loggedFetch(item.src, { signal }).catch((e) => { if (signal?.aborted || !item.backup) throw e; });
+  if (!r?.ok && item.backup) r = await loggedFetch(item.backup, { signal });
+  if (!r.ok) throw new Error(`Download failed (HTTP ${r.status})`);
+  if (Number(r.headers.get('content-length')) > MAX_BYTES) { r.body?.cancel(); throw new Error('The file is too large'); }
   const blob = await r.blob();
-  if (blob.size > MAX_BYTES) throw new Error('Masyadong malaki ang file');
+  if (blob.size > MAX_BYTES) throw new Error('The file is too large');
   return { ...item, blob };
 }
 
@@ -162,20 +164,26 @@ export const PLATFORMS = [
   ['Google Images', (q) => `https://www.google.com/search?tbm=isch&q=${q}`],
 ];
 
+/** English Wikipedia first. A Filipino topic ("Bulkang Mayon") goes through the Tagalog article to its English one. */
 export async function wikiFacts(topic, signal) {
-  const look = async (lang) => {
+  const look = async (lang, find) => {
     const p = new URLSearchParams({
-      action: 'query', format: 'json', formatversion: '2', origin: '*', generator: 'search', gsrsearch: topic, gsrlimit: '1',
+      action: 'query', format: 'json', formatversion: '2', origin: '*', ...find,
       prop: 'extracts|langlinks|info', inprop: 'url', explaintext: '1', exlimit: '1', lllang: 'en',
     });
     const d = await getJSON(`https://${lang}.wikipedia.org/w/api.php?${p}`, signal);
     const pg = d.query?.pages?.[0];
-    return pg && { title: pg.title, english: lang === 'en' ? pg.title : pg.langlinks?.[0]?.title, text: (pg.extract || '').slice(0, 6000), url: https(pg.fullurl), lang };
+    return pg && !pg.missing && { title: pg.title, english: lang === 'en' ? pg.title : pg.langlinks?.[0]?.title, text: (pg.extract || '').slice(0, 6000), url: https(pg.fullurl), lang };
   };
-  const tl = await look('tl').catch((e) => { if (signal?.aborted) throw e; });
-  if (tl && tl.text.length > 500) return tl;
-  const en = await look('en');
-  if (en && en.text.length > 200) return en;
-  if (tl && tl.text.length > 100) return tl;
-  throw new Error(`Walang nahanap sa Wikipedia tungkol sa “${topic}”.`);
+  const search = { generator: 'search', gsrsearch: topic, gsrlimit: '1' };
+  let why;
+  const attempt = (...a) => look(...a).catch((e) => { if (signal?.aborted) throw e; why = e; });
+  const good = (w) => w && w.text.length > 200;
+  const en = await attempt('en', search);
+  if (good(en) && onTopic(en.title, topic)) return en;
+  const tl = await attempt('tl', search);
+  if (tl?.english && onTopic(tl.title, topic)) { const same = await attempt('en', { titles: tl.english, redirects: '1' }); if (good(same)) return same; }
+  if (good(en)) return en;
+  if (good(tl)) return tl;
+  throw why || new Error(`Wikipedia has nothing about “${topic}”.`);
 }

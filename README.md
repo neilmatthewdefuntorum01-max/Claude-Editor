@@ -1,67 +1,101 @@
 # AI Office
 
-Phone app na may limang AI agent. Sabihin mo ang title o topic, at gagawan ka nila ng video.
+A phone app with five AI agents in a living office. Say a title or topic and they make you a video. When they have no task, they get coffee or play pickleball.
 
-| Agent | Trabaho |
+| Agent | Job |
 |---|---|
-| **Sachi** | Manager. Nakikinig, sumasagot nang may boses, at nag-uutos sa team |
-| **Nofie** | Research Specialist. Facts na may source |
-| **Cloud** | Script Writer. Script, captions at haba ng bawat scene |
-| **Bruno** | Video Production Director. Kumukuha ng video at larawan, nag-e-edit, at pumipili ng estilo |
-| **Oreo** | Marketing & Publishing Specialist. Title, description, hashtags at credits |
+| **Sachi** | Manager. Listens, talks back and directs the team |
+| **Nofie** | Research Specialist. Facts with sources |
+| **Cloud** | Script Writer. Script, captions and scene lengths |
+| **Bruno** | Video Production Director. Finds videos and images, edits, picks a style |
+| **Oreo** | Marketing & Publishing Specialist. Titles, description, hashtags and credits |
 
-## Buksan sa phone
+## Open it on your phone
 
-Kailangan ng HTTPS para gumana ang microphone. Libre ito sa GitHub Pages:
+The microphone needs HTTPS. Pick one:
 
-1. Sa repo: **Settings → Pages → Deploy from a branch**. Piliin ang branch at ang folder na **/docs**, tapos **Save**.
-2. Pagkalipas ng ilang minuto, buksan sa phone: `https://<username>.github.io/<repo>/`
-3. Android: Chrome menu → **Add to Home screen**. iPhone: Safari → Share → **Add to Home Screen**.
-4. Pindutin ang mic at payagan ang microphone.
+**A. Cloudflare (free, needed for the Connect tab)**
 
-## Mga puwedeng sabihin
+1. Create a project and API key at [dashboard.composio.dev](https://dashboard.composio.dev).
+2. In the [Cloudflare dashboard](https://dash.cloudflare.com): **Workers & Pages → Create application → GitHub**, choose this repo, keep the name `ai-office`, then **Save and Deploy**. If the app is on a branch other than the default, set it as the production branch in the Worker's **Settings → Build**.
+3. In that Worker: **Settings → Variables and Secrets**. Add two values of type **Secret**, then deploy:
+   - `COMPOSIO_API_KEY`: the key from step 1
+   - `OFFICE_PASSWORD`: a password you make up, 12 characters or more
+4. Open the `workers.dev` link on your phone. In the **Connect** tab, enter the office password and tap **Connect**.
 
-- “Gawa ka ng video tungkol sa Bulkang Mayon”
-- “Hanapan mo ako ng video at larawan ng jeepney”
-- “Palitan ang scene 2 ng lumilipad na eroplano”
-- “Gawing mas nakakatawa ang script” (kailangan ng Claude API key)
-- “Itigil”
+**B. GitHub Pages (everything except Connect)**
 
-## Mga API key (opsyonal, sa Settings ng app)
+**Settings → Pages → Deploy from a branch**, choose the branch and the **/docs** folder.
 
-| Key | Wala | Mayroon |
+Then use **Add to Home Screen** in Chrome (Android) or Safari (iPhone).
+
+## Things to say
+
+- “Make a video about Mayon Volcano”
+- “Find videos and images of a jeepney”
+- “Change scene 2 to a plane taking off”
+- “Edit the script: make it funnier” (needs an AI key)
+- “Stop”
+
+Tagalog commands work too. Choose Filipino under **Settings → Listening language**.
+
+## API keys (optional, in the app's Settings)
+
+| Brain | Cost | Notes |
 |---|---|---|
-| Claude | Wikipedia at template; simpleng utos lang ang naiintindihan | Totoong usapan, web research, at orihinal na script. Sinisingil sa Anthropic account mo |
-| Pexels (libre) | Openverse at Wikimedia Commons | Dagdag na stock video at larawan |
+| None | Free | Wikipedia facts, a template script and simple commands |
+| Google Gemini, Groq, OpenRouter | Free tier | Real conversation and scripts. Facts come from Wikipedia. Chosen from [awesome-free-llm-apis](https://github.com/mnfst/awesome-free-llm-apis) |
+| Claude | Paid | Adds web research with sources |
 
-Nakatago ang mga key sa browser ng phone lang. Huwag ilagay sa code o sa repo.
+A free [Pexels](https://www.pexels.com/api/) key adds more stock media. **Test key** checks a key without spending tokens. These keys stay in your phone's browser; never put them in this repo.
 
-## Mga limitasyon
+## Connected accounts
 
-- **Pinterest, TikTok, Instagram, YouTube, Facebook:** hindi awtomatikong nakukuhanan. Binubuksan ng app ang search nila; ikaw ang magse-save at mag-a-upload ng may karapatan kang gamitin.
-- **Boses sa export:** kasama ang boses na ni-record mo at ang music. Pang-preview lang ang boses ng phone, dahil hindi ito pinapa-record ng browser.
-- **Export:** kasinghaba ng video ang paghihintay, at dapat nakabukas ang app.
-- **Pag-post:** share sheet ng phone ang gamit; ikaw ang huling pipindot.
+[Composio](https://github.com/ComposioHQ/composio) handles the logins. Its key stays on the Worker (`server/worker.js`), because Composio says never to put it in a phone or browser.
 
-## Blender at Lemo-Opuscar
+- **Facebook:** Pages only, not personal profiles.
+- **Instagram:** Business or Creator accounts only.
+- The tab connects, checks and disconnects accounts. Posting still goes through the phone's share sheet.
 
-Hindi kaya ng phone ang mga ito. Sa **Publish** tab, kopyahin ang utos at i-paste sa Claude Code. Direktang gamit ng Blender renderer (kailangan ng `ffmpeg`):
+## API logs in Grafana
+
+Needs Docker on a computer:
+
+```sh
+cd tools/grafana
+echo "GRAFANA_PASSWORD=$(openssl rand -hex 16)" > .env
+docker compose up -d
+```
+
+Open the app at `http://localhost:8080`, turn on **Settings → Send API logs to my Grafana**, then see `http://localhost:3000/d/ai-office` (user `admin`, password in `.env`). Logs hold the service, status, speed, model and tokens; never keys, topics or scripts. Without Grafana, the last 200 calls are kept on the phone and Settings shows the latest 50.
+
+## Limits
+
+- **Finding media on Pinterest, TikTok, Instagram, YouTube, Facebook:** the app opens their search; you save and upload what you have the right to use.
+- **Voice in exports:** your own recording and music are included. The phone's voice is preview only, because browsers can't record it.
+- **Export** takes as long as the video, with the app open.
+
+## Blender and Lemo-Opuscar
+
+These don't run on a phone. Copy a prompt from the **Publish** tab into Claude Code. To use the Blender renderer directly (needs `ffmpeg`):
 
 ```sh
 pip install bpy
-python tools/blender/render.py project.json --out out --still 2   # isang larawan muna
-python tools/blender/render.py project.json --out out             # buong video
+python tools/blender/render.py project.json --out out --still 2   # one image first
+python tools/blender/render.py project.json --out out             # full video
 ```
 
-Sa PC na may GPU, idagdag ang `--engine eevee` para mas mabilis.
+Add `--engine eevee` on a computer with a GPU.
 
-## Para sa developer
+## For developers
 
-Walang build step ang app: plain HTML, CSS at JS modules sa `docs/`.
+The app in `docs/` has no build step: plain HTML, CSS and JS modules.
 
 ```sh
-npm start          # http://localhost:8080
-npm test           # logic
-npm run test:e2e   # buong daloy sa browser (kailangan ng playwright at ffmpeg)
-npm run vendor     # i-bundle ulit ang Anthropic SDK
+npm install
+npm start          # app only, http://localhost:8080
+npm run server     # app + Connect API; put the two secrets in .dev.vars
+npm test           # logic and server
+npm run test:e2e   # full flow in a browser (needs playwright and ffmpeg)
+npm run vendor     # rebundle the Anthropic SDK
 ```
