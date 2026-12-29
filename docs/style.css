@@ -35,8 +35,10 @@ label{display:block;font-weight:700}
 .tap{fill:transparent;cursor:pointer}.walker{cursor:pointer}
 .paddle,.cup,.dots{visibility:hidden}.court .paddle,.coffee .cup,.typing .dots{visibility:visible}
 .typing .tag{visibility:hidden}
+.happy,.busy.mood,.coffee .calm,.court .calm,.rush .calm{display:none}.coffee .happy,.court .happy,.rush .busy.mood{display:inline}
+.floor [data-desk] rect{stroke:#15101c;stroke-width:1.200}
 .dots circle{fill:var(--red);animation:dot .9s infinite}.dots circle:nth-of-type(2){animation-delay:.2s}.dots circle:nth-of-type(3){animation-delay:.4s}
-.eyes{transform-origin:60px 50px;animation:blink 4.6s infinite}
+.eyes{transform-origin:60px 45px;animation:blink 4.6s infinite}
 @keyframes flick{to{fill:#b9ffe9}}
 @keyframes dot{40%{opacity:.2}}
 @keyframes work{to{transform:translateY(-6px) rotate(2deg)}}
@@ -113,8 +115,8 @@ body:has(#busy:not([hidden])) .log{padding-bottom:72px}
 @keyframes hear{to{box-shadow:0 0 0 24px #d63c22,0 0 0 48px #7c2a4a}}
 .heard{font-size:22px;font-weight:700;min-height:4.5em;line-height:1.3;max-width:28ch}
 
-.busy{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav) + 16px);width:min(92vw,560px);background:var(--ube);color:#fff;border-radius:16px;padding:6px 14px;display:grid;grid-template-columns:1fr auto;align-items:center;z-index:9}
-.busy .ghost{color:var(--mango)}.busy progress{grid-column:1/-1;width:100%;accent-color:var(--mango)}
+#busy{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav) + 16px);width:min(92vw,560px);background:var(--ube);color:#fff;border-radius:16px;padding:6px 14px;display:grid;grid-template-columns:1fr auto;align-items:center;z-index:9}
+#busy .ghost{color:var(--mango)}#busy progress{grid-column:1/-1;width:100%;accent-color:var(--mango)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));width:max-content;max-width:90vw;background:#160a26;color:#fff;border-radius:14px;padding:10px 16px;z-index:30}
 dialog{border:0;border-radius:22px;width:min(94vw,520px);max-height:90vh;padding:20px;color:inherit}
 dialog::backdrop{background:rgba(22,10,38,.6)}

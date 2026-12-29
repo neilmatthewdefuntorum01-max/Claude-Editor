@@ -115,7 +115,7 @@ export class Office {
       const a = { id, x: NODES[id][0], y: NODES[id][1], at: id, path: [], task: null, state: 'idle', side: 1, swing: 0, node: node(`${figure(id)}<text class="tag" y="9">${AGENTS[id].name}</text><g class="dots"><rect x="-15" y="-78" width="30" height="15" rx="7.500" fill="#fff"/><circle cx="-7" cy="-70.500" r="2.200"/><circle cy="-70.500" r="2.200"/><circle cx="7" cy="-70.500" r="2.200"/></g>`) };
       a.node.dataset.agent = id;
       a.node.classList.add('walker');
-      a.legs = a.node.querySelectorAll('.leg'); a.fig = a.node.querySelector('.fig'); a.paddle = a.node.querySelector('.paddle');
+      a.legs = a.node.querySelectorAll('.leg'); a.fig = a.node.querySelector('.fig'); a.arms = a.node.querySelectorAll('.arm');
       this.items.push(a);
       return a;
     });
@@ -212,13 +212,20 @@ export class Office {
       const side = court ? (a.x < W / 2 ? 1 : -1) : moving ? a.side : 1;
       const lift = moving ? Math.abs(Math.sin(pace)) * 2.5 : typing ? Math.abs(Math.sin(t * 9 + i)) * 1.6 : court ? Math.abs(Math.sin(t * 5 + i)) * 2 : Math.sin(t * 2 + i) * 0.6;
       a.node.setAttribute('transform', `translate(${a.x.toFixed(1)} ${a.y.toFixed(1)})`);
-      a.fig.setAttribute('transform', `translate(0 ${(-lift).toFixed(1)}) scale(${side} 1) rotate(${moving ? (Math.sin(pace) * 2.5).toFixed(1) : 0})`);
+      a.fig.setAttribute('transform', `translate(0 ${((!moving && a.at === a.id ? 9 : 0) - lift).toFixed(1)}) scale(${side} 1) rotate(${moving ? (Math.sin(pace) * 2.5).toFixed(1) : 0})`);
       const stride = moving ? Math.sin(pace) * 26 : 0;
-      a.legs[0].setAttribute('transform', `rotate(${stride.toFixed(1)} 48 118)`);
-      a.legs[1].setAttribute('transform', `rotate(${(-stride).toFixed(1)} 72 118)`);
-      a.paddle.setAttribute('transform', `rotate(${(Math.sin(a.swing * Math.PI) * -70).toFixed(1)} 92 100)`);
+      a.legs[0].setAttribute('transform', `rotate(${stride.toFixed(1)} 52 112)`);
+      a.legs[1].setAttribute('transform', `rotate(${(-stride).toFixed(1)} 68 112)`);
+      const cafe = !moving && a.at.startsWith('cafe');
+      const sway = Math.sin(t * 2 + i) * 4;
+      // Degrees from hanging straight down: [left, right]
+      const [l, rt] = moving ? [-stride * 1.3, stride * 1.3] : typing ? [-38 + Math.sin(t * 22 + i) * 9, 38 + Math.cos(t * 22 + i) * 9]
+        : court ? [35, -75 - Math.sin(a.swing * Math.PI) * 85] : cafe ? [14 + sway, -150 + sway] : [14, -14];
+      a.arms[0].setAttribute('transform', `rotate(${l.toFixed(1)} 41 81)`);
+      a.arms[1].setAttribute('transform', `rotate(${rt.toFixed(1)} 79 81)`);
+      a.node.classList.toggle('rush', moving && a.state === 'work');
       a.node.classList.toggle('court', court);
-      a.node.classList.toggle('coffee', !moving && a.at.startsWith('cafe'));
+      a.node.classList.toggle('coffee', cafe);
       a.node.classList.toggle('typing', typing);
       this.host.querySelector(`[data-desk=${a.id}]`)?.classList.toggle('on', typing);
     }
