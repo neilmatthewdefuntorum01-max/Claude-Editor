@@ -14,15 +14,15 @@ const visit = async (args, ready) => {
 const turning = async () => {
   const page = await visit(['--use-angle=swiftshader', '--enable-unsafe-swiftshader'], '.floor.ready');
   try {
-    const where = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.walker')].map((w) => [w.dataset.agent, new DOMMatrix(getComputedStyle(w).transform).e])));
-    await page.focus('.floor canvas'); await page.waitForTimeout(300);
-    await page.keyboard.press('ArrowRight'); await page.waitForTimeout(500);
-    const front = await where(); assert.ok(front.sachi < front.cloud, 'nasa kaliwa si Sachi sa harap');
+    // Hintayin ang susunod na mga guhit, gaano man kabagal ang makina
+    const side = (sign) => page.waitForFunction((k) => { const x = (id) => new DOMMatrix(getComputedStyle(document.querySelector(`[data-agent=${id}]`)).transform).e; return (x('cloud') - x('sachi')) * k > 20; }, sign, { timeout: 15000 });
+    await page.focus('.floor canvas'); 
+    await page.keyboard.press('ArrowRight'); await side(1); // sa harap, nasa kaliwa si Sachi
     const half = Math.round(Math.PI / 0.0085 / 22);
     for (let i = 0; i < half; i++) await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(500); const back = await where(); assert.ok(back.sachi > back.cloud, 'baligtad sa likod');
+    await side(-1); // baligtad sa likod
     for (let i = 0; i < half; i++) await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(500); const again = await where(); assert.ok(again.sachi < again.cloud, 'bumalik sa harap pagkatapos ng 360');
+    await side(1); // buong 360
     await page.mouse.move(60, 420); await page.mouse.down(); await page.mouse.move(300, 420, { steps: 8 }); await page.mouse.up();
     assert.equal(await page.inputValue('#say'), '', 'hindi tap ang paghila'); assert.ok(await page.locator('.floor.touched').count());
     await page.locator('[data-agent=bruno]').click({ force: true }); assert.match(await page.locator('#toast').textContent(), /Bruno/);
