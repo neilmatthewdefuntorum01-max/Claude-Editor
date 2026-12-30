@@ -78,6 +78,10 @@ test('hindi naitatala ang key o topic', () => {
 test('sagot ng libreng modelo: tinatanggap ang maayos, tinatanggihan ang hindi', () => {
   const s = { type: 'object', required: ['a'], properties: { a: { type: 'array', items: { type: 'string' } } } };
   assert.deepEqual(readJSON('<think>{x}</think>```json\n{"a":["b"]}\n```', s), { a: ['b'] });
+  const flag = { type: 'object', properties: { b: { type: 'boolean' } }, required: ['b'] };
+  assert.deepEqual(readJSON('{"b":false}', flag), { b: false });
+  assert.throws(() => readJSON('{"b":"no"}', flag));
+  assert.deepEqual(readJSON('{"b":"no"}', flag, true), { b: 'no' });
   for (const bad of ['wala', '{"a":"b"}', '{}', '{"a":[1]}']) assert.throws(() => readJSON(bad, s));
 });
 

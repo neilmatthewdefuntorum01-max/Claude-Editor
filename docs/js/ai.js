@@ -60,13 +60,15 @@ export function matches(v, s) {
   if (s.type === 'object') return Boolean(v) && typeof v === 'object' && !Array.isArray(v) && s.required.every((k) => matches(v[k], s.properties[k]));
   if (s.type === 'array') return Array.isArray(v) && v.every((x) => matches(x, s.items));
   if (s.type === 'integer') return Number.isInteger(v);
+  if (s.type === 'boolean') return typeof v === 'boolean';
   return typeof v === 'string' && (!s.enum || s.enum.includes(v));
 }
-export function readJSON(text, schema) {
+/** `loose`: ang tumatawag ang maglilinis ng laman, kaya hindi itinatapon ang buong sagot sa isang mali. */
+export function readJSON(text, schema, loose) {
   const clean = text.replace(/<think>[\s\S]*?<\/think>/g, '');
   try {
     const v = JSON.parse(clean.slice(clean.indexOf('{'), clean.lastIndexOf('}') + 1));
-    if (matches(v, schema)) return v;
+    if (loose || matches(v, schema)) return v;
   } catch { /* sa ibaba ang error */ }
   throw new FreeError("The free model's answer wasn't usable.");
 }
@@ -76,7 +78,7 @@ const pause = (s, signal) => new Promise((ok, no) => {
   signal?.addEventListener('abort', () => { clearTimeout(t); no(signal.reason); }, { once: true });
 });
 
-export async function ask(cfg, { system, messages, schema, ...rest }) {
+export async function ask(cfg, { system, messages, schema, loose, ...rest }) {
   const key = keyOf(cfg);
   const model = modelOf(cfg);
   if (cfg.ai === 'claude') return claude.ask({ key, model, system, messages, schema, ...rest });
@@ -95,7 +97,7 @@ export async function ask(cfg, { system, messages, schema, ...rest }) {
   const text = c?.message?.content?.trim();
   if (!text) throw new FreeError('The free model gave no answer.');
   if (c.finish_reason === 'length') throw new FreeError("The free model's answer was cut off.");
-  return { text, data: schema ? readJSON(text, schema) : undefined, sources: [] };
+  return { text, data: schema ? readJSON(text, schema, loose) : undefined, sources: [] };
 }
 
 export const explain = (err) => (err instanceof FreeError ? err.message : claude.explain(err));

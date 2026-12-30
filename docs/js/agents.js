@@ -131,13 +131,13 @@ export async function storyboard(cfg, project, say) {
   const shots = await smart(cfg, say, 'bruno', async () => {
     const names = (map) => Object.entries(map).map(([k, v]) => `${k} (${v.name || v})`).join(', ');
     const { data } = await ask(cfg, {
-      schema: boardSchema(), signal: cfg.signal,
+      schema: boardSchema(), loose: true, signal: cfg.signal,
       system: `${HOUSE} You are Bruno, the Video Production Director. Storyboard an animated short: flat 2D cartoon characters in a colourful 3D world. Return exactly one shot per scene, in order.
 Pick what the narration actually shows. Keep one main character, listed first in cast, through the whole story; use 1 to 3 characters per shot, never the same one twice. Change the place or sky when the story moves. Act and mood must fit the words.
 set: ${names(SETS)}. sky: ${names(SKIES)}. who: ${names(CAST)}. act: ${names(ACTS)}. mood: ${names(MOODS)}. vehicle (a 3D model beside the characters, none unless the scene needs it): ${names(MODELS)}, none. effect: ${names(EFFECTS)}. camera: ${names(CAMERAS)}. board: true only when a real photo of the subject helps, in at most half of the scenes.`,
       messages: [{ role: 'user', content: `${title}\n${scenes.map((s, i) => `${i + 1}. ${s.narration}`).join('\n')}` }],
     });
-    if (!Array.isArray(data.shots) || !data.shots.length) throw new Error('The storyboard came back empty.');
+    if (!Array.isArray(data?.shots) || !data.shots.length) throw new Error('The storyboard came back empty.');
     return data.shots;
   }, () => plan);
   scenes.forEach((s, i) => { s.shot = cleanShot(shots[i], plan[i]); });

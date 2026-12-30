@@ -73,6 +73,7 @@ await ctx.route(/^https:\/\//, async (route) => {
     const sys = route.request().postDataJSON().messages[0].content;
     const out = /the Manager/.test(sys) ? { reply: 'Sige!', action: 'make_video', topic: 'Mayon', scene: 0 }
       : /Script Writer/.test(sys) ? { title: 'Mayon ni Gemini', scenes: [1, 2, 3].map((n) => ({ narration: `Pangungusap ${n} tungkol sa bulkan.`, caption: `Caption ${n}`, query: 'Mayon' })) }
+        : /Storyboard an animated short/.test(sys) ? { shots: [1, 2, 3].map((n) => ({ set: n === 2 ? 'mars colony' : 'space', sky: 'night', cast: [{ who: 'fe', act: 'think', mood: 'happy' }], vehicle: 'none', effect: 'hearts', camera: 'arc', board: false })) }
         : { titles: ['T'], description: 'D', hashtags: ['#x'], tip: 'P' };
     return json({ choices: [{ finish_reason: 'stop', message: { content: '```json\n' + JSON.stringify(out) + '\n```' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
   }
@@ -227,6 +228,7 @@ assert.equal(await page.inputValue('#set-key'), 'libre');
 await page.click('#settings .btn.wide');
 await page.fill('#say', 'video ng Mayon please'); await page.click('#send');
 await page.waitForSelector('text=/“Mayon ni Gemini” is done/', { timeout: 40000 });
+assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.scene .pick span')].map((x) => x.textContent === 'The Moon')), [true, false, true], 'sinunod ang AI; ang maling lugar ay pinalitan');
 step('libreng provider: key test at buong video');
 
 // Connect tab
