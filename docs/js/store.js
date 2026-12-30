@@ -1,6 +1,6 @@
 // Settings sa localStorage; project (may kasamang mga Blob) sa IndexedDB.
 const KEY = 'ai-office-settings';
-const DEFAULTS = { ai: 'claude', freeKeys: {}, freeModels: {}, claudeKey: '', model: 'claude-opus-5-6', pexelsKey: '', officePass: '', voiceLang: 'en-US', speak: true, handsFree: true, grafana: false };
+const DEFAULTS = { format: '2d', ai: 'claude', freeKeys: {}, freeModels: {}, claudeKey: '', model: 'claude-opus-5-6', pexelsKey: '', officePass: '', voiceLang: 'en-US', speak: true, handsFree: true, grafana: false };
 
 export function loadSettings() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEFAULTS }; }
@@ -28,3 +28,5 @@ async function run(mode, fn) {
 }
 export const loadProject = () => run('readonly', (s) => s.get('project'));
 export const saveProject = (p) => run('readwrite', (s) => s.put(p, 'project'));
+export const loadModels = () => run('readonly', (s) => s.get('models')).then((m) => m || []);
+export const saveModels = (m) => run('readwrite', (s) => s.put(m, 'models'));

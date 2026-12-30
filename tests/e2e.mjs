@@ -15,7 +15,7 @@ execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=440:d=2'
 const clip = await readFile(new URL('clip.webm', out));
 const pic = await readFile(new URL('pic.png', out));
 
-const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json' };
+const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', glb: 'model/gltf-binary', webmanifest: 'application/manifest+json' };
 const social = { youtube: 'none', facebook: 'expired', instagram: 'none', tiktok: 'none' };
 const srv = createServer(async (q, r) => {
   if (q.url.startsWith('/api/')) {
@@ -31,9 +31,10 @@ const srv = createServer(async (q, r) => {
 }).listen(0);
 const base = `http://localhost:${srv.address().port}/`;
 
-const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, serviceWorkers: 'block', acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
 const page = await ctx.newPage();
+page.setDefaultTimeout(15000);
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && !/ERR_FAILED|fonts\.g|status of (400|401|429)/.test(m.text() + m.location().url) && errors.push(m.text()));
@@ -107,7 +108,8 @@ step('boses -> kumpletong video');
 await page.click('[data-v=video]');
 const n = await page.locator('.scene').count();
 assert.ok(n >= 5, `scenes: ${n}`);
-assert.equal(await page.locator('.scene .pick img').count(), n);
+await page.waitForFunction((k) => [...document.querySelectorAll('.scene .pick img')].filter((x) => x.src.startsWith('data:image/jpeg') && x.src.length > 4000).length === k, n);
+assert.equal(await page.inputValue('#format'), '2d');
 await page.waitForTimeout(500);
 await shot('4-video');
 
@@ -116,6 +118,30 @@ await page.click('[data-v=video]');
 await page.waitForSelector('.scene');
 assert.equal(await page.locator('.scene').count(), n);
 step('naka-save ang project pagka-reload');
+
+// Storyboard: palitan ang lugar, 3D model at tauhan
+const first = page.locator('.scene').first();
+await first.locator('summary').click();
+const before = await first.locator('.pick img').getAttribute('src');
+await first.getByLabel('Place, scene 1').selectOption('beach');
+await first.getByLabel('3D model, scene 1').selectOption('scooter');
+await first.getByLabel('Character 2, scene 1').selectOption('lola');
+await page.waitForFunction((b) => { const i = document.querySelector('.scene .pick img'); return i.src && i.src !== b; }, before);
+assert.equal(await first.getByLabel('Feeling, scene 1').count(), 2);
+await shot('4b-storyboard');
+// Sariling GLB
+await page.click('[data-v=media]');
+await page.setInputFiles('#glb', { name: 'bad.glb', mimeType: '', buffer: Buffer.from('this is not a model at all') });
+await page.waitForSelector("text=bad.glb isn't a GLB file");
+await page.setInputFiles('#glb', { name: 'red_dragon.glb', mimeType: '', buffer: await readFile(new URL('models/tuktuk.glb', root)) });
+await page.waitForSelector('text=red dragon is ready');
+await page.locator('#models').scrollIntoViewIfNeeded();
+await shot('4c-models');
+await page.reload();
+await page.click('[data-v=video]');
+await page.locator('.scene').first().locator('summary').click();
+await page.locator('.scene').first().getByLabel('3D model, scene 1').selectOption({ label: 'red dragon' });
+step('storyboard at sariling GLB, naka-save');
 
 while (await page.locator('.scene').count() > 3) await page.locator('.scene').last().getByText('Delete').click();
 for (let i = 0; i < 3; i++) { await page.locator('.scene input[type=number]').nth(await page.locator('.scene').nth(i).evaluate((s) => [...document.querySelectorAll('.scene input[type=number]')].indexOf(s.querySelector('input[type=number]')))).fill('2'); await page.keyboard.press('Tab'); await page.waitForTimeout(150); }
@@ -148,6 +174,9 @@ step(`export: ${dl.suggestedFilename()} ${v.codec_name} ${v.nb_read_packets} fra
 
 await page.click('[data-v=publish]');
 await page.waitForSelector('text=Credits');
+assert.match(await page.textContent('#pack'), /Sketchfab|Wikimedia/);
+await page.click('#copy-shorts');
+assert.match(await page.evaluate(() => navigator.clipboard.readText()), /pinoy-animated-shorts[\s\S]+Storyboard: Beach[\s\S]+red dragon\.glb/);
 await page.click('#copy-blender');
 await writeFile(new URL('project.json', out), (await page.evaluate(() => navigator.clipboard.readText())).match(/```json\n([\s\S]+)\n```/)[1]);
 await page.evaluate(() => document.querySelector('.view:not([hidden])').scrollTo(0, 0));
@@ -160,6 +189,12 @@ await shot('7-media');
 await page.locator('.grid .pick').first().click();
 await page.waitForFunction(() => document.querySelectorAll('.scene').length === 4);
 step('media search at dagdag ng scene');
+await page.selectOption('#format', 'footage');
+await page.waitForFunction(() => !document.querySelector('.board'));
+await page.waitForTimeout(400);
+await shot('7b-footage');
+await page.selectOption('#format', '2d');
+await page.waitForSelector('.board');
 
 await page.click('[data-v=office]');
 const setKey = async (k) => { await page.click('#open-settings'); await page.fill('#set-key', k); await page.click('#settings .btn.wide'); };

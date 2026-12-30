@@ -1,8 +1,12 @@
 // Video engine: iginuguhit ang mga scene sa canvas, pinaghahalo ang tunog, at nire-record sa MP4/WebM.
 import { totalSeconds } from './brain.js';
+import { isKeyWord, labelOf, wordsAt } from './director.js';
+import { MODELS } from './models.js';
 
 export const RATIOS = { '9:16': [720, 1280], '1:1': [1080, 1080], '16:9': [1280, 720] };
 const FADE = 0.35;
+let engine; // Three.js, kinukuha lang kapag may 2D animation
+export const toon = () => (engine ||= import('../vendor/toon.js').catch((e) => { engine = null; throw e; }));
 
 export function wrap(ctx, text, max) {
   const lines = [];
@@ -32,6 +36,7 @@ export class Player {
     this.project = null;
     this.t = 0;
     this.playing = false;
+    this.quality = 1; // binababaan kapag hindi kaya ng phone ang 2D animation
     this.onTick = this.onScene = this.onEnd = () => {};
   }
 
@@ -58,6 +63,7 @@ export class Player {
       if (!project.scenes.includes(scene) || scene.media?.blob !== e.blob) { URL.revokeObjectURL(e.url); e.el.src = ''; this.els.delete(scene); }
     }
     const bad = [];
+    if (project.format === '2d') await this.prepare(project, bad);
     await Promise.all(project.scenes.map(async (scene, i) => {
       const { media } = scene;
       if (!media?.blob || this.els.has(scene)) return;
@@ -74,6 +80,74 @@ export class Player {
     }));
     if (this.project === project && !this.playing) { this.draw(Math.min(this.t, this.duration)); setTimeout(() => !this.playing && this.draw(this.t), 250); }
     return bad;
+  }
+
+  /** Inihahanda ang 2D animation engine at ang mga GLB na ginagamit ng kuwento. */
+  async prepare(project, bad) {
+    let mod;
+    try { mod = await toon(); this.toon = mod.getToon(); } catch (e) { this.toon = null; bad.push([0, `The 2D animation engine couldn't start (${e.message}).`]); return; }
+    for (const id of new Set(project.scenes.map((s) => s.shot?.vehicle))) {
+      const m = MODELS[id];
+      if (!m || (!m.file && !m.blob) || mod.hasModel(id)) continue;
+      try {
+        let data;
+        if (m.blob) data = await m.blob.arrayBuffer();
+        else { const r = await fetch(`models/${m.file}.glb`); if (!r.ok) throw new Error(`error ${r.status}`); data = await r.arrayBuffer(); }
+        await mod.loadModel(id, data, m);
+      } catch (e) { bad.push([project.scenes.findIndex((s) => s.shot?.vehicle === id), `${m.name} didn't load (${e.message}).`]); }
+    }
+  }
+
+  picture(scene) {
+    const el = scene.shot?.board && this.els.get(scene)?.el;
+    return el && (el.videoWidth || el.naturalWidth) ? el : null;
+  }
+
+  /** Maliit na larawan ng scene para sa listahan. */
+  thumb(scene) {
+    if (!this.toon || !scene.shot) return '';
+    const c = document.createElement('canvas'); c.width = 168; c.height = 224;
+    c.getContext('2d').drawImage(this.toon.draw(scene.shot, { t: 1.5, seconds: Math.max(3, scene.seconds), w: 168, h: 224, picture: this.picture(scene) }), 0, 0);
+    return c.toDataURL('image/jpeg', 0.8);
+  }
+
+  drawToon(scene, local) {
+    const { g, quality: q } = this;
+    const { width: W, height: H } = this.canvas;
+    if (this.toon && scene.shot) { g.drawImage(this.toon.draw(scene.shot, { t: Math.max(0, local), seconds: scene.seconds, w: Math.round(W * q), h: Math.round(H * q), picture: this.picture(scene) }), 0, 0, W, H); return; }
+    g.fillStyle = '#5b2a86'; g.fillRect(0, 0, W, H);
+  }
+
+  /** Salita-salitang caption gaya ng mga animated short: puti, dilaw ang mabibigat na salita. */
+  drawWords(scene, local, i) {
+    const { g } = this;
+    const { width: W, height: H } = this.canvas;
+    const u = Math.min(W, H);
+    g.save();
+    g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const label = labelOf(scene.caption);
+    if (label && (i === 0 || local < 2.4)) {
+      let size = u * 0.058;
+      g.font = `900 ${size}px Montserrat, "Baloo 2", system-ui, sans-serif`;
+      const fit = Math.min(1, (W * 0.8) / g.measureText(label.toUpperCase()).width); size *= fit;
+      g.font = `900 ${size}px Montserrat, "Baloo 2", system-ui, sans-serif`;
+      const w = g.measureText(label.toUpperCase()).width + size * 1.3; const y = H * (H > W ? 0.12 : 0.1);
+      g.fillStyle = 'rgba(22,16,34,.92)'; g.beginPath(); g.roundRect((W - w) / 2, y - size, w, size * 2, size * 0.4); g.fill();
+      g.fillStyle = '#ffd84a'; g.textAlign = 'center'; g.fillText(label.toUpperCase(), W / 2, y + size * 0.06);
+    }
+    const text = wordsAt(scene.narration, local, scene.seconds);
+    if (text) {
+      let size = u * 0.082;
+      const font = () => { g.font = `900 ${size}px Montserrat, "Baloo 2", system-ui, sans-serif`; };
+      font(); const wide = g.measureText(text).width; if (wide > W * 0.9) { size *= (W * 0.9) / wide; font(); }
+      const words = text.split(' '); const gap = g.measureText(' ').width; const widths = words.map((w) => g.measureText(w).width);
+      let x = (W - widths.reduce((a, b) => a + b, gap * (words.length - 1))) / 2; const y = H * (H > W ? 0.73 : 0.86);
+      g.textAlign = 'left'; g.lineWidth = size * 0.26; g.strokeStyle = '#120c1a';
+      const at = words.map((w, n) => { const p = x; x += widths[n] + gap; return p; });
+      words.forEach((w, n) => g.strokeText(w, at[n], y));
+      words.forEach((w, n) => { g.fillStyle = isKeyWord(w, n) ? '#ffd84a' : '#fff'; g.fillText(w, at[n], y); });
+    }
+    g.restore();
   }
 
   drawMedia(scene, local, i) {
@@ -102,12 +176,14 @@ export class Player {
     const { i, local } = this.sceneAt(t);
     const scene = project.scenes[i];
     g.globalAlpha = 1;
-    if (i && local < FADE) {
+    const flat = project.format === '2d';
+    if (flat) this.drawToon(scene, local);
+    else if (i && local < FADE) {
       const prev = project.scenes[i - 1];
       this.drawMedia(prev, prev.seconds, i - 1);
       g.globalAlpha = Math.max(0, local / FADE);
     }
-    this.drawMedia(scene, local, i);
+    if (!flat) this.drawMedia(scene, local, i);
     g.globalAlpha = 1;
 
     if (project.look === 'vintage') {
@@ -118,12 +194,13 @@ export class Player {
       g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000';
       const bar = H * 0.07; g.fillRect(0, 0, W, bar); g.fillRect(0, H - bar, W, bar);
     }
+    if (flat) this.drawWords(scene, local, i);
     const shade = g.createLinearGradient(0, H * 0.5, 0, H);
     shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,.6)');
-    g.fillStyle = shade; g.fillRect(0, H * 0.5, W, H * 0.5);
+    if (!flat) { g.fillStyle = shade; g.fillRect(0, H * 0.5, W, H * 0.5); }
 
     const u = Math.min(W, H);
-    if (scene.caption) {
+    if (scene.caption && !flat) {
       const size = u * (i === 0 ? 0.115 : 0.085);
       const pop = 1 + 0.12 * Math.max(0, 1 - local / 0.2) * (this.playing ? 1 : 0);
       g.save();
@@ -140,7 +217,7 @@ export class Player {
       g.restore();
     }
     const m = scene.media;
-    if (m && m.source !== 'Phone') {
+    if (m && m.source !== 'Phone' && (!flat || this.picture(scene))) {
       g.font = `500 ${u * 0.022}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = 'rgba(255,255,255,.8)';
       g.fillText(`${m.author || m.source} · ${m.license}`.slice(0, 70), W / 2, H * 0.985);
     }
@@ -176,8 +253,14 @@ export class Player {
       return n;
     });
     let last = -1;
-    const frame = () => {
+    let before = 0; let slow = 0;
+    const frame = (now = 0) => {
       if (this.run !== run) return;
+      if (this.project.format === '2d' && before) {
+        slow = now - before > 50 ? slow + 1 : Math.max(0, slow - 0.5);
+        if (slow > 6 && this.quality > 0.5) { this.quality = Math.max(0.5, this.quality - 0.2); slow = 0; }
+      }
+      before = now;
       const t = Math.max(from, ac.currentTime - t0);
       if (t >= this.duration) { this.draw(this.duration - 0.01); this.stop(); this.t = 0; this.onTick(0); this.onEnd(); return; }
       const { i } = this.sceneAt(t);

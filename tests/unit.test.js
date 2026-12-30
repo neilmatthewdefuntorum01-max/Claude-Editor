@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { creditsText, extractTopic, offlineScript, parseCommand, sentences, suggestStyle } from '../docs/js/brain.js';
 import { breakPlan, route } from '../docs/js/office.js';
 import { onTopic, pickDerivative } from '../docs/js/media.js';
-import { blenderPrompt, opuscarPrompt, projectJSON } from '../docs/js/bridge.js';
+import { blenderPrompt, opuscarPrompt, projectJSON, shortsPrompt } from '../docs/js/bridge.js';
 import { readJSON } from '../docs/js/ai.js';
 import { logApi, lokiPayload, readLog, serviceOf, usdFor } from '../docs/js/log.js';
+import { cleanShot, direct, ensureShots, isKeyWord, labelOf, wordsAt } from '../docs/js/director.js';
+import { MODELS, readGLB, setMine } from '../docs/js/models.js';
+import { readFile } from 'node:fs/promises';
 import { STYLES } from '../docs/js/styles.js';
 
 test('naiintindihan ang mga utos', () => {
@@ -18,7 +21,7 @@ test('naiintindihan ang mga utos', () => {
     ['Hanapan mo ako ng video at image ng Mayon', 'find_media', 'Mayon'],
     ['Bruno, kumuha ka ng mga larawan ng jeepney', 'find_media', 'jeepney'],
     ['I-research mo ang Bagyong Yolanda', 'research', 'Bagyong Yolanda'],
-    ['tigil', 'stop', ''],
+    ['tigil', 'stop', ''], ['Make a 2D animation about coffee', 'make_video', 'coffee'], ['gumawa ng cartoon video ng Taal', 'make_video', 'Taal'], ['gamitin ang three.js', 'studio', ''],
     ['i-export mo na', 'export', ''],
     ['i-play ang video', 'preview', ''],
     ['Gawan mo ng caption at hashtags ang video', 'publish', ''],
@@ -45,7 +48,7 @@ test('script mula sa facts', () => {
 
 test('credits: walang doble at walang sariling upload', () => {
   const m = { title: 'A', author: 'B', license: 'CC BY 4.0', source: 'Openverse', link: 'https://x/1' };
-  assert.equal(creditsText([{ media: m }, { media: m }, { media: null }, { media: { ...m, source: 'Phone', link: '' } }]).split('\n').length, 1);
+  assert.equal(creditsText({ scenes: [{ media: m }, { media: m }, { media: null }, { media: { ...m, source: 'Phone', link: '' } }] }).split('\n').length, 1);
 });
 
 test('pinipili ang video na kayang i-play', () => {
@@ -96,4 +99,44 @@ test('office: everyone can walk anywhere, and nobody shares a spot on break', ()
     assert.ok(plan.every((p) => spots.includes(p)), plan.join());
     assert.ok([0, 2, 4].includes(plan.filter((p) => p.startsWith('court')).length));
   }
+});
+
+test('storyboard: isang bida, tugmang lugar at model, at laging wasto', () => {
+  const say = ['Do you know the story of the jeepney?', 'After the war, drivers rebuilt army cars in the city.', 'Typhoons and rain never stopped them.', 'Families still ride it to school.', 'Follow us for the next one!'].map((narration) => ({ narration, caption: '' }));
+  const shots = direct('Jeepney', say);
+  assert.deepEqual(shots, direct('Jeepney', say));
+  assert.equal(new Set(shots.map((s) => s.cast[0].who)).size, 1);
+  assert.equal(shots[0].vehicle, 'jeepney');
+  assert.equal(shots[2].sky, 'rain');
+  assert.equal(direct('Bulkang Mayon', say)[0].set, 'volcano');
+  for (const s of shots) { assert.deepEqual(cleanShot(s, shots[0]), s); assert.equal(new Set(s.cast.map((c) => c.who)).size, s.cast.length); }
+  const fixed = cleanShot({ set: 'constructor', cast: [{ who: 'x' }, { who: 'lola', act: '__proto__' }], vehicle: 'toString', board: 'yes' }, shots[1]);
+  assert.deepEqual([fixed.set, fixed.cast, fixed.vehicle, fixed.board], [shots[1].set, [{ who: 'lola', act: 'talk', mood: 'neutral' }], shots[1].vehicle, shots[1].board]);
+  assert.ok(direct('X', [{ narration: '' }])[0].cast.length);
+});
+
+test('mga salitang caption: buo at sunod-sunod', () => {
+  const text = 'Dr. Fe del Mundo built an incubator from two baskets, and it worked!';
+  const seen = []; for (let t = 0; t < 6; t += 0.05) { const w = wordsAt(text, t, 6); if (w && w !== seen.at(-1)) seen.push(w); }
+  assert.equal(seen.join(' '), text);
+  assert.ok(seen.every((w) => w.split(' ').length <= 3));
+  assert.equal(wordsAt('', 1, 4), '');
+  assert.equal(labelOf('This caption only repeats the narration…'), '');
+  assert.equal(isKeyWord('1616', 0), true);
+});
+
+test('mga GLB: nababasa, inuuna ang sa user, at may credit', async () => {
+  for (const m of Object.values(MODELS)) if (m.file) { const f = new File([await readFile(new URL(`../docs/models/${m.file}.glb`, import.meta.url))], 'my_red-dragon.glb'); assert.equal((await readGLB(f)).name, 'my red dragon'); }
+  await assert.rejects(readGLB(new File(['hello, this is not a model'], 'a.glb')), /isn't a GLB/);
+  const json = Buffer.from(JSON.stringify({ asset: { version: '2.0' }, extensionsRequired: ['KHR_draco_mesh_compression'] })); const h = Buffer.alloc(20); h.write('glTF'); h.writeUInt32LE(2, 4); h.writeUInt32LE(json.length, 12);
+  await assert.rejects(readGLB(new File([h, json], 'b.glb')), /compressed/);
+  setMine([{ id: 'my-1', name: 'Red dragon', size: 2, turn: 0, blob: new Blob(['x']) }]);
+  const project = { title: 'The dragon', format: '2d', ratio: '9:16', sources: [], style: 'paper-popup', scenes: [{ narration: 'A dragon woke up.', caption: '', seconds: 3 }, { narration: 'He drove a taxi.', caption: '', seconds: 3, shot: { vehicle: 'car' } }] };
+  ensureShots(project);
+  assert.equal(project.scenes[0].shot.vehicle, 'my-1');
+  assert.match(creditsText(project, MODELS), /Generic Sedan Car/);
+  assert.equal(projectJSON(project).scenes[0].shot.vehicle, 'none');
+  for (const p of [opuscarPrompt, shortsPrompt]) { assert.match(p(project), /Storyboard: /); assert.match(p(project), /Red dragon\.glb/); }
+  setMine([]);
+  assert.equal(MODELS['my-1'], undefined);
 });

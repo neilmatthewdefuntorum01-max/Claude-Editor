@@ -7,7 +7,7 @@ A phone app with five AI agents in a living office. Say a title or topic and the
 | **Sachi** | Manager. Listens, talks back and directs the team |
 | **Nofie** | Research Specialist. Facts with sources |
 | **Cloud** | Script Writer. Script, captions and scene lengths |
-| **Bruno** | Video Production Director. Finds videos and images, edits, picks a style |
+| **Bruno** | Video Production Director. Storyboards and animates 2D shorts with Three.js, finds pictures and clips, and hands off to Blender and Lemo-Opuscar |
 | **Oreo** | Marketing & Publishing Specialist. Titles, description, hashtags and credits |
 
 ## Open it on your phone
@@ -52,6 +52,12 @@ Raise `VERSION_CODE` in `build.sh` for each update and always sign with the same
 
 Tagalog commands work too. Choose Filipino under **Settings → Listening language**.
 
+## 2D animations
+
+Videos are animated shorts by default: flat 2D characters in a 3D world, with word-by-word captions. Bruno storyboards each scene; open **Storyboard** in the Video tab to change the place, sky, characters, 3D model, camera or effect. Choose **Photos and clips** under Format for the older style.
+
+**3D models.** Six GLB vehicles are built in. Add your own under **Media → 3D models → Add GLB** (up to 40 MB, no Draco, Meshopt or KTX2 compression). They stay on your phone, and Bruno uses one when its name matches the story. Its first animation plays, and nodes named `w0`, `w1`…, `fw` and `rw` turn as wheels.
+
 ## API keys (optional, in the app's Settings)
 
 | Brain | Cost | Notes |
@@ -88,9 +94,9 @@ Open the app at `http://localhost:8080`, turn on **Settings → Send API logs to
 - **Voice in exports:** your own recording and music are included. The phone's voice is preview only, because browsers can't record it.
 - **Export** takes as long as the video, with the app open.
 
-## Blender and Lemo-Opuscar
+## Studio renders
 
-These don't run on a phone. Copy a prompt from the **Publish** tab into Claude Code. To use the Blender renderer directly (needs `ffmpeg`):
+Three.js runs inside the app. Blender, Lemo-Opuscar and Pinoy Animated Shorts don't run on a phone: copy a prompt from the **Publish** tab into Claude Code. The prompt includes the script and storyboard. To use the Blender renderer directly (needs `ffmpeg`; 2D animations also need Node, `npm install` and Playwright):
 
 ```sh
 pip install bpy
@@ -98,11 +104,17 @@ python tools/blender/render.py project.json --out out --still 2   # one image fi
 python tools/blender/render.py project.json --out out             # full video
 ```
 
-Add `--engine eevee` on a computer with a GPU.
+Add `--engine eevee` on a computer with a GPU. Effects such as confetti, and models you added yourself, appear only in the app.
+
+## Credits
+
+- Character rig and village set (`toon/kit/`): the `pinoy-animated-shorts` skill, built on the "animated-shorts-kit". Its files state no licence.
+- 3D models in `docs/models/`, from Sketchfab under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cleaned up and recoloured: [Honda click 110](https://sketchfab.com/3d-models/honda-click-110-64dc76a417b44033ac9b43e3ed4f41fc) by tkkjee, [motorcycle](https://sketchfab.com/3d-models/motorcycle-d3077af5fcf8464c884c6c1d611ff69b) by Chenchanchong, [Low Poly Autorickshaw](https://sketchfab.com/3d-models/low-poly-autorickshaw-aka-tuktuk-c7c87455ad014b3f9fc8c9fb2d164a61) by Nirmal.Justin, [Generic Sedan Car](https://sketchfab.com/3d-models/generic-sedan-car-58c33766470d46e7b2aed542650494e5) by Márcio Meireles, [Flatbed Trailer Truck](https://sketchfab.com/3d-models/flatbed-trailer-truck-866df18f7d3c462ca520d09b99535f79) by doty_aecom, [Toyota AE86](https://sketchfab.com/3d-models/toyota-ae86-da84f6e22f20486a91b7a012556d80f6) by metalmorag. The app adds the credit to the publishing pack when a video uses one.
+- [three.js](https://threejs.org), MIT.
 
 ## For developers
 
-The app in `docs/` has no build step: plain HTML, CSS and JS modules.
+The app in `docs/` has no build step: plain HTML, CSS and JS modules. The 2D animation engine in `toon/` is bundled into `docs/vendor/toon.js`.
 
 ```sh
 npm install
@@ -112,4 +124,5 @@ npm test           # logic and server
 npm run test:e2e   # full flow in a browser (needs playwright and ffmpeg)
 npm run test:native # the parts only the Android app uses
 npm run vendor     # rebundle the Anthropic SDK
+npm run vendor:toon # rebundle the 2D animation engine after changing toon/
 ```

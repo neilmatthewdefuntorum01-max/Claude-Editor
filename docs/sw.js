@@ -1,5 +1,5 @@
 // Network muna para laging bago; cache kapag offline. Sariling files lang ng app.
-const CACHE = 'ai-office-v1';
+const CACHE = 'ai-office-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {

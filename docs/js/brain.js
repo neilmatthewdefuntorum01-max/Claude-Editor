@@ -28,7 +28,7 @@ export function extractTopic(text) {
     t = t
       .replace(/^(?:i-?)?(?:gawa|gumawa|gawan|gawin|make|create|hanap|hanapan|hanapin|maghanap|humanap|kuha|kumuha|kunan|find|look for|show|search|get|write|palitan|change|research|i-research|mag-research)\s+/i, '')
       .replace(/^(?:(?:ka|mo|mong|tayo|ako|akong|me|natin|kayo|nyo|ninyo|ang|ng|nang|na|a|an|the|some|for|mga)\s+)+/i, '')
-      .replace(/^(?:(?:maikling|short|bagong|new)\s+)?(?:video|videos|vid|bidyo|reel|reels|short|shorts|tiktok|image|images|larawan|litrato|picture|pictures|photo|photos|clip|clips|footage)\b\s*/i, '')
+      .replace(/^(?:(?:maikling|short|bagong|new|2d|animated|animation|cartoon)\s+)*(?:animation|cartoon|video|videos|vid|bidyo|reel|reels|short|shorts|tiktok|image|images|larawan|litrato|picture|pictures|photo|photos|clip|clips|footage)\b\s*/i, '')
       .replace(/^(?:(?:at|or|o|and)\s+(?:videos?|images?|larawan|litrato|clips?|pictures?|photos?)\b\s*)/i, '')
       .replace(/^(?:(?:ng|nang|ni|sa|of|for|mga|na|a|an|the|some)\s+)+/i, '');
   }
@@ -48,7 +48,7 @@ export function parseCommand(text) {
   }
   if (has(t, /^(?:i-?|pa)?(?:play|preview)\b|panoorin|ipakita mo ang video/)) return { action: 'preview', topic: '', scene: 0 };
   if (has(t, /\bi?-?(?:export|download|save)\b/)) return { action: 'export', topic: '', scene: 0 };
-  if (has(t, /blender|opuscar|\b3d\b/)) return { action: 'studio', topic: '', scene: 0 };
+  if (has(t, /blender|opuscar|three\.?js|animated shorts|\b3d\b/)) return { action: 'studio', topic: '', scene: 0 };
   if (has(t, /hashtag|caption para|captions? for|i-?publish|i-?post|description|marketing/)) return { action: 'publish', topic: '', scene: 0 };
   const media = has(t, /hanap|kuha|kunan|kumuha|\bfind\b|\blook for\b|\bsearch\b|\bget\b/) && has(t, /video|image|larawan|litrato|picture|photo|clip|footage|bidyo/);
   if (media) return { action: 'find_media', topic: extractTopic(text), scene: 0 };
@@ -120,10 +120,13 @@ const STYLE_HINTS = [
 ];
 export const suggestStyle = (title) => STYLE_HINTS.find(([re]) => re.test(title))?.[1] || 'caption-news';
 
-export function creditsText(scenes) {
+/** Sa 2D, ang mga nakikita lang: larawan sa board at ang mga 3D model. */
+export function creditsText({ scenes, format }, models = {}) {
   const seen = new Set();
   const out = [];
-  for (const { media: m } of scenes) {
+  const flat = format === '2d';
+  const used = scenes.flatMap((s) => (flat ? [s.shot?.board && s.media, models[s.shot?.vehicle]?.credit] : [s.media]));
+  for (const m of used) {
     if (!m || m.source === 'Phone' || seen.has(m.link)) continue;
     seen.add(m.link);
     out.push(`“${m.title}” by ${m.author || 'not stated'} (${m.license}, ${m.source}) ${m.link}`);

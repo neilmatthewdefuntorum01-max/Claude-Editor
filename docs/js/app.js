@@ -1,15 +1,17 @@
-import { AGENTS, editScript, marketing, produce, research, route, visuals } from './agents.js';
+import { AGENTS, editScript, marketing, needsMedia, produce, research, route, visuals } from './agents.js';
 import { avatar } from './characters.js';
 import { Office } from './office.js';
-import { blenderPrompt, opuscarPrompt } from './bridge.js';
+import { blenderPrompt, opuscarPrompt, shortsPrompt } from './bridge.js';
+import { ACTS, CAMERAS, CAST, cleanShot, direct, EFFECTS, ensureShots, MOODS, SETS, SKIES } from './director.js';
+import { isMine, MODELS as MODELS_3D, readGLB, setMine } from './models.js';
 import { creditsText, readSeconds } from './brain.js';
 import { explain, modelOf, PROVIDERS, testKey } from './ai.js';
 import { MODELS } from './claude.js';
-import { audioSeconds, Player } from './editor.js';
+import { audioSeconds, Player, toon } from './editor.js';
 import { download, PLATFORMS, searchMedia } from './media.js';
 import { ACCOUNTS, api, ConnectError } from './connect.js';
 import { clearLog, readLog, setGrafana } from './log.js';
-import { loadProject, loadSettings, saveProject, saveSettings } from './store.js';
+import { loadModels, loadProject, loadSettings, saveModels, saveProject, saveSettings } from './store.js';
 import { STYLES } from './styles.js';
 import * as voice from './voice.js';
 
@@ -131,7 +133,10 @@ async function command(text) {
       reply(`Bruno is replacing scene ${scene}.`);
       const old = s.media;
       Object.assign(s, { query: topic, media: null, trim: 0 });
-      await work('', () => visuals(cfg(), [s], say));
+      const flat = project.format === '2d';
+      if (flat) s.shot = cleanShot({ ...direct(topic, [{ narration: topic }])[0], cast: s.shot.cast, board: true });
+      await work('', () => visuals(cfg(), project, say, { only: [s] }));
+      if (flat) { await changed(); show('video'); return 'Done, the scene is replaced.'; }
       if (!s.media) s.media = old;
       await changed(); show('video');
       return s.media !== old ? 'Done, the scene is replaced.' : "I couldn't find a replacement, so I kept the old one.";
@@ -141,7 +146,8 @@ async function command(text) {
       const out = await work('', () => editScript(cfg(), project, topic || text, say));
       if (!out) return '';
       Object.assign(project, out, { pack: null });
-      await work('', () => visuals(cfg(), project.scenes, say));
+      if (project.format === '2d') ensureShots(project);
+      await work('', () => visuals(cfg(), project, say));
       await changed(); show('video');
       return 'The script is updated. Check the Video tab.';
     }
@@ -151,7 +157,7 @@ async function command(text) {
       return 'Captions and hashtags are ready.';
     case 'studio':
       show('publish'); $('studio').scrollIntoView();
-      return reply('The Blender and Lemo-Opuscar prompts are in the Publish tab. Copy one and paste it into Claude Code.');
+      return reply('The Blender, Lemo-Opuscar and Pinoy Animated Shorts prompts are in the Publish tab. Copy one and paste it into Claude Code.');
     case 'preview':
       show('video'); reply('Here is the video.'); setTimeout(play, 300);
       return '';
@@ -170,7 +176,7 @@ async function makeVideo(topic) {
   await work('', async () => { done = await produce(cfg(), topic, say, (p) => { project = p; changed(); }); });
   if (!done) return "The video wasn't finished. The chat shows why.";
   await changed();
-  const missing = done.scenes.filter((x) => !x.media).length;
+  const missing = done.format === '2d' ? 0 : done.scenes.filter((x) => !x.media).length;
   const r = missing
     ? `The script for “${done.title}” is ready, but scenes without a visual: ${missing}. In the Video tab, tap Fill missing visuals.`
     : `“${done.title}” is done! See it in the Video tab. You can edit it before exporting.`;
@@ -254,13 +260,15 @@ $('media-kind').onclick = (e) => {
   for (const x of $('media-kind').children) x.setAttribute('aria-pressed', x === b);
   if ($('media-q').value.trim()) findMedia($('media-q').value.trim());
 };
-const blankProject = (title = 'New video') => ({ title, ratio: '9:16', look: 'natural', sources: [], music: null, musicVolume: 0.25, pack: null, style: 'caption-news', scenes: [] });
+const blankProject = (title = 'New video', format = 'footage') => ({ title, format, ratio: '9:16', look: 'natural', sources: [], music: null, musicVolume: 0.25, pack: null, style: 'caption-news', scenes: [] });
 const blankScene = () => ({ narration: '', caption: '', query: '', seconds: 4, media: null, voice: null, trim: 0 });
 async function place(items) {
   project ||= blankProject($('media-q').value.trim() || undefined);
   let at = pickFor;
   for (const media of items) {
-    if (project.scenes[at]) { Object.assign(project.scenes[at], { media, trim: 0 }); at = -1; } else project.scenes.push({ ...blankScene(), media });
+    const scene = project.scenes[at] || project.scenes[project.scenes.push(blankScene()) - 1];
+    Object.assign(scene, { media, trim: 0 }); at = -1;
+    if (project.format === '2d') { ensureShots(project); scene.shot.board = true; }
   }
   setPick(-1);
   await changed(); show('video');
@@ -276,6 +284,41 @@ $('upload').onchange = (e) => {
   if (ok.length) place(ok.map((f) => ({ id: `up-${crypto.randomUUID()}`, kind: f.type.split('/')[0], title: f.name, author: '', license: 'Own upload', link: '', source: 'Phone', blob: f })));
 };
 
+/* ---------- Mga 3D model ---------- */
+let myModels = [];
+async function keepModels() {
+  setMine(myModels); renderModels();
+  try { await saveModels(myModels); } catch { toast('Browser storage is full, so this model lasts only while the app is open.'); }
+}
+$('glb').onchange = async (e) => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  let added = '';
+  for (const f of files) {
+    try {
+      const info = await readGLB(f);
+      const id = `my-${crypto.randomUUID()}`;
+      const { size } = await (await toon()).loadModel(id, await f.arrayBuffer());
+      myModels.push({ id, ...info, size, turn: 0, blob: new Blob([f], { type: 'model/gltf-binary' }) });
+      added = info.name;
+    } catch (err) { toast(err.message || `Couldn't open ${f.name}.`); }
+  }
+  if (added) { await keepModels(); toast(`${added} is ready. Pick it under Storyboard, 3D model.`); if (project) changed(); }
+};
+function renderModels() {
+  $('models').replaceChildren(...Object.entries(MODELS_3D).map(([id, m]) => {
+    const row = el('li', {}, el('b', { textContent: m.name }));
+    if (!isMine(id)) { row.append(el('small', { textContent: m.credit ? `Built in. By ${m.credit.author}, ${m.credit.license}` : 'Built in' })); return row; }
+    const mine = myModels.find((x) => x.id === id);
+    const set = async (key, value) => { mine[key] = value; (await toon()).dropModel(id); await keepModels(); if (project) changed(); };
+    row.append(el('small', { textContent: m.credit ? `By ${m.credit.author}, ${m.credit.license}` : 'Yours' }), el('div', { className: 'acts' },
+      el('label', {}, 'Size (m)', el('input', { type: 'number', min: 0.2, max: 12, step: 0.1, value: m.size, onchange: (e) => set('size', Math.min(12, Math.max(0.2, Number(e.target.value) || 2))) })),
+      el('button', { className: 'btn alt', textContent: 'Turn 90°', onclick: () => set('turn', (m.turn + 90) % 360) }),
+      el('button', { className: 'btn alt', textContent: 'Remove', onclick: async () => { myModels = myModels.filter((x) => x.id !== id); (await toon()).dropModel(id); await keepModels(); if (project) changed(); } })));
+    return row;
+  }));
+}
+
 /* ---------- Video ---------- */
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 let saveTimer;
@@ -286,6 +329,10 @@ function save() {
 async function refresh() {
   $('seek').max = player.project ? player.duration : 1;
   const bad = await player.setProject(project);
+  if (project.format === '2d' && !player.playing) {
+    $('scenes').querySelectorAll('.pick img').forEach((img, i) => { if (project.scenes[i]) img.src = player.thumb(project.scenes[i]); });
+    player.draw(player.t);
+  }
   $('seek').max = player.duration; tick(Math.min(player.t, player.duration));
   for (const [i, why] of bad) toast(`Scene ${i + 1}: ${why}`);
 }
@@ -297,28 +344,57 @@ function render() {
   $('video-empty').hidden = any; $('video-main').hidden = !any;
   renderPack();
   if (!any) return;
-  $('title').value = project.title; $('ratio').value = project.ratio; $('look').value = project.look;
+  $('title').value = project.title; $('format').value = project.format || 'footage'; $('ratio').value = project.ratio; $('look').value = project.look;
   $('music-vol').value = project.musicVolume; $('music-off').hidden = !project.music;
-  $('fill').hidden = project.scenes.every((s) => s.media || !s.query);
+  const flat = project.format === '2d';
+  if (flat) ensureShots(project);
+  $('fill').hidden = !project.scenes.some((s) => needsMedia(project, s));
   $('scenes').replaceChildren(...project.scenes.map((s, i) => {
-    const pic = el('button', { className: 'pick', ariaLabel: `Change the visual of scene ${i + 1}`, onclick: () => { show('media'); setPick(i); if (s.query) { $('media-q').value = s.query; findMedia(s.query); } } });
-    if (s.media?.thumb) pic.append(el('img', { src: s.media.thumb, alt: '', referrerPolicy: 'no-referrer' }));
-    pic.append(s.media ? el('span', { textContent: s.media.kind === 'video' ? 'Video' : 'Image' }) : 'Choose a visual');
+    const choose = () => { show('media'); setPick(i); if (s.query) { $('media-q').value = s.query; findMedia(s.query); } };
+    const pic = el('button', { className: 'pick', ariaLabel: flat ? `Show scene ${i + 1}` : `Change the visual of scene ${i + 1}`, onclick: flat ? () => { pause(); const t = player.startOf(i) + Math.min(1.5, s.seconds / 2); player.draw(t); tick(t); $('screen').scrollIntoView({ block: 'center', behavior: 'smooth' }); } : choose });
+    if (flat) pic.append(el('img', { alt: '' }), el('span', { textContent: SETS[s.shot.set] }));
+    else if (s.media?.thumb) pic.append(el('img', { src: s.media.thumb, alt: '', referrerPolicy: 'no-referrer' }));
+    if (!flat) pic.append(s.media ? el('span', { textContent: s.media.kind === 'video' ? 'Video' : 'Image' }) : 'Choose a visual');
     const edit = (key) => (e) => { s[key] = e.target.value; save(); player.draw(player.startOf(i) + 0.5); };
-    const cap = el('input', { value: s.caption, placeholder: 'On-screen caption', ariaLabel: `Caption for scene ${i + 1}`, oninput: edit('caption') });
+    const cap = el('input', { value: s.caption, placeholder: flat ? 'Short label at the top (up to 5 words)' : 'On-screen caption', ariaLabel: `Caption for scene ${i + 1}`, oninput: edit('caption') });
     const nar = el('textarea', { value: s.narration, placeholder: 'What the narrator says', ariaLabel: `Narration for scene ${i + 1}`, oninput: edit('narration'), onchange: () => { if (!s.voice && s.narration) { s.seconds = readSeconds(s.narration); changed(); } } });
     const secs = el('input', { type: 'number', min: 1, max: 60, step: 0.5, value: s.seconds, onchange: (e) => { s.seconds = Math.min(60, Math.max(1, Number(e.target.value) || 4)); changed(); } });
     const rec = el('button', { className: `btn ${recording?.scene === s ? 'rec' : 'alt'}`, textContent: recording?.scene === s ? 'Finish' : s.voice ? 'Voice: redo' : 'Record voice', onclick: () => toggleRecord(s) });
     const acts = el('div', { className: 'acts' }, el('label', {}, 'Seconds', secs), rec);
     if (s.voice) acts.append(el('button', { className: 'btn alt', textContent: 'Remove voice', onclick: () => { s.voice = null; changed(); } }));
+    if (flat && s.shot.board) acts.append(el('button', { className: 'btn alt', textContent: s.media ? 'Change picture' : 'Choose picture', onclick: choose }));
     if (s.media?.kind === 'video') acts.append(el('label', {}, 'Clip start', el('input', { type: 'number', min: 0, step: 0.5, value: s.trim || 0, onchange: (e) => { s.trim = Math.max(0, Number(e.target.value) || 0); const v = player.els.get(s)?.el; if (v) { s.trim = Math.min(s.trim, Math.max(0, v.duration - 0.5) || 0); v.currentTime = s.trim; } changed(); } })));
     const move = (d) => () => { project.scenes.splice(i, 1); project.scenes.splice(i + d, 0, s); changed(); };
     acts.append(
       el('button', { className: 'btn alt', textContent: 'Move up', disabled: i === 0, onclick: move(-1) }),
       el('button', { className: 'btn alt', textContent: 'Move down', disabled: i === project.scenes.length - 1, onclick: move(1) }),
       el('button', { className: 'btn alt', textContent: 'Delete', onclick: () => { project.scenes.splice(i, 1); changed(); } }));
-    return el('li', { className: 'scene' }, pic, el('div', { className: 'fields' }, cap, nar), acts);
+    return el('li', { className: 'scene' }, pic, el('div', { className: 'fields' }, cap, nar), ...(flat ? [shotEditor(s, i)] : []), acts);
   }));
+}
+
+/** Storyboard ng isang scene: lugar, langit, 3D model, camera, effect at mga tauhan. */
+const openBoards = new WeakSet();
+function shotEditor(s, i) {
+  const { shot } = s;
+  const pick = (label, map, value, set) => {
+    const sel = el('select', { ariaLabel: `${label}, scene ${i + 1}`, onchange: () => { set(sel.value); changed(); } }, ...Object.entries(map).map(([k, v]) => el('option', { value: k, textContent: v.name || v })));
+    sel.value = value;
+    return el('label', {}, label, sel);
+  };
+  const board = el('input', { type: 'checkbox', checked: shot.board, onchange: () => { shot.board = board.checked; changed(); } });
+  const people = [0, 1, 2].slice(0, shot.cast.length + 1).map((n) => {
+    const c = shot.cast[n];
+    const free = Object.fromEntries(Object.entries(CAST).filter(([k]) => k === c?.who || !shot.cast.some((o) => o.who === k)));
+    const who = pick(`Character ${n + 1}`, n ? { '': 'None', ...free } : free, c?.who || '', (v) => { if (!v) shot.cast.splice(n, 1); else if (c) c.who = v; else shot.cast.push({ who: v, act: 'idle', mood: 'happy' }); });
+    return el('div', { className: 'who' }, who, ...(c ? [pick('Doing', ACTS, c.act, (v) => { c.act = v; }), pick('Feeling', MOODS, c.mood, (v) => { c.mood = v; })] : []));
+  });
+  const box = el('details', { className: 'board', open: openBoards.has(s), ontoggle: () => (box.open ? openBoards.add(s) : openBoards.delete(s)) },
+    el('summary', { textContent: 'Storyboard' }),
+    el('div', { className: 'who' }, pick('Place', SETS, shot.set, (v) => { shot.set = v; }), pick('Sky', SKIES, shot.sky, (v) => { shot.sky = v; }), pick('3D model', { none: 'None', ...MODELS_3D }, shot.vehicle, (v) => { shot.vehicle = v; }),
+      pick('Camera', CAMERAS, shot.camera, (v) => { shot.camera = v; }), pick('Effect', EFFECTS, shot.effect, (v) => { shot.effect = v; }), el('label', { className: 'check' }, board, 'Show a picture')),
+    ...people);
+  return box;
 }
 
 async function toggleRecord(scene) {
@@ -345,15 +421,16 @@ player.onEnd = pause;
 player.onScene = (i) => { const s = project.scenes[i]; if (settings.speak && !s.voice && s.narration) voice.speak(s.narration, 'en-US'); };
 $('play').onclick = $('screen').onclick = play;
 $('seek').oninput = (e) => { pause(); const t = Number(e.target.value); player.draw(t); tick(t); };
-$('blank').onclick = () => { project = blankProject(); project.scenes.push(blankScene()); changed(); };
+$('blank').onclick = () => { project = blankProject(undefined, settings.format); project.scenes.push(blankScene()); changed(); };
 $('add-scene').onclick = () => { project.scenes.push(blankScene()); changed(); };
 $('title').onchange = (e) => { project.title = e.target.value.trim() || 'New video'; save(); renderPack(); };
+$('format').onchange = (e) => { project.format = settings.format = e.target.value; saveSettings(settings); changed(); };
 $('ratio').onchange = (e) => { project.ratio = e.target.value; changed(); };
 $('look').onchange = (e) => { project.look = e.target.value; changed(); };
 $('music-vol').onchange = (e) => { project.musicVolume = Number(e.target.value); save(); };
 $('music').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) { project.music = f; changed(); } };
 $('music-off').onclick = () => { project.music = null; changed(); };
-$('fill').onclick = async () => { await work('', () => visuals(cfg(), project.scenes, say)); changed(); };
+$('fill').onclick = async () => { await work('', () => visuals(cfg(), project, say)); changed(); };
 
 let finished = null; // {blob, name}
 $('export').onclick = async () => {
@@ -396,7 +473,7 @@ function renderPack() {
     return;
   }
   const row = (text) => el('div', { className: 'copy' }, el('p', { textContent: text }), el('button', { className: 'btn alt', textContent: 'Copy', onclick: () => copy(text) }));
-  const credits = creditsText(project.scenes);
+  const credits = creditsText(project, MODELS_3D);
   $('pack').replaceChildren(
     el('h3', { textContent: 'Title' }), ...p.titles.map(row),
     el('h3', { textContent: 'Description and hashtags' }), row(`${p.description}\n\n${p.hashtags.join(' ')}`),
@@ -408,6 +485,7 @@ $('style').append(...STYLES.map(([value, textContent]) => el('option', { value, 
 $('style').onchange = (e) => { project.style = e.target.value; save(); };
 $('copy-opuscar').onclick = () => copy(opuscarPrompt(project));
 $('copy-blender').onclick = () => copy(blenderPrompt(project));
+$('copy-shorts').onclick = () => { ensureShots(project); copy(shortsPrompt({ ...project, format: '2d' })); };
 
 /* ---------- Settings ---------- */
 $('set-ai').append(...Object.entries(PROVIDERS).map(([value, p]) => el('option', { value, textContent: p.label })));
@@ -531,8 +609,9 @@ async function backFromLogin() {
 
 /* ---------- Simula ---------- */
 bubble('sachi', 'Hi! Tap the mic and say a title or topic, like “Make a video about Mayon Volcano.”');
-loadProject().then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {});
+renderModels();
+loadModels().then((m) => { myModels = m; setMine(m); renderModels(); }).catch(() => {}).then(loadProject).then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {});
 render();
-document.fonts?.load('800 40px "Baloo 2"').then(() => project && !player.playing && player.draw(player.t)).catch(() => {});
+Promise.all(['800 40px "Baloo 2"', '900 40px Montserrat'].map((f) => document.fonts?.load(f))).then(() => project && !player.playing && player.draw(player.t)).catch(() => {});
 backFromLogin();
 if ('serviceWorker' in navigator && !phoneApp) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -1,7 +1,7 @@
 """Ginagawang 3D na video ang project mula sa AI Office app.
 
 Gamit:  /opt/blender-env/bin/python tools/blender/render.py project.json --out out [--still 2]
-Kailangan: bpy (pip install bpy) at ffmpeg. Walang boses ang output; idagdag ito pagkatapos.
+Kailangan: bpy (pip install bpy) at ffmpeg; para sa 2D animation, Node, `npm install` at Playwright din. Walang boses ang output; idagdag ito pagkatapos.
 """
 import argparse
 import hashlib
@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Quaternion, Vector
 
 SIZES = {"9:16": (1080, 1920), "1:1": (1080, 1080), "16:9": (1920, 1080)}
 GAP = 9.0  # layo ng bawat scene sa isa't isa
@@ -174,6 +174,119 @@ def build(project, folder, fps):
     return sc, starts, (W, H)
 
 
+SHEET = 12  # frame sa sprite sheet ng tauhan (tingnan ang sheet() sa toon/index.jsx)
+
+
+def card(name, png, at, start, length, fps, cam, sc):
+    """Tauhang 2D: transparent na card na laging nakaharap sa camera at nagpapalit ng frame."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    n = {k: nt.nodes.new(t) for k, t in dict(uv="ShaderNodeTexCoord", map="ShaderNodeMapping", img="ShaderNodeTexImage", emit="ShaderNodeEmission",
+                                             clear="ShaderNodeBsdfTransparent", mix="ShaderNodeMixShader", out="ShaderNodeOutputMaterial").items()}
+    n["img"].image = bpy.data.images.load(str(png))
+    n["map"].inputs["Scale"].default_value = (1 / SHEET, 1, 1)
+    for a, b in ((n["uv"].outputs["UV"], n["map"].inputs["Vector"]), (n["map"].outputs[0], n["img"].inputs["Vector"]), (n["img"].outputs["Color"], n["emit"].inputs["Color"]),
+                 (n["img"].outputs["Alpha"], n["mix"].inputs[0]), (n["clear"].outputs[0], n["mix"].inputs[1]), (n["emit"].outputs[0], n["mix"].inputs[2]), (n["mix"].outputs[0], n["out"].inputs["Surface"])):
+        nt.links.new(a, b)
+    loc = n["map"].inputs["Location"]
+    step = max(1, round(fps / 10))
+    for f in range(0, length, step):  # paroo't parito para walang talon
+        k = (f // step) % (SHEET * 2 - 2)
+        loc.default_value = ((k if k < SHEET else SHEET * 2 - 2 - k) / SHEET, 0, 0)
+        loc.keyframe_insert("default_value", frame=start + f)
+    act = nt.animation_data.action
+    for c in [c for layer in act.layers for strip in layer.strips for bag in strip.channelbags for c in bag.fcurves]:
+        for p in c.keyframe_points:
+            p.interpolation = "CONSTANT"
+    # 1.6 x 2.0 m ang kuha ng sheet; -0.1 m ang ibaba nito.
+    bpy.ops.mesh.primitive_plane_add(size=1)
+    o = bpy.context.object
+    o.name = name
+    o.data.transform(Matrix.Translation((0, 0, 0.9)) @ Matrix.Rotation(math.pi / 2, 4, "X") @ Matrix.Diagonal((1.6, 2, 1, 1)))
+    o.location = (at[0], -at[1], 0)
+    o.data.materials.append(m)
+    turn = o.constraints.new("LOCKED_TRACK")
+    turn.target, turn.track_axis, turn.lock_axis = cam, "TRACK_NEGATIVE_Y", "LOCK_Z"
+    return o
+
+
+def build2d(project, folder, fps, only):
+    """Bawat scene ay may sariling collection na nakikita lang sa oras nito."""
+    here = Path(__file__).resolve().parent
+    src = folder / "toon"
+    (folder / "toon.json").write_text(json.dumps(project), encoding="utf-8")
+    subprocess.run(["node", str(here / "cast.mjs"), str(folder / "toon.json"), str(src), str(fps), *([str(only)] if only else [])], check=True)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    W, H = SIZES[project["ratio"]]
+    sc.world = bpy.data.worlds.new("world")
+    sc.world.use_nodes = True
+    fill = sc.world.node_tree.nodes["Background"].inputs
+    cam_data = bpy.data.cameras.new("cam")
+    cam = bpy.data.objects.new("cam", cam_data)
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    cam.rotation_mode = "QUATERNION"
+    cam_data.sensor_fit, cam_data.clip_end = "VERTICAL", 500
+    white, mango = material("caption", (1, 1, 1), 1), material("mango", (1, 0.6, 0.05), 1)
+    up = Quaternion((1, 0, 0), math.pi / 2)  # Y-up ng Three.js papuntang Z-up ng Blender
+    f0, starts = 1, []
+    for i, s in enumerate(project["scenes"]):
+        length = max(1, round(s["seconds"] * fps))
+        starts.append((f0, length))
+        if only and only != i + 1:
+            f0 += length
+            continue
+        data = json.loads((src / f"{i}.json").read_text())
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=str(src / f"{i}.glb"))
+        for n, at in enumerate(data["cast"]):
+            card(f"tauhan{i}-{n}", src / f"{i}-{n}.png", at, f0, length, fps, cam, sc)
+        sun = bpy.data.lights.new("sun", "SUN")
+        sun.energy, sun.color, sun.angle = data["sun"]["power"], data["sun"]["color"], 0.03
+        so = bpy.data.objects.new("sun", sun)
+        x, y, z = data["sun"]["at"]
+        so.rotation_euler = Vector((x, -z, y)).to_track_quat("Z", "Y").to_euler()
+        sc.collection.objects.link(so)
+        for idx, v in enumerate((*data["fill"]["color"], 1)):
+            fill[0].default_value[idx] = v
+        fill[1].default_value = data["fill"]["power"] * 0.55
+        for socket in (fill[0], fill[1]):
+            socket.keyframe_insert("default_value", frame=f0)
+            socket.keyframe_insert("default_value", frame=f0 + length - 1)
+        cam_data.angle = math.radians(data["fov"])
+        for f, (px, py, pz, qx, qy, qz, qw) in enumerate(data["camera"]):
+            key(cam, "location", (px, -pz, py), f0 + f)
+            key(cam, "rotation_quaternion", up @ Quaternion((qw, qx, qy, qz)), f0 + f)
+        words = [] if not s["narration"] else s["narration"].split()
+        groups = [" ".join(words[k:k + 3]) for k in range(0, len(words), 3)]
+        for k, text in enumerate(groups):
+            c = bpy.data.curves.new("salita", "FONT")
+            c.body, c.align_x, c.align_y, c.size = text, "CENTER", "CENTER", 0.05
+            c.extrude, c.bevel_depth = 0.002, 0.0006
+            t = bpy.data.objects.new("salita", c)
+            t.parent, t.location = cam, (0, -0.158, -1)
+            c.materials.append(mango if k == len(groups) - 1 else white)
+            sc.collection.objects.link(t)
+            a, b = f0 + length * k // len(groups), f0 + length * (k + 1) // len(groups)
+            show(t, a, b)
+        for o in set(bpy.data.objects) - before:
+            if not o.name.startswith("salita"):
+                show(o, f0, f0 + length)
+        f0 += length
+    sc.frame_start, sc.frame_end = 1, f0 - 1
+    sc.render.fps = fps
+    return sc, starts, (W, H)
+
+
+def show(o, start, end):
+    """Nakikita lang mula `start` hanggang bago ang `end`."""
+    for f, hide in ((start - 1, True), (start, False), (end, True)):
+        key(o, "hide_render", hide, f)
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("project")
@@ -192,7 +305,8 @@ def main():
         sys.exit(f"Ang --still ay mula 1 hanggang {len(project['scenes'])}.")
     out = Path(o.out).resolve()
     (out / "media").mkdir(parents=True, exist_ok=True)
-    sc, starts, (W, H) = build(project, out / "media", o.fps)
+    flat = project.get("format") == "2d"
+    sc, starts, (W, H) = build2d(project, out / "media", o.fps, o.still) if flat else build(project, out / "media", o.fps)
 
     r = sc.render
     if o.engine == "eevee":
@@ -201,6 +315,7 @@ def main():
     else:
         r.engine = "CYCLES"
         sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.max_bounces = o.samples, True, 3
+        sc.cycles.transparent_max_bounces = 12
     sc.view_settings.view_transform = "Standard"
     r.resolution_x, r.resolution_y, r.resolution_percentage = W, H, o.scale
     r.image_settings.file_format = "PNG"

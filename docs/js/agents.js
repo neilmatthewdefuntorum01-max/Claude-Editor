@@ -1,7 +1,9 @@
 // Ang limang empleyado at ang daloy ng trabaho nila.
 import { ask, canSearch, explain, keyOf } from './ai.js';
 import { offlinePack, offlineScript, parseCommand, readSeconds, suggestStyle } from './brain.js';
+import { ACTS, CAMERAS, CAST, cleanShot, direct, EFFECTS, MOODS, SETS, SKIES } from './director.js';
 import { articleImages, download, searchMedia, wikiFacts } from './media.js';
+import { MODELS } from './models.js';
 import { STYLES } from './styles.js';
 
 export const AGENTS = {
@@ -26,7 +28,14 @@ const ROUTE = obj({
   scene: { type: 'integer' },
 });
 const PACK = obj({ titles: { type: 'array', items: str }, description: str, hashtags: { type: 'array', items: str }, tip: str });
-const STYLE = obj({ style: { type: 'string', enum: STYLES.map(([id]) => id) } });
+const oneOf = (map, ...more) => ({ type: 'string', enum: [...Object.keys(map), ...more] });
+// Ginagawa sa bawat tawag dahil nadaragdagan ng user ang mga 3D model.
+const boardSchema = () => obj({ shots: { type: 'array', items: obj({
+  set: oneOf(SETS), sky: oneOf(SKIES), cast: { type: 'array', items: obj({ who: oneOf(CAST), act: oneOf(ACTS), mood: oneOf(MOODS) }) },
+  vehicle: oneOf(MODELS, 'none'), effect: oneOf(EFFECTS), camera: oneOf(CAMERAS), board: { type: 'boolean' },
+}) } });
+const CARTOON = ['midcentury-toon', 'rubber-hose', 'cel-anime-80s', 'scifi-toon', 'stick-explainer', 'crayon-book', 'crayon-world', 'isometric-picture-book', 'paper-popup'].filter((id) => STYLES.some(([s]) => s === id));
+const styleSchema = (ids) => obj({ style: { type: 'string', enum: ids } });
 
 /** Pinapatakbo gamit ang AI kung may key; kapag pumalya, sasabihin ang dahilan at lilipat sa libreng paraan. */
 async function smart(cfg, say, agent, withAI, free) {
@@ -48,7 +57,7 @@ export async function route(cfg, text, history, project, say) {
       effort: 'low', schema: ROUTE, signal: cfg.signal,
       system: `${HOUSE} You are Sachi, the Manager. Your "reply" is read aloud, so keep it to one or two short sentences with no markdown.
 Choose the "action":
-make_video: they gave a topic or title for a new video. research: they only want information. find_media: they only want images or videos. edit_script: change the current script (put the instruction in topic). scene_media: replace one scene's visual (scene = number, topic = the replacement). publish: captions, hashtags or posting. preview: play the video. export: save the video. studio: Blender, 3D or Lemo-Opuscar. stop: cancel the current work. chat: anything else, answered in reply.
+make_video: they gave a topic or title for a new video. research: they only want information. find_media: they only want images or videos. edit_script: change the current script (put the instruction in topic). scene_media: replace one scene's visual (scene = number, topic = the replacement). publish: captions, hashtags or posting. preview: play the video. export: save the video. studio: Blender, Three.js, Pinoy Animated Shorts or Lemo-Opuscar. stop: cancel the current work. chat: anything else, answered in reply.
 "topic" is the clean subject without the command verb. "scene" is 0 if none was mentioned. Messages come from speech-to-text, so correct obvious mishearings. ${state}`,
       messages: [...history, { role: 'user', content: text }],
     });
@@ -108,23 +117,46 @@ export async function editScript(cfg, project, note, say) {
     const same = pool.find((o) => o.narration === s.narration);
     const vis = same || pool.find((o) => o.query === s.query);
     if (vis) pool.splice(pool.indexOf(vis), 1);
-    return { ...s, media: vis?.media || null, trim: vis?.trim || 0, ...(same && { voice: same.voice, seconds: same.seconds }) };
+    return { ...s, shot: vis?.shot, media: vis?.media || null, trim: vis?.trim || 0, ...(same && { voice: same.voice, seconds: same.seconds }) };
   });
   say('cloud', 'The script is updated.', 'done');
   return { title: data.title, scenes };
 }
 
+/** Bruno: storyboard ng 2D animation. Kung walang AI, ang libreng director ang pumipili. */
+export async function storyboard(cfg, project, say) {
+  say('bruno', 'Drawing the storyboard…', 'work');
+  const { title, scenes } = project;
+  const plan = direct(title, scenes);
+  const shots = await smart(cfg, say, 'bruno', async () => {
+    const names = (map) => Object.entries(map).map(([k, v]) => `${k} (${v.name || v})`).join(', ');
+    const { data } = await ask(cfg, {
+      schema: boardSchema(), signal: cfg.signal,
+      system: `${HOUSE} You are Bruno, the Video Production Director. Storyboard an animated short: flat 2D cartoon characters in a colourful 3D world. Return exactly one shot per scene, in order.
+Pick what the narration actually shows. Keep one main character, listed first in cast, through the whole story; use 1 to 3 characters per shot, never the same one twice. Change the place or sky when the story moves. Act and mood must fit the words.
+set: ${names(SETS)}. sky: ${names(SKIES)}. who: ${names(CAST)}. act: ${names(ACTS)}. mood: ${names(MOODS)}. vehicle (a 3D model beside the characters, none unless the scene needs it): ${names(MODELS)}, none. effect: ${names(EFFECTS)}. camera: ${names(CAMERAS)}. board: true only when a real photo of the subject helps, in at most half of the scenes.`,
+      messages: [{ role: 'user', content: `${title}\n${scenes.map((s, i) => `${i + 1}. ${s.narration}`).join('\n')}` }],
+    });
+    if (!Array.isArray(data.shots) || !data.shots.length) throw new Error('The storyboard came back empty.');
+    return data.shots;
+  }, () => plan);
+  scenes.forEach((s, i) => { s.shot = cleanShot(shots[i], plan[i]); });
+}
+/** Mga scene na dapat may larawan o clip; sa 2D, yaong may picture board lang. */
+export const needsMedia = (project, s) => !s.media && Boolean(s.query) && (project.format !== '2d' || s.shot?.board);
+
 /** Bruno: isang visual bawat scene; hindi inuulit hangga't may iba. */
-export async function visuals(cfg, scenes, say, { onScene, facts } = {}) {
+export async function visuals(cfg, project, say, { onScene, facts, only } = {}) {
+  const flat = project.format === '2d';
+  const scenes = (only || project.scenes).filter((s) => needsMedia(project, s));
   const cache = new Map();
   // Inuuna ang mga larawan ng artikulo sa mga scene na ang paksa mismo ang query.
   const lead = facts?.article ? await articleImages(facts.article, cfg.signal).catch((e) => { if (cfg.signal?.aborted) throw e; return []; }) : [];
-  const used = new Set(scenes.map((s) => s.media?.id).filter(Boolean));
+  const used = new Set(project.scenes.map((s) => s.media?.id).filter(Boolean));
   const problems = new Set();
   let missing = 0;
   for (const [i, s] of scenes.entries()) {
-    if (s.media) continue;
-    say('bruno', `Getting a visual for scene ${i + 1} of ${scenes.length}…`, 'work');
+    say('bruno', `Getting a ${flat ? 'picture' : 'visual'} ${i + 1} of ${scenes.length}…`, 'work');
     if (!cache.has(s.query)) {
       const r = await searchMedia(s.query, { pexelsKey: cfg.pexelsKey, portrait: cfg.portrait, signal: cfg.signal });
       r.errors.forEach((e) => problems.add(e));
@@ -132,7 +164,7 @@ export async function visuals(cfg, scenes, say, { onScene, facts } = {}) {
     }
     const fresh = cache.get(s.query).filter((m) => !used.has(m.id));
     // Salitan ang video at larawan.
-    const want = i % 2 ? 'image' : 'video';
+    const want = flat || i % 2 ? 'image' : 'video';
     const order = lead.length && s.query === facts.query ? fresh : [...fresh.filter((m) => m.kind === want), ...fresh.filter((m) => m.kind !== want)];
     for (const item of order.slice(0, 4)) {
       used.add(item.id);
@@ -144,17 +176,21 @@ export async function visuals(cfg, scenes, say, { onScene, facts } = {}) {
     if (!s.media) missing++;
     onScene?.(i);
   }
-  if (missing) say('bruno', `Scenes without a visual: ${missing}. ${[...problems].slice(0, 2).join('; ') || 'No matching results'}. Pick one in the Media tab or upload from your phone.`, 'warn');
+  if (flat) say('bruno', missing ? `The animation is ready. I found no picture for ${missing} ${missing > 1 ? 'scenes' : 'scene'}, so the characters carry ${missing > 1 ? 'those' : 'that'}.` : 'The animation is ready.', 'done');
+  else if (missing) say('bruno', `Scenes without a visual: ${missing}. ${[...problems].slice(0, 2).join('; ') || 'No matching results'}. Pick one in the Media tab or upload from your phone.`, 'warn');
   else say('bruno', 'All visuals are in and the video is edited.', 'done');
 }
 
 async function pickStyle(cfg, project, say) {
-  if (!canSearch(cfg)) return suggestStyle(project.title); // tinitipid ang libreng limit
+  const flat = project.format === '2d';
+  const list = STYLES.filter(([id]) => !flat || CARTOON.includes(id));
+  const free = () => (flat ? 'midcentury-toon' : suggestStyle(project.title));
+  if (!canSearch(cfg)) return free(); // tinitipid ang libreng limit
   return smart(cfg, say, 'bruno', async () => (await ask(cfg, {
-    effort: 'low', schema: STYLE, signal: cfg.signal,
-    system: `${HOUSE} You are Bruno, the Video Production Director. Pick the Lemo-Opuscar style that fits the story best: ${STYLES.map(([id, n]) => `${id} (${n})`).join(', ')}`,
+    effort: 'low', schema: styleSchema(list.map(([id]) => id)), signal: cfg.signal,
+    system: `${HOUSE} You are Bruno, the Video Production Director. Pick the Lemo-Opuscar style that fits the story best: ${list.map(([id, n]) => `${id} (${n})`).join(', ')}`,
     messages: [{ role: 'user', content: `${project.title}\n${project.scenes.map((s) => s.narration).join('\n')}` }],
-  })).data.style, () => suggestStyle(project.title));
+  })).data.style, free);
 }
 
 export async function marketing(cfg, project, say) {
@@ -172,11 +208,12 @@ export async function produce(cfg, topic, say, onProject) {
   const facts = await research(cfg, topic, say);
   const { title, scenes } = await script(cfg, topic, facts, say);
   const project = {
-    title, ratio: '9:16', look: 'natural', sources: facts.sources, music: null, musicVolume: 0.25, pack: null, style: 'caption-news',
+    title, format: cfg.format, ratio: '9:16', look: 'natural', sources: facts.sources, music: null, musicVolume: 0.25, pack: null, style: 'caption-news',
     scenes: scenes.map((s) => ({ ...s, media: null, voice: null, trim: 0 })),
   };
+  if (project.format === '2d') await storyboard(cfg, project, say);
   onProject(project);
-  await visuals({ ...cfg, portrait: true }, project.scenes, say, { onScene: () => onProject(project), facts });
+  await visuals({ ...cfg, portrait: true }, project, say, { onScene: () => onProject(project), facts });
   project.style = await pickStyle(cfg, project, say);
   project.pack = await marketing(cfg, project, say);
   onProject(project);

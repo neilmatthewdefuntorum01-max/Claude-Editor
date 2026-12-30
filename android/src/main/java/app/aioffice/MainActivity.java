@@ -200,8 +200,10 @@ public class MainActivity extends Activity {
             if (picker != null) picker.onReceiveValue(null);
             picker = cb;
             Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                .putExtra(Intent.EXTRA_MIME_TYPES, p.getAcceptTypes())
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+            // No types means any file: Android has no common type for GLB models.
+            String[] types = java.util.Arrays.stream(p.getAcceptTypes()).filter(t -> t.contains("/")).toArray(String[]::new);
+            if (types.length > 0) i.putExtra(Intent.EXTRA_MIME_TYPES, types);
             try { startActivityForResult(i, FILES); } catch (Exception e) { picker = null; toast("No file app found."); return false; }
             return true;
         }
