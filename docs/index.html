@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>AI Office</title>
-<meta name="description" content="Five AI agents that turn your voice into a video.">
+<meta name="description" content="Six AI agents that turn your voice into a video.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src blob:; connect-src 'self' blob: https://api.anthropic.com https://generativelanguage.googleapis.com https://api.groq.com https://openrouter.ai https://*.wikipedia.org https://*.wikimedia.org https://api.openverse.org https://api.pexels.com https://images.pexels.com https://videos.pexels.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
@@ -20,7 +20,7 @@
 <main>
   <section id="v-office" class="view">
     <header class="wall">
-      <div class="bar"><h1>AI Office</h1><button id="open-settings" class="ghost">Settings</button></div>
+      <div class="bar"><h1>AI Office</h1><span><button id="chart-toggle" class="ghost">Team chart</button><button id="open-settings" class="ghost">Settings</button></span></div>
       <div id="floor" class="floor"></div>
     </header>
     <div id="log" class="log" role="log" aria-live="polite"></div>
@@ -68,7 +68,7 @@
   </section>
 
   <section id="v-publish" class="view" hidden>
-    <header class="top"><h2>Oreo's publishing desk</h2><p class="away">Connect your social media, then post your video.</p><p class="home">Title, caption, hashtags and credits, ready to paste.</p></header>
+    <header class="top"><h2>Tofu's publishing desk</h2><p class="away">Connect your social media, then post your video.</p><p class="home">Title, caption, hashtags and credits, ready to paste.</p></header>
     <div id="social" class="away">
     <h3>Your social media</h3>
     <p class="hint">Tap a button and allow access on that site's own page. This app never sees your passwords.</p>
@@ -88,6 +88,16 @@
       </div>
       <ul id="post-result" role="status"></ul>
     </form>
+    </div>
+    <div id="cover" class="card" hidden>
+      <h3>Oreo's thumbnail</h3>
+      <div id="cover-edit" class="stack">
+        <div id="cover-pic" class="cover"></div>
+        <label>Words on it<input id="cover-text" maxlength="60"></label>
+        <label>Picture<select id="cover-scene"></select></label>
+        <button id="cover-save" class="btn wide">Save thumbnail</button>
+      </div>
+      <button id="cover-new" class="btn alt wide"></button>
     </div>
     <div id="pack"></div>
   </section>
@@ -120,7 +130,7 @@
 
 <dialog id="brain" class="home">
   <h2>Claude is the brain of this office</h2>
-  <p>The five workers think with your own Claude account. Their work counts toward your plan, so you need a paid Claude plan (Pro or Max).</p>
+  <p>The six workers think with your own Claude account. Their work counts toward your plan, so you need a paid Claude plan (Pro or Max).</p>
   <button id="brain-allow" class="btn wide">Allow Claude</button>
   <p id="brain-msg" class="hint" role="status"></p>
   <button id="brain-later" class="ghost">Not now</button>

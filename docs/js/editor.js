@@ -111,6 +111,24 @@ export class Player {
     return c.toDataURL('image/jpeg', 0.8);
   }
 
+  /** Ang thumbnail ni Oreo: isang scene, walang caption, malaking pamagat. Ibinabalik ang canvas. */
+  cover({ scene: n, headline }) {
+    const { project } = this; const scene = project.scenes[n] || project.scenes[0];
+    const c = document.createElement('canvas'); const { width: W, height: H } = this.canvas; Object.assign(c, { width: W, height: H });
+    const g = c.getContext('2d'); const u = Math.min(W, H);
+    const live = this.g; this.g = g;
+    try { if (project.format === '2d') { this.drawToon(scene, Math.min(1.5, scene.seconds / 2)); if (project.look === 'auto') finish(g, W, H, project.style, 1.5); } else this.drawMedia(scene, scene.seconds / 2, 0); } finally { this.g = live; }
+    const shade = g.createLinearGradient(0, H * 0.45, 0, H); shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,.82)'); g.fillStyle = shade; g.fillRect(0, 0, W, H);
+    let size = u * 0.17; let lines;
+    do { g.font = `900 ${size}px Montserrat, "Baloo 2", system-ui, sans-serif`; lines = wrap(g, headline.toUpperCase(), W * 0.88); size *= 0.92; } while (size > u * 0.05 && (lines.length > 3 || lines.some((l) => g.measureText(l).width > W * 0.9)));
+    size /= 0.92; const lh = size * 1.06;
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = size * 0.24; g.strokeStyle = '#120c1a';
+    lines.forEach((l, k) => { const y = H * 0.9 - (lines.length - 0.5 - k) * lh; g.strokeText(l, W / 2, y); g.fillStyle = k === lines.length - 1 ? '#ffd84a' : '#fff'; g.fillText(l, W / 2, y); });
+    const m = scene.media;
+    if (m && m.source !== 'Phone' && (project.format !== '2d' || this.picture(scene))) { g.font = `500 ${u * 0.022}px system-ui, sans-serif`; g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText(`${m.author || m.source} · ${m.license}`.slice(0, 70), W / 2, H * 0.975); }
+    return c;
+  }
+
   drawToon(scene, local) {
     const { g, quality: q } = this;
     const { width: W, height: H } = this.canvas;

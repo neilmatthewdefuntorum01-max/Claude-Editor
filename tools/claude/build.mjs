@@ -8,7 +8,7 @@ for (const f of ['sw.js', 'manifest.webmanifest', 'vendor/anthropic.js']) await 
 let html = await readFile(`${out}/index.html`, 'utf8');
 const swap = (a, b) => { const n = html.replace(a, b); if (n === html) throw new Error(`hindi nakita: ${a}`); html = n; };
 swap('<html lang="en">', '<html lang="en" data-home="claude">');
-swap('</title>', '</title>\n<meta name="claude:search" content="AI Office: five cartoon AI agents in an animated office who research, write, storyboard and edit short 2D animated videos from a topic you say or type. A video maker and storyboard editor with 3D vehicles, captions, export and a publishing pack.">');
+swap('</title>', '</title>\n<meta name="claude:search" content="AI Office: six cartoon AI agents in an animated office who research, write, storyboard and edit short 2D animated videos from a topic you say or type. A video maker and storyboard editor with 3D vehicles, captions, export and a publishing pack.">');
 swap(/<meta http-equiv="Content-Security-Policy".*\n/, ''); // may sariling patakaran ang claude.ai
 swap(/<link rel="manifest".*\n/, '');
 await writeFile(`${out}/index.html`, html);

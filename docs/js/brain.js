@@ -16,7 +16,7 @@ export function sceneNumber(text) {
 
 const LEAD = new RegExp('^(?:' + [
   'hey', 'hi', 'hello', 'ok', 'okay', 'sige', 'please', 'paki', 'pwede(?: ba| bang)?', 'puwede(?: ba| bang)?',
-  'sachi', 'nofie', 'cloud', 'bruno', 'oreo', 'can you', 'could you',
+  'sachi', 'nofie', 'bruno', '(?:cloudy?|oreo|tofu)(?=,)', 'can you', 'could you',
 ].join('|') + ')[\\s,.!]+', 'i');
 
 // Tinatanggal ang utos para paksa na lang ang matira.
@@ -51,6 +51,7 @@ export function parseCommand(text) {
   if (has(t, /^(?:i-?|pa)?(?:play|preview)\b|panoorin|ipakita mo ang video/)) return { action: 'preview', topic: '', scene: 0 };
   if (has(t, /\bi?-?(?:export|download|save)\b/)) return { action: 'export', topic: '', scene: 0 };
   if (has(t, /blender|opuscar|three\.?js|animated shorts|\b3d\b/)) return { action: 'studio', topic: '', scene: 0 };
+  if (has(t, /thumbnail/) && !has(t, /\babout\b|tungkol/)) return { action: 'thumbnail', topic: '', scene: 0 };
   if (has(t, /hashtag|caption para|captions? for|i-?publish|i-?post|description|marketing/)) return { action: 'publish', topic: '', scene: 0 };
   const media = has(t, /hanap|kuha|kunan|kumuha|\bfind\b|\blook for\b|\bsearch\b|\bget\b/) && has(t, /video|image|larawan|litrato|picture|photo|clip|footage|bidyo/);
   if (media) return { action: 'find_media', topic: extractTopic(text), scene: 0 };
@@ -107,6 +108,7 @@ export function offlinePack(title) {
     description: `The story of ${title}, made short for you. What surprised you most? Tell us in the comments!`,
     hashtags: [tag, '#DidYouKnow', '#Explained', '#Shorts', '#LearnOnTikTok'],
     tip: 'Post it vertically (9:16) and reply to the first comments.',
+    when: 'Start with 7 PM on a weekday, when many people are off work. Then follow what your own analytics show.',
   };
 }
 

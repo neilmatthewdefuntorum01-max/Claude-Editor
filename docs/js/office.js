@@ -1,5 +1,6 @@
-// The living office: agents walk between their own offices, the coffee shop and the pickleball court.
+// The living office: agents walk between their own offices, the coffee stations, the garden and the pickleball court.
 import { AGENTS } from './agents.js';
+import { Chart } from './chart.js';
 import { avatar } from './characters.js';
 import { ROOMS, ROOM } from './office-map.js';
 
@@ -9,19 +10,18 @@ const NET = 7.2;
 /* ---------- Walkable map, in metres from the back left corner of the island ---------- */
 const NODES = {
   hall0: [4.1, 4.8], hall1: [8.9, 4.8], hall2: [13.7, 4.8], station1: [1.95, 4.8],
-  cafe: [13.7, 8.3], gate: [13.4, 10.3], pathR: [10.2, 10.3], pathL: [4.2, 10.3], cornerL: [1, 10.3],
-  cafe1: [10.35, 8.6], cafe2: [12.3, 8.7], cafe3: [12.5, 7.35],
+  station2: [12.9, 12.1], gate: [13.4, 10.3], pathR: [10.2, 10.3], pathL: [4.2, 10.3], cornerL: [1, 10.3],
   court1: [4.2, 12.4], court2: [10.2, 12.4], court3: [3.1, 13.9], court4: [11.3, 13.9],
   gardenR: [13.4, 16.93], gardenL: [1, 16.93], walk: [7.3, 16.93], stand1: [9.75, 17.3], stand2: [11.2, 17.3], garden1: [6.4, 17.45], garden2: [2.9, 17.0],
 };
 const EDGES = [
-  ['station1', 'hall0'], ['hall0', 'hall1'], ['hall1', 'hall2'], ['hall2', 'cafe'], ['cafe', 'gate'], ['gate', 'pathR'], ['pathR', 'pathL'], ['pathL', 'cornerL'],
-  ['cafe', 'cafe2'], ['cafe2', 'cafe1'], ['cafe', 'cafe3'], ['pathL', 'court1'], ['pathL', 'court3'], ['pathR', 'court2'], ['pathR', 'court4'],
+  ['station1', 'hall0'], ['hall0', 'hall1'], ['hall1', 'hall2'], ['tofuSide', 'gate'], ['gate', 'station2'], ['gate', 'pathR'], ['pathR', 'pathL'], ['pathL', 'cornerL'],
+  ['pathL', 'court1'], ['pathL', 'court3'], ['pathR', 'court2'], ['pathR', 'court4'],
   ['gate', 'gardenR'], ['cornerL', 'gardenL'], ['gardenR', 'stand2'], ['stand2', 'stand1'], ['stand1', 'walk'], ['walk', 'garden1'], ['garden1', 'garden2'], ['garden2', 'gardenL'],
 ];
 /** Where a break can be spent besides the court, and what each spot looks at. */
 const REST = {
-  cafe1: [11.3, 8], cafe2: [11.3, 8], cafe3: [11.3, 8], station1: [0, 4.8], stand1: [9.75, 15], stand2: [11.2, 15], garden1: [7.3, 18.6], garden2: [3.9, 18.4],
+  station1: [0, 4.8], station2: [14.4, 12.1], stand1: [9.75, 15], stand2: [11.2, 15], garden1: [7.3, 18.6], garden2: [3.9, 18.4],
 };
 for (const [id, [x, y]] of Object.entries(ROOMS)) {
   NODES[id] = [x + 2, y + 1.45];
@@ -62,6 +62,7 @@ export class Office {
   constructor(host, onTap) {
     host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}</span><i></i></button>`).join('') + '<button type="button" class="chat" aria-label="Chat with Sachi" aria-expanded="false" aria-controls="log composer"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="talk-on" d="M4 5h16v11H10l-5 4v-4H4z"/><path class="talk-off" d="M6 9l6 6 6-6"/></svg></button><p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
     this.host = host;
+    this.board = new Chart(host, onTap);
     this.agents = Object.keys(AGENTS).map((id) => ({ id, x: NODES[id][0], y: NODES[id][1], at: id, path: [], state: 'idle', face: 0, swing: 0, roll: 0, tag: host.querySelector(`[data-agent=${id}]`) }));
     this.chatting = host.querySelector('.chat');
     this.chatting.addEventListener('click', (e) => { e.stopPropagation(); this.chat(!host.classList.contains('small')); });
@@ -92,6 +93,9 @@ export class Office {
   /** The chat stays out of sight until it is needed; then the office makes room for it. */
   chat(open) { this.host.classList.toggle('small', open); this.chatting.setAttribute('aria-expanded', open); this.chatting.setAttribute('aria-label', open ? 'Hide the chat' : 'Chat with Sachi'); }
 
+  /** The team chart in place of the 3D office. */
+  chart(on) { this.host.classList.toggle('charted', on); if (on) this.board.wire(); }
+
   /** The office under a tap. */
   room(e) {
     const [x, y] = this.scene?.at(e.clientX, e.clientY) || [-1, -1];
@@ -100,6 +104,7 @@ export class Office {
 
   /** work = go to the desk; done = finish up, then take a break. */
   set(id, state) {
+    this.board.set(id, state);
     const a = this.agents.find((x) => x.id === id);
     if (state === 'work') {
       a.leave = 0;
@@ -123,7 +128,7 @@ export class Office {
     const a = this.agents.find((x) => x.id === id);
     if (a.path.length) return a.state === 'work' ? 'running to the desk' : 'walking';
     if (a.at === id) return a.state === 'work' ? 'working' : 'at the desk';
-    return a.at.startsWith('court') ? 'playing pickleball' : a.at.startsWith('garden') ? 'watering the garden' : a.at.startsWith('cafe') ? 'at the coffee shop' : 'at a coffee station';
+    return a.at.startsWith('court') ? 'playing pickleball' : a.at.startsWith('garden') ? 'watering the garden' : 'at a coffee station';
   }
 
   go(a, to) {
@@ -190,6 +195,6 @@ export class Office {
       for (const c of ['court', 'garden', 'typing']) a.tag.classList.toggle(c, a[c]);
       a.tag.classList.toggle('coffee', a.cafe);
     }
-    this.scene?.draw(this.agents, this.shot, t, this.dt, still);
+    if (!this.host.classList.contains('charted')) this.scene?.draw(this.agents, this.shot, t, this.dt, still);
   }
 }

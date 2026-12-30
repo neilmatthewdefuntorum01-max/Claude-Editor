@@ -23,12 +23,14 @@ await ctx.addInitScript(() => {
     calls.push({ input, webSearch: opts.webSearch });
     if (window.failWith) throw window.failWith;
     const p = input[0].content;
-    const text = /the Manager/.test(p) ? { reply: 'On it!', action: 'make_video', topic: 'Jeepney', scene: 0 }
+    const text = /Approve or reject/.test(p) ? { approved: false, note: 'Start with a stronger hook.' }
+      : /Plan the thumbnail/.test(p) ? { scene: 2, headline: 'King of the road' }
+      : /the Bot Manager/.test(p) ? { reply: 'On it!', action: 'make_video', topic: 'Jeepney', scene: 0 }
       : /Research Specialist/.test(p) ? 'Jeepneys began as rebuilt army jeeps.'
-      : /Script Writer/.test(p) ? { title: 'The Jeepney', scenes: [1, 2].map((n) => ({ narration: `Line ${n} about the jeepney.`, caption: `Jeepney ${n}`, query: 'jeepney' })) }
+      : /Scriptwriter/.test(p) ? { title: 'The Jeepney', scenes: [1, 2].map((n) => ({ narration: `Line ${n} about the jeepney.`, caption: `Jeepney ${n}`, query: 'jeepney' })) }
       : /Storyboard an animated/.test(p) ? { shots: [1, 2].map(() => ({ set: 'road', sky: 'day', cast: [{ who: 'tatay', act: 'wave', mood: 'happy' }], vehicle: 'tuktuk', effect: 'none', camera: 'push', board: true })) }
       : /Lemo-Opuscar style/.test(p) ? { style: 'rubber-hose' }
-      : { titles: ['Jeepney!'], description: 'Seen one?', hashtags: ['#jeepney'], tip: 'Post at night.' };
+      : { titles: ['Jeepney!'], description: 'Seen one?', hashtags: ['#jeepney'], tip: 'Post at night.', when: 'Friday, 7 PM.' };
     return { text: typeof text === 'string' ? text : `Here:\n${JSON.stringify(text)}`, truncated: false, sources: opts.webSearch ? [{ url: 'https://example.com/a', title: 'Source A' }, { url: 'javascript:alert(1)', title: 'bad' }] : undefined };
   };
   sample.limits = async () => ({ webSearch: { maxSearches: 3 } });
@@ -57,7 +59,7 @@ try {
   await page.fill('#say', 'jeepney video'); await page.click('#send');
   await page.getByText('The publishing pack is ready.').waitFor();
   const calls = await page.evaluate(() => window.calls);
-  assert.equal(calls.length, 6); assert.deepEqual(calls.map((c) => Boolean(c.webSearch)), [false, true, false, false, false, false]);
+  assert.equal(calls.length, 9, 'ibinalik ni Sachi ang script nang isang beses'); assert.deepEqual(calls.map((c) => Boolean(c.webSearch)), [false, true, false, false, false, false, false, false, false]);
   assert.ok(calls.every((c) => c.input[0].role === 'user' && c.input.at(-1).role === 'user'));
   assert.deepEqual(await page.locator('#log a').evaluateAll((l) => l.map((a) => a.href)), ['https://example.com/a']);
   await page.waitForFunction(() => document.getElementById('busy').hidden);
@@ -65,6 +67,15 @@ try {
   assert.equal(await page.locator('#title').inputValue(), 'The Jeepney');
   const box = await page.locator('#clock').boundingBox(); assert.ok(box.x + box.width <= 390, 'buo ang orasan');
   await page.screenshot({ path: `${root}out/c-video.png` });
+  // Thumbnail ni Oreo at oras ng post ni Tofu
+  await page.click('.tabs [data-v=publish]'); await page.locator('#cover-pic canvas').waitFor(); await page.getByText('Friday, 7 PM.').waitFor();
+  assert.equal(await page.inputValue('#cover-text'), 'King of the road'); assert.equal(await page.inputValue('#cover-scene'), '1');
+  await page.click('#cover-save'); await page.waitForFunction(() => window.saved.length === 1); assert.match((await page.evaluate(() => window.saved))[0][0], /^The-Jeepney-thumbnail\.jpg$/); await page.evaluate(() => { window.saved = []; });
+  await page.screenshot({ path: `${root}out/c-cover.png` });
+  // Ang team chart: anim na bot, tapos na ang bawat isa
+  await page.click('.tabs [data-v=office]'); await page.click('#chart-toggle'); assert.equal(await page.locator('.card-bot:visible').count(), 6); assert.equal(await page.locator('.links path').count(), 6);
+  assert.deepEqual(await page.locator('.flow li.ok').allTextContents(), ['Nofie', 'Cloudy', 'Sachi', 'Bruno', 'Oreo', 'Tofu']);
+  await page.click('[data-bot=tofu]'); assert.match(await page.inputValue('#say'), /captions/); await page.click('#chart-toggle'); await page.click('.tabs [data-v=video]');
   await page.click('#export'); await page.locator('#save-file').click({ timeout: 45000 });
   await page.waitForFunction(() => window.saved.length === 1);
   const [name, size] = (await page.evaluate(() => window.saved))[0]; assert.match(name, /^The-Jeepney\.(mp4|webm)$/); assert.ok(size > 20000);

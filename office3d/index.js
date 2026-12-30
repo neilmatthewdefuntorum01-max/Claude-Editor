@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import LIT from './lights.json';
 import { ROOMS, ROOM } from '../docs/js/office-map.js';
 
-const COLOR = { sachi: '#e8412f', nofie: '#12a594', cloud: '#8a55e0', bruno: '#2456e6', oreo: '#ffb81c' };
+const COLOR = { sachi: '#f2b632', nofie: '#4b86dc', cloud: '#8f5fd6', bruno: '#ee7343', oreo: '#e8629b', tofu: '#35a56c' };
 const FLOOR = 0.06;
 const MAP = [14.4, 19.6]; // metres, as built in tools/blender/office
 const FOV = 30;
@@ -23,7 +23,6 @@ function lamps() {
   for (const [x, z] of Object.values(ROOMS)) list.push({ x: x + desk.at[0] + Math.sin(desk.turn * rad) * 0.36 * desk.scale, y: 1.36, z: z + desk.at[1] + Math.cos(desk.turn * rad) * 0.36 * desk.scale, reach: 3.1, size: 0.8, power: 1, room: [x, z] });
   for (const [x, z, turn, s] of LIT.posts) list.push({ x: x + Math.sin(turn * rad) * 0.27 * s, y: 3.4 * s, z: z + Math.cos(turn * rad) * 0.27 * s, reach: 3.9 * s, size: 1.5, power: 0.8, post: true });
   for (const [x, y, z] of LIT.bulbs) list.push({ x, y, z, reach: 1.8, size: 0.6, power: 0.4 });
-  for (const [x, z] of LIT.wall) list.push({ x, y: 1.85, z: z + 0.9, reach: 3.6, size: 1, power: 1, room: [9.6, 5.8] });
   return list;
 }
 

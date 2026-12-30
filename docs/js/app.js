@@ -1,4 +1,4 @@
-import { AGENTS, editScript, marketing, needsMedia, produce, research, route, visuals } from './agents.js';
+import { AGENTS, design, editScript, marketing, needsMedia, produce, research, route, visuals } from './agents.js';
 import { avatar } from './characters.js';
 import { Office } from './office.js';
 import { blenderPrompt, opuscarPrompt, shortsPrompt } from './bridge.js';
@@ -62,6 +62,13 @@ const office = new Office($('floor'), (id) => {
   $('say').focus({ preventScroll: true });
 });
 
+function showChart(on) {
+  office.chart(on);
+  $('chart-toggle').textContent = on ? '3D office' : 'Team chart';
+}
+$('chart-toggle').onclick = () => { settings.chart = !settings.chart; saveSettings(settings); showChart(settings.chart); };
+showChart(Boolean(settings.chart));
+
 function show(view) {
   for (const s of document.querySelectorAll('.view')) s.hidden = s.id !== `v-${view}`;
   for (const b of document.querySelectorAll('.tabs [data-v]')) b.dataset.v === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
@@ -93,6 +100,7 @@ $('busy-stop').onclick = () => job?.abort();
 /** Tumatanggap ng utos (boses o type) at ibinabalik ang sasabihin ni Sachi. */
 async function command(text) {
   bubble('me', text);
+  if (!job) office.board.reset();
   if (job) {
     if (/^(tigil|itigil|stop|cancel|tama na|hinto|ihinto)/i.test(text)) { job.abort(); return 'Okay, stopping.'; }
     const r = 'The team is still working. Say stop to cancel.';
@@ -108,7 +116,7 @@ async function command(text) {
     return r;
   };
   const reply2 = (r) => { plan.reply = ''; return reply(r); };
-  const NEEDS_PROJECT = ['scene_media', 'edit_script', 'publish', 'studio', 'preview', 'export'];
+  const NEEDS_PROJECT = ['scene_media', 'edit_script', 'publish', 'thumbnail', 'studio', 'preview', 'export'];
   if (NEEDS_PROJECT.includes(action) && !project?.scenes.length) return reply2("We don't have a video yet. Give me a topic first.");
 
   switch (action) {
@@ -149,7 +157,7 @@ async function command(text) {
       const dressed = project.format === '2d' && dress(project, text);
       // Sasakyan lang ang binago at walang AI: hindi kailangan ang bagong script.
       if (dressed && !keyOf(cfg())) { reply('Okay, Bruno changed the storyboard.'); await changed(); show('video'); return 'Done. Check the Video tab.'; }
-      reply('Okay, Cloud will fix it.');
+      reply('Okay, Cloudy will fix it.');
       const out = await work('', () => editScript(cfg(), project, topic || text, say));
       if (!out) return '';
       Object.assign(project, out, { pack: null });
@@ -159,10 +167,14 @@ async function command(text) {
       return 'The script is updated. Check the Video tab.';
     }
     case 'publish':
-      if (project.pack && /\b(?:i-?)?(?:post|publish)\b/i.test(text)) { show('publish'); return reply2(HOME ? 'Your title and caption are ready to paste.' : 'Choose the accounts at my desk, then tap Post.'); }
-      reply("Okay, Oreo's on it.");
+      if (project.pack && /\b(?:i-?)?(?:post|publish)\b/i.test(text)) { show('publish'); return reply2(HOME ? 'Your title and caption are ready to paste.' : 'Choose the accounts at Tofu\'s desk, then tap Post.'); }
+      reply("Okay, Tofu's on it.");
       await makePack();
       return 'Captions and hashtags are ready.';
+    case 'thumbnail':
+      reply("Okay, Oreo's on it.");
+      await makeCover();
+      return 'The thumbnail is in the Publish tab.';
     case 'studio': {
       // Hindi tumatakbo ang Blender mismo sa phone: file ito para sa buong render sa Claude Code.
       const make = /opuscar/i.test(text) ? opuscarPrompt : /animated shorts/i.test(text) ? shortsPrompt : blenderPrompt;
@@ -191,7 +203,7 @@ async function makeVideo(topic, wish) {
   const missing = done.format === '2d' ? 0 : done.scenes.filter((x) => !x.media).length;
   const r = missing
     ? `The script for “${done.title}” is ready, but scenes without a visual: ${missing}. In the Video tab, tap Fill missing visuals.`
-    : `“${done.title}” is done! See it in the Video tab. You can edit it before exporting.`;
+    : `“${done.title}” is approved! See it in the Video tab. The thumbnail and captions are in Publish. You can edit everything before exporting.`;
   say('sachi', r);
   return r;
 }
@@ -341,6 +353,7 @@ async function refresh() {
     player.draw(player.t);
   }
   $('seek').max = player.duration; tick(Math.min(player.t, player.duration));
+  renderCover();
   for (const [i, why] of bad) toast(`Scene ${i + 1}: ${why}`);
 }
 let finished = null; // {blob, name}: ang huling na-export
@@ -479,12 +492,36 @@ async function makePack() {
   if (pack) project.pack = pack;
   render(); save(); await refresh(); show('publish'); // hindi nagbago ang video, kaya hindi kailangang i-export ulit
 }
+async function makeCover() {
+  const cover = await work('', () => design(cfg(), project, say));
+  if (cover) project.cover = cover;
+  render(); save(); await refresh(); show('publish');
+}
+/** Iginuguhit ang thumbnail ni Oreo; hinihintay muna na handa ang mga larawan ng video. */
+function renderCover() {
+  const any = Boolean(project?.scenes.length);
+  $('cover').hidden = !any;
+  if (!any) return;
+  const c = project.cover;
+  $('cover-new').textContent = c ? 'Design again' : 'Design a thumbnail'; $('cover-edit').hidden = !c;
+  if (!c) return;
+  c.scene = Math.min(c.scene, project.scenes.length - 1);
+  $('cover-text').value = c.headline;
+  $('cover-scene').replaceChildren(...project.scenes.map((s, i) => el('option', { value: i, textContent: `Scene ${i + 1}`, selected: i === c.scene })));
+  if (player.project !== project) return;
+  const pic = player.cover(c); pic.setAttribute('role', 'img'); pic.setAttribute('aria-label', `Thumbnail: ${c.headline}`);
+  $('cover-pic').replaceChildren(pic);
+}
+$('cover-new').onclick = makeCover;
+$('cover-text').onchange = $('cover-scene').onchange = () => { Object.assign(project.cover, { headline: $('cover-text').value.trim() || project.title, scene: Number($('cover-scene').value) }); save(); renderCover(); };
+$('cover-save').onclick = () => $('cover-pic').firstChild?.toBlob((b) => saveOut(b, `${project.title.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 50) || 'video'}-thumbnail.jpg`), 'image/jpeg', 0.92);
+
 function renderPack() {
   renderPost();
   const any = Boolean(project?.scenes.length);
   const p = project?.pack;
   if (!any || !p) {
-    $('pack').replaceChildren(any ? el('button', { className: 'btn wide', textContent: 'Make a publishing pack', onclick: makePack }) : el('p', { className: 'hint', textContent: "Oreo will make a publishing pack once there's a video." }));
+    $('pack').replaceChildren(any ? el('button', { className: 'btn wide', textContent: 'Make a publishing pack', onclick: makePack }) : el('p', { className: 'hint', textContent: "Oreo and Tofu will make the thumbnail and captions once there's a video." }));
     return;
   }
   const row = (text) => el('div', { className: 'copy' }, el('p', { textContent: text }), el('button', { className: 'btn alt', textContent: 'Copy', onclick: () => copy(text) }));
@@ -493,7 +530,8 @@ function renderPack() {
     el('h3', { textContent: 'Title' }), ...p.titles.map(row),
     el('h3', { textContent: 'Description and hashtags' }), row(`${p.description}\n\n${p.hashtags.join(' ')}`),
     ...(credits ? [el('h3', { textContent: 'Credits (include in the description)' }), row(credits)] : []),
-    el('h3', { textContent: "Oreo's tip" }), el('p', { textContent: p.tip }),
+    el('h3', { textContent: "Tofu's tip" }), el('p', { textContent: p.tip }),
+    ...(p.when ? [el('h3', { textContent: 'When to post' }), el('p', { textContent: p.when })] : []),
     el('button', { className: 'btn alt wide', textContent: 'Make a new one', onclick: makePack }));
 }
 
@@ -620,16 +658,16 @@ $('post').onsubmit = async (e) => {
   if (!confirm(`Post “${$('post-title').value || video.name}” to:\n${where.join('\n')}`)) return;
   const details = { title: $('post-title').value, description: $('post-text').value, tags: project.pack?.hashtags || [], privacy: $('post-privacy').value, page: $('post-page').value };
   $('post-result').replaceChildren();
-  await work('Oreo: Posting your video. Please stay on this screen.', async (signal) => {
+  await work('Tofu: Posting your video. Please stay on this screen.', async (signal) => {
     for (const id of to) {
       if (signal.aborted) break; // natatapos muna ang kasalukuyang account
-      say('oreo', `Posting to ${ACCOUNTS[id].label}…`, 'work');
+      say('tofu', `Posting to ${ACCOUNTS[id].label}…`, 'work');
       let line;
       try { line = await postVideo(settings.officeKey, id, video.blob, details); video.sent[id] = true; } catch (err) { if (!(err instanceof ConnectError)) throw err; line = err.message; }
       $('post-result').append(el('li', { textContent: `${ACCOUNTS[id].label}: ${line}`, className: video.sent[id] ? 'on' : 'bad' }));
     }
     const ok = to.filter((id) => video.sent[id]).length;
-    say('oreo', ok === to.length ? 'Done. Your video is on its way.' : `${ok} of ${to.length} worked. The details are at my desk.`, ok === to.length ? 'done' : 'warn');
+    say('tofu', ok === to.length ? 'Done. Your video is on its way.' : `${ok} of ${to.length} worked. The details are at my desk.`, ok === to.length ? 'done' : 'warn');
   });
   renderPost();
 };

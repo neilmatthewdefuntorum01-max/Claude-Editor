@@ -1,5 +1,5 @@
 import sys,bpy,math; from lib import *
-SK={'sachi':'#e8412f','nofie':'#12a594','cloud':'#8a55e0','bruno':'#2456e6','oreo':'#ffb81c'}
+SK={'sachi':'#f2b632','nofie':'#4b86dc','cloud':'#8f5fd6','bruno':'#ee7343','oreo':'#e8629b','tofu':'#35a56c'}
 R=math.radians; ONLY=sys.argv[1:] or list(SK)
 def cyl(x,y,z,r,d,m,axis='X',v=48,bev=.02,parent=None,r2=None):
     if r2 is None: bpy.ops.mesh.primitive_cylinder_add(vertices=v,radius=r,depth=d,location=(x,y,z))
@@ -30,16 +30,24 @@ def build(id):
         for y in (-.3,.3):
             cyl(x,y,.25,.25,.2,tire,'X',bev=.04,parent=root); cyl(x*1.16,y,.25,.14,.05,skin,'X',parent=root); cyl(x*1.2,y,.25,.05,.05,wh,'X',parent=root)
     T=1.32
-    if id=='sachi': cyl(0,0,T+.1,.022,.24,blk,'Z',parent=root); ball(0,0,T+.26,.075,mat('tip','#ffffff',.3),root); box(0,-.02,T-.01,.3,.24,.05,blk,.02,parent=root)
+    if id=='sachi':
+        cyl(0,0,T+.07,.24,.14,wh,'Z',parent=root)
+        for k in range(6): a=R(60*k-90); x,y=.2*math.cos(a),.2*math.sin(a); cyl(x,y,T+.21,.085,.2,wh,'Z',12,0,parent=root,r2=.012); ball(x,y,T+.32,.035,skin,root)
     if id=='nofie':
-        cyl(0,0,T+.05,.03,.16,blk,'Z',parent=root); d=cyl(.02,-.03,T+.2,.06,.1,wh,'Z',parent=root,r2=.22); d.rotation_euler=(R(48),R(12),0); ball(.03,-.15,T+.3,.04,skin,root)
+        m=bpy.data.objects.new('m',None); s.collection.objects.link(m); m.parent=root; m.location=(.04,0,T+.3); m.rotation_euler=(0,R(38),0)
+        cyl(0,0,0,.2,.07,wh,'Y',parent=m); cyl(0,0,0,.145,.09,mat('lens','#a9d3ff',.15),'Y',parent=m); cyl(0,0,-.3,.04,.24,blk,'Z',parent=m)
     if id=='cloud':
         p=bpy.data.objects.new('p',None); s.collection.objects.link(p); p.parent=root; p.location=(.02,0,T-.03); p.rotation_euler=(0,R(28),0)
         cyl(0,0,.2,.06,.32,mat('yel','#ffcf3f',.5),'Z',6,.004,parent=p); cyl(0,0,.05,.062,.06,mat('pk','#f59ab5',.6),'Z',parent=p); cyl(0,0,.42,.06,.12,mat('wd','#efd1a4',.7),'Z',6,0,parent=p,r2=.018); cyl(0,0,.49,.02,.05,blk,'Z',6,0,parent=p,r2=.002)
     if id=='bruno':
         box(0,0,T-.01,.46,.1,.26,wh,.015,parent=root); box(0,-.052,T+.16,.46,.02,.03,blk,.003,parent=root); a=box(0,0,T+.27,.48,.1,.08,blk,.01,rot=(0,R(-14),0),parent=root); [box((k-1)*.15,-.055,-.03,.05,.012,.06,wh,0,rot=(0,R(20),0),parent=a) for k in range(3)]
     if id=='oreo':
-        m=bpy.data.objects.new('m',None); s.collection.objects.link(m); m.parent=root; m.location=(-.02,0,T+.15); m.rotation_euler=(0,R(-12),R(-25)); c=cyl(.08,0,0,.05,.3,wh,'X',parent=m,r2=.17); cyl(-.12,0,0,.075,.12,mat('rd','#e8412f',.4),'X',parent=m); cyl(-.02,0,-.12,.022,.16,blk,'Z',parent=m)
+        box(0,0,T-.01,.52,.08,.4,wh,.02,parent=root); box(0,-.035,T+.03,.44,.02,.32,mat('sky','#8fd0f5'),0,parent=root)
+        for x,h in ((-.09,.2),(.09,.14)): o=cyl(x,-.05,T+.03+h/2,.13,h,mat('hill','#3f9c62',.6),'Z',4,0,parent=root,r2=.004); o.scale=(1,.12,1); o.rotation_euler=(0,0,R(0))
+        ball(.12,-.045,T+.27,.04,mat('sunny','#ffd23f',.5),root)
+    if id=='tofu':
+        box(0,0,T-.02,.56,.2,.05,blk,.015,parent=root)
+        for k,h in enumerate((.14,.25,.38)): box((k-1)*.17,0,T+.02,.12,.12,h,wh,.015,parent=root)
     root.rotation_euler=(0,0,R(24))
     cam(0,0,.78,2.1,28)
     for n in MOOD:

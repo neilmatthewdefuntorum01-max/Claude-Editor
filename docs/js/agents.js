@@ -1,4 +1,4 @@
-// Ang limang empleyado at ang daloy ng trabaho nila.
+// Ang anim na empleyado at ang daloy ng trabaho nila.
 import { HOME } from './account.js';
 import { ask, canSearch, explain, keyOf } from './ai.js';
 import { offlinePack, offlineScript, parseCommand, readSeconds, suggestStyle } from './brain.js';
@@ -8,15 +8,19 @@ import { finishFor } from './finish.js';
 import { MODELS, modelsIn } from './models.js';
 import { STYLES } from './styles.js';
 
+// Kulay, icon at mga gawain ayon sa chart ng opisina. Ang kulay ay kapareho ng COLOR sa office3d/index.js.
 export const AGENTS = {
-  sachi: { name: 'Sachi', role: 'Manager', starter: 'Make a video about ' },
-  nofie: { name: 'Nofie', role: 'Research Specialist', starter: 'Research ' },
-  cloud: { name: 'Cloud', role: 'Script Writer', starter: 'Edit the script: ' },
-  bruno: { name: 'Bruno', role: 'Video Production Director', starter: 'Find videos and images of ' },
-  oreo: { name: 'Oreo', role: 'Marketing & Publishing Specialist', starter: 'Write captions and hashtags for the video' },
+  sachi: { name: 'Sachi', role: 'Bot Manager', starter: 'Make a video about ', color: '#f2b632', skills: ['Commands', 'Checks', 'Approval'], icon: 'M3 7l4.500 4L12 4.500 16.500 11 21 7l-1.800 10H4.800zM5 18.500h14v2H5z' },
+  nofie: { name: 'Nofie', role: 'Research Specialist', starter: 'Research ', color: '#4b86dc', skills: ['Topics', 'Facts', 'Sources'], icon: 'M10.500 3a7.500 7.500 0 0 1 5.900 12.100l4.600 4.500-1.900 1.900-4.500-4.600A7.500 7.500 0 1 1 10.500 3zm0 2.500a5 5 0 1 0 0 10 5 5 0 0 0 0-10z' },
+  cloud: { name: 'Cloudy', role: 'Scriptwriter', starter: 'Edit the script: ', color: '#8f5fd6', skills: ['Hooks', 'Scripts', 'Narration'], icon: 'M5 3h14v18H5zm3 4v1.800h8V7zm0 4v1.800h8V11zm0 4v1.800h5V15z' },
+  bruno: { name: 'Bruno', role: 'Video Production Director', starter: 'Find videos and images of ', color: '#ee7343', skills: ['Scenes', 'Animation', 'Editing'], icon: 'M3 9.500h18V21H3zm7 2.700v6l5-3zM3 5l2.500-.5L8 8H3zm5.500-1l3-.5L14 8h-3zM15 3l3-.5L20 8h-3z' },
+  oreo: { name: 'Oreo', role: 'Creative Design', starter: 'Design a thumbnail for the video', color: '#e8629b', skills: ['Thumbnails', 'Graphics'], icon: 'M3 4h18v16H3zm2 2v10.500l4.500-5.500 3.500 4 2.500-3 3.500 4.500V6zm10.500 1.500a1.700 1.700 0 1 1 0 3.400 1.700 1.700 0 0 1 0-3.400z' },
+  tofu: { name: 'Tofu', role: 'SEO & Publishing Specialist', starter: 'Write captions and hashtags for the video', color: '#35a56c', skills: ['Captions', 'Hashtags', 'Schedule'], icon: 'M4 14h4v7H4zm6-4h4v11h-4zm6-3h4v14h-4zM3 9.500l5.500-5 3 2.500L16 3h-2.500V1H19v5.500h-2V4.700L11.500 9.500l-3-2.500L4.300 11z' },
 };
+/** Ang pagkakasunod ng trabaho sa isang bagong video. */
+export const FLOW = ['nofie', 'cloud', 'sachi', 'bruno', 'oreo', 'tofu'];
 
-const HOUSE = 'You are part of AI Office, a five-person team that makes short vertical videos. Write in clear, natural English, even when the user speaks Tagalog or Taglish, unless they ask for another language. Never make up facts, quotes or numbers.';
+const HOUSE = 'You are part of AI Office, a six-person team that makes short vertical videos. Write in clear, natural English, even when the user speaks Tagalog or Taglish, unless they ask for another language. Never make up facts, quotes or numbers.';
 const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const str = { type: 'string' };
 const SCENES = obj({
@@ -25,11 +29,13 @@ const SCENES = obj({
 });
 const ROUTE = obj({
   reply: str,
-  action: { type: 'string', enum: ['chat', 'make_video', 'research', 'find_media', 'edit_script', 'scene_media', 'publish', 'preview', 'export', 'studio', 'stop'] },
+  action: { type: 'string', enum: ['chat', 'make_video', 'research', 'find_media', 'edit_script', 'scene_media', 'publish', 'thumbnail', 'preview', 'export', 'studio', 'stop'] },
   topic: str,
   scene: { type: 'integer' },
 });
-const PACK = obj({ titles: { type: 'array', items: str }, description: str, hashtags: { type: 'array', items: str }, tip: str });
+const PACK = obj({ titles: { type: 'array', items: str }, description: str, hashtags: { type: 'array', items: str }, tip: str, when: str });
+const CHECK = obj({ approved: { type: 'boolean' }, note: str });
+const COVER = obj({ scene: { type: 'integer' }, headline: str });
 const oneOf = (map, ...more) => ({ type: 'string', enum: [...Object.keys(map), ...more] });
 const boardSchema = () => obj({ shots: { type: 'array', items: obj({
   set: oneOf(SETS), sky: oneOf(SKIES), cast: { type: 'array', items: obj({ who: oneOf(CAST), act: oneOf(ACTS), mood: oneOf(MOODS) }) },
@@ -56,9 +62,9 @@ export async function route(cfg, text, history, project, say) {
     const state = project ? `Open project: “${project.title}”. Scenes: ${project.scenes.map((s, i) => `${i + 1}. ${s.caption}`).join(' | ')}` : 'No project yet.';
     const { data } = await ask(cfg, {
       effort: 'low', schema: ROUTE, signal: cfg.signal,
-      system: `${HOUSE} You are Sachi, the Manager. Your "reply" is read aloud, so keep it to one or two short sentences with no markdown.
+      system: `${HOUSE} You are Sachi, the Bot Manager. Your "reply" is read aloud, so keep it to one or two short sentences with no markdown.
 Choose the "action":
-make_video: they gave a topic or title for a new video. research: they only want information. find_media: they only want images or videos. edit_script: change the current script, or add or remove a vehicle (put the instruction in topic). scene_media: replace one scene's visual (scene = number, topic = the replacement). publish: captions, hashtags or posting. preview: play the video. export: save the video. studio: Blender, Three.js, Pinoy Animated Shorts or Lemo-Opuscar. stop: cancel the current work. chat: anything else, answered in reply.
+make_video: they gave a topic or title for a new video. research: they only want information. find_media: they only want images or videos. edit_script: change the current script, or add or remove a vehicle (put the instruction in topic). scene_media: replace one scene's visual (scene = number, topic = the replacement). publish: captions, hashtags, when to post, or posting. thumbnail: design or change the video's thumbnail. preview: play the video. export: save the video. studio: Blender, Three.js, Pinoy Animated Shorts or Lemo-Opuscar. stop: cancel the current work. chat: anything else, answered in reply.
 "topic" is the clean subject without the command verb. "scene" is 0 if none was mentioned. Messages come from speech-to-text, so correct obvious mishearings. ${state}`,
       messages: [...history, { role: 'user', content: text }],
     });
@@ -90,13 +96,13 @@ export async function research(cfg, topic, say) {
 const SCRIPT_RULES = 'Write 6 to 8 scenes, 40 to 60 seconds in total. The first scene is an immediate hook; the last is the payoff and a short call to action. "narration": 1 or 2 spoken sentences. "caption": up to 8 words shown on screen. "query": 2 to 4 English words to search for stock photos or videos, a concrete thing or place a camera can see.';
 const toScenes = (list) => list.map((s) => ({ ...s, seconds: readSeconds(s.narration) }));
 
-async function script(cfg, topic, facts, say) {
-  say('cloud', 'Writing the script…', 'work');
+async function script(cfg, topic, facts, say, note = '') {
+  say('cloud', note ? 'Fixing the script…' : 'Writing the script…', 'work');
   const out = await smart(cfg, say, 'cloud', async () => {
     const { data } = await ask(cfg, {
       schema: SCENES, signal: cfg.signal,
-      system: `${HOUSE} You are Cloud, the Script Writer. ${SCRIPT_RULES} Use only the facts in the research.`,
-      messages: [{ role: 'user', content: `Topic: ${topic}\n\nNofie's research:\n${facts.text}` }],
+      system: `${HOUSE} You are Cloudy, the Scriptwriter. ${SCRIPT_RULES} Use only the facts in the research.`,
+      messages: [{ role: 'user', content: `Topic: ${topic}\n\nNofie's research:\n${facts.text}${note ? `\n\nSachi sent the first draft back. Fix this: ${note}` : ''}` }],
     });
     if (!data.scenes.length) throw new Error('The script came back empty.');
     return { title: data.title, scenes: toScenes(data.scenes) };
@@ -111,7 +117,7 @@ export async function editScript(cfg, project, note, say) {
   const old = project.scenes.map(({ narration, caption, query }) => ({ narration, caption, query }));
   const { data } = await ask(cfg, {
     schema: SCENES, signal: cfg.signal,
-    system: `${HOUSE} You are Cloud, the Script Writer. Change the script as instructed. ${SCRIPT_RULES} Keep the query of a scene exactly the same when its visual doesn't need to change.`,
+    system: `${HOUSE} You are Cloudy, the Scriptwriter. Change the script as instructed. ${SCRIPT_RULES} Keep the query of a scene exactly the same when its visual doesn't need to change.`,
     messages: [{ role: 'user', content: `Script: ${JSON.stringify({ title: project.title, scenes: old })}\n\nInstruction: ${note}` }],
   });
   if (!data.scenes.length) throw new Error('The new script came back empty. Nothing was changed.');
@@ -124,6 +130,20 @@ export async function editScript(cfg, project, note, say) {
   });
   say('cloud', 'The script is updated.', 'done');
   return { title: data.title, scenes };
+}
+
+/** Sachi: sinusuri ang script bago ito gawing video; isang beses lang ipinapaulit. */
+async function review(cfg, topic, facts, draft, say) {
+  say('sachi', 'Checking the script…', 'work');
+  // Tinitipid ang libreng limit: sa Claude lang ang pagsusuri ng AI.
+  const { approved, note } = canSearch(cfg) ? await smart(cfg, say, 'sachi', async () => (await ask(cfg, {
+    effort: 'low', schema: CHECK, signal: cfg.signal,
+    system: `${HOUSE} You are Sachi, the Bot Manager. Approve or reject this script before production. Reject only for a real problem: a claim the research doesn't support, a weak first line, or scenes that don't follow each other. "note": if rejected, say exactly what to fix in one or two sentences; otherwise leave it empty.`,
+    messages: [{ role: 'user', content: `Topic: ${topic}\n\nResearch:\n${facts.text}\n\nScript:\n${draft.scenes.map((s, i) => `${i + 1}. ${s.narration}`).join('\n')}` }],
+  })).data, () => ({ approved: true })) : { approved: true };
+  if (approved || !note) { say('sachi', 'The script is approved. Bruno, it is yours.', 'done'); return draft; }
+  say('sachi', `Cloudy, please fix this: ${note}`, 'done');
+  return script(cfg, topic, facts, say, note);
 }
 
 /** Bruno: storyboard ng 2D animation. Kung walang AI, ang libreng director ang pumipili. */
@@ -201,20 +221,33 @@ async function pickStyle(cfg, project, say) {
   })).data.style, free);
 }
 
+/** Oreo: pumipili ng scene at maikling pamagat para sa thumbnail. Ang app ang gumuguhit (Player.cover). */
+export async function design(cfg, project, say) {
+  say('oreo', 'Designing the thumbnail…', 'work');
+  const free = () => ({ scene: 1, headline: project.title });
+  const c = canSearch(cfg) ? await smart(cfg, say, 'oreo', async () => (await ask(cfg, {
+    effort: 'low', schema: COVER, signal: cfg.signal,
+    system: `${HOUSE} You are Oreo, the Creative Designer. Plan the thumbnail. "scene": the number of the scene with the strongest picture. "headline": 2 to 5 big words that make people curious and stay true to the video.`,
+    messages: [{ role: 'user', content: `${project.title}\n${project.scenes.map((s, i) => `${i + 1}. ${s.narration}`).join('\n')}` }],
+  })).data, free) : free();
+  say('oreo', 'The thumbnail is ready.', 'done');
+  return { scene: Math.min(project.scenes.length, Math.max(1, c.scene || 1)) - 1, headline: String(c.headline || project.title).slice(0, 60) };
+}
+
 export async function marketing(cfg, project, say) {
-  say('oreo', 'Preparing the title, caption and hashtags…', 'work');
-  const pack = await smart(cfg, say, 'oreo', async () => (await ask(cfg, {
+  say('tofu', 'Preparing the title, caption and hashtags…', 'work');
+  const pack = await smart(cfg, say, 'tofu', async () => (await ask(cfg, {
     schema: PACK, signal: cfg.signal,
-    system: `${HOUSE} You are Oreo, the Marketing & Publishing Specialist. Give 3 titles (up to 60 characters, no misleading clickbait), one description ending with a question, 5 to 8 hashtags with #, and one concrete posting tip. No made-up statistics.`,
+    system: `${HOUSE} You are Tofu, the SEO & Publishing Specialist. Give 3 titles (up to 60 characters, no misleading clickbait), one description ending with a question, 5 to 8 hashtags with #, one concrete posting tip, and "when": the day and time you suggest for posting, with the reason in one short sentence. No made-up statistics.`,
     messages: [{ role: 'user', content: `${project.title}\n${project.scenes.map((s) => s.narration).join('\n')}` }],
   })).data, () => offlinePack(project.title));
-  say('oreo', 'The publishing pack is ready.', 'done');
+  say('tofu', 'The publishing pack is ready.', 'done');
   return pack;
 }
 
 export async function produce(cfg, topic, say, onProject, wish = '') {
   const facts = await research(cfg, topic, say);
-  const { title, scenes } = await script(cfg, topic, facts, say);
+  const { title, scenes } = await review(cfg, topic, facts, await script(cfg, topic, facts, say), say);
   const project = {
     title, wish: modelsIn(wish).length ? wish : '', format: cfg.format, ratio: '9:16', look: cfg.format === '2d' ? 'auto' : 'natural', sources: facts.sources, music: null, musicVolume: 0.25, pack: null, style: 'caption-news',
     scenes: scenes.map((s) => ({ ...s, media: null, voice: null, trim: 0 })),
@@ -223,6 +256,8 @@ export async function produce(cfg, topic, say, onProject, wish = '') {
   onProject(project);
   await visuals({ ...cfg, portrait: true }, project, say, { onScene: () => onProject(project), facts });
   project.style = await pickStyle(cfg, project, say);
+  project.cover = await design(cfg, project, say);
+  onProject(project);
   project.pack = await marketing(cfg, project, say);
   onProject(project);
   return project;

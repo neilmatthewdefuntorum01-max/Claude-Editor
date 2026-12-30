@@ -61,7 +61,7 @@ def bx(x0,z0,x1,z1,h0,h1,m,bev=0): return box((x0+x1)/2,-(z0+z1)/2,h0,x1-x0,z1-z
 white=mat('white','#f4f2ee'); wood=mat('wood','#c99e6c'); gap=mat('gap','#a97f52')
 # Map in metres. Keep it in step with NODES and ROOMS in docs/js/office.js and MAP in office3d/index.js
 W,D,RW,RD,Z2=14.4,19.6,4.8,3.8,5.8
-ROOM={'sachi':(0,0,'#d98a78'),'nofie':(RW,0,'#6fb3ab'),'cloud':(2*RW,0,'#a493d6'),'bruno':(0,Z2,'#7f95d8'),'oreo':(RW,Z2,'#e3a2b5'),'cafe':(2*RW,Z2,'#2f5d50')}
+ROOM={'sachi':(0,0,'#dcb765'),'nofie':(RW,0,'#7ea3da'),'cloud':(2*RW,0,'#a493d6'),'bruno':(0,Z2,'#dd9b78'),'oreo':(RW,Z2,'#e3a2b5'),'tofu':(2*RW,Z2,'#83bd97')}
 F=.06; back=[]; H=2.3
 def cobj(*e): return [o for x in e for o in ([x] if x.type=='MESH' else kids(x))]
 def wall(n,x,z,h,sc=1): e=P(n,x,z+.09,h,0,sc); back.extend(cobj(e)); return e
@@ -72,10 +72,7 @@ cream=mat('cream','#fff3d6'); leaf=mat('leaf','#5c9a3f'); red=mat('awn','#d8432f
 bx(0,RD,W,Z2,0,F,mat('hall','#e4ddd2')); [bx(i*1.2,RD,i*1.2+.03,Z2,F,F+.005,mat('tile','#cfc6b8')) for i in range(1,12)]
 for id,(x,z,c) in ROOM.items():
     m=mat('w'+id,c)
-    if id!='cafe':
-        bx(x,z,x+RW,z+RD,0,F,wood); [bx(x,z+k*.633,x+RW,z+k*.633+.03,F,F+.005,gap) for k in range(1,6)]; bx(x+.6,z+.75,x+3.4,z+3.45,F,F+.02,m)
-    else:
-        bx(x,z,x+RW,z+RD,0,F,mat('cafefloor','#ead7bd')); [bx(x+c_*.6,z+r_*.633,x+c_*.6+.6,z+r_*.633+.633,F,F+.006,mat('chk','#a97a55')) for r_ in range(6) for c_ in range(8) if (r_+c_)%2]
+    bx(x,z,x+RW,z+RD,0,F,wood); [bx(x,z+k*.633,x+RW,z+k*.633+.03,F,F+.005,gap) for k in range(1,6)]; bx(x+.6,z+.75,x+3.4,z+3.45,F,F+.02,m)
     door=z>0; dl,dr=x+3.62,x+4.58; segs=[(x,dl),(dr,x+RW)] if door else [(x,x+RW)]
     for a,b in segs: back.append(bx(a,z,b,z+.12,F,H,m)); back.append(bx(a,z+.12,b,z+.16,F,F+.14,white)); back.append(bx(a,z-.02,b,z+.14,H,H+.05,white))
     if door:
@@ -110,17 +107,15 @@ def screen(e,img,strength=1):
     return out
 tv=wall('TV_Wall_01',1.75,Z2,1.5,1.25); tvs=screen(tv,'bruno'); back+=tvs
 for id,(x,z,c) in ROOM.items():
-    if id=='cafe': continue
     P('Desk_03',x+2.0,z+2.6,F); bx(x+.99,z+2.95,x+3.01,z+3.0,F+.1,F+.7,mat('dark','#3b3f47'))
     m=P('Computer_Monitor_01',x+2.67,z+2.65,F+.75,150); scrs.append((id,screen(m,id)))
     P('Computer_Keyboard_01',x+2.12,z+2.4,F+.75,180); P('Cup_02',x+1.3,z+2.85,F+.75,0,1.5)
-    n_,sc,r={'sachi':('Phone_Desk_01',1.2,0),'nofie':('Book_Group_02',1,0),'cloud':('Typewriter_01',.9,180),'bruno':('Headphones_01',1.2,0),'oreo':('Flowers_01',1,0)}[id]; P(n_,x+1.57,z+2.7,F+.75,r,sc)
-# coffee shop
-[P('Kitchen_Counter_01',C1+X_,Z2+.15,F) for X_ in (1.1,2.1)]; P('CoffeeMachine_01',C1+.65,Z2+.65,F+.95,0,.85); P('Cup_03',C1+1.25,Z2+.7,F+.95,0,1.5); P('Cup_03',C1+1.45,Z2+.6,F+.95,0,1.5); P('Donut_Box_01',C1+1.8,Z2+.6,F+.95); P('Fridge_02',C1+2.65,Z2+.55,F,0,.85); P('WaterCooler_01',C1+3.3,Z2+.4,F,0,.95)
-wall('Blackboard_01',C1+1.4,Z2,1.75,1.15); back.append(words('COFFEE',C1+1.4,Z2+.17,1.78,.34,cream))
-P('Table_Round_01',C1+1.7,Z2+2.2,F,0,.78); P('Cup_Coffee_Disposable_Closed_01',C1+1.52,Z2+2.15,F+.585,0,1.4); P('Donut_01',C1+1.87,Z2+2.25,F+.585,0,1.8)
-# coffee station 2: at the end of the hall
+    n_,sc,r={'sachi':('Phone_Desk_01',1.2,0),'nofie':('Book_Group_02',1,0),'cloud':('Typewriter_01',.9,180),'bruno':('Headphones_01',1.2,0),'oreo':('Flowers_01',1,0),'tofu':('Calculator_01',1.5,0)}[id]; P(n_,x+1.57,z+2.7,F+.75,r,sc)
+wall('Calender_01',C1+.75,Z2,1.55,1.7); wall('Poster_Stocks_01',C1+2.0,Z2,1.55,1.5); P('Cabinets_01',C1+2.95,Z2+.45,F); P('Plant_04',C1+.4,Z2+.5,F)
+# coffee station 1: at the end of the hall
 P('Kitchen_Counter_01',.08,4.3,F,90); P('CoffeeMachine_Small_01',.55,4.55,F+.95,90,.75); P('Coffee_Tray_01_Full',.62,5.05,F+.95,90); bx(.04,4.25,.1,5.4,1.55+F,2.0+F,mat('sgn','#2f5d50'),.01); words('COFFEE',.115,4.82,1.78+F,.24,cream,90); bx(.05,4.28,.09,4.34,F,1.6,white); bx(.05,5.31,.09,5.37,F,1.6,white)
+# coffee station 2: beside the court
+P('Kitchen_Counter_01',W-.08,12.6,F,-90); P('CoffeeMachine_Small_01',W-.55,12.35,F+.95,-90,.75); P('Coffee_Tray_01_Full',W-.62,11.85,F+.95,-90); bx(W-.1,11.55,W-.04,12.7,1.55+F,2.0+F,mat('sgn','#2f5d50'),.01); words('COFFEE',W-.115,12.1,1.78+F,.24,cream,-90); bx(W-.09,11.58,W-.05,11.64,F,1.6,white); bx(W-.09,12.61,W-.05,12.67,F,1.6,white)
 # path and pickleball
 bx(0,RD+Z2,W,10.95,0,F,mat('path','#d8c8ac')); bx(0,10.95,2.0,15.0,0,F,mat('path','#d8c8ac')); bx(12.4,10.95,W,15.0,0,F,mat('path','#d8c8ac'))
 bx(2.0,10.95,12.4,15.0,0,F-.01,mat('out','#5d9a70')); L_,R_,T_,B_=2.4,12.0,11.4,14.6; bx(L_,T_,R_,B_,F-.01,F,mat('court','#2f6cb3')); bx(5.8,T_,8.6,B_,F,F+.006,mat('kitchen','#d7663f'))
@@ -162,8 +157,7 @@ def tint(e,m):
 for x,z,r_,sc in LIT['posts']: tint(P('LampPost_01',x,z,.03,r_,sc),mat('post','#8d97ab',.5))
 dl_=LIT['desk']
 for id,(x,z,c) in ROOM.items():
-    if id!='cafe': P('DeskLamp_05',x+dl_['at'][0],z+dl_['at'][1],F+.75,dl_['turn'],dl_['scale'])
-for x,z in LIT['wall']: wall('Light_08',x,z,1.95,.8)
+    P('DeskLamp_05',x+dl_['at'][0],z+dl_['at'][1],F+.75,dl_['turn'],dl_['scale'])
 # island
 random.seed(4)
 def rock(r0,h0,r1,h1,m,j=0,n=28):
