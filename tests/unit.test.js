@@ -144,3 +144,16 @@ test('mga GLB: nababasa, inuuna ang sa user, at may credit', async () => {
   setMine([]);
   assert.equal(MODELS['my-1'], undefined);
 });
+
+test('pitik ng daliri: nahuhuli ang maikling matinis na tunog, hindi ang boses, katok o tuloy-tuloy na ingay', async () => {
+  const { SnapDetector } = await import('../docs/js/snap.js');
+  const rate = 48000;
+  const hear = (f) => new SnapDetector(rate).push(Float32Array.from({ length: rate * 2 }, (_, i) => f(i / rate) + Math.sin(i * 12.9898) * 0.001));
+  const at = (t, start) => (t < start ? 0 : t - start);
+  const snap = (t, s) => (t < s ? 0 : 0.5 * Math.sin(2 * Math.PI * 2800 * at(t, s)) * Math.exp(-at(t, s) / 0.008));
+  assert.equal(hear((t) => snap(t, 0.5)), 1);
+  assert.equal(hear((t) => snap(t, 0.5) + snap(t, 1.4)), 2);
+  assert.equal(hear((t) => (t < 0.5 ? 0 : 0.6 * Math.sin(2 * Math.PI * 120 * t) * Math.exp(-at(t, 0.5) / 0.03))), 0, 'katok');
+  assert.equal(hear((t) => 0.3 * Math.sin(2 * Math.PI * 3000 * t)), 0, 'tuloy-tuloy');
+  assert.equal(hear((t) => (t < 0.5 ? 0 : 0.2 * (Math.sin(2 * Math.PI * 200 * t) + Math.sin(2 * Math.PI * 2400 * t)))), 0, 'boses');
+});

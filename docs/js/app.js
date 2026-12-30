@@ -5,7 +5,8 @@ import { blenderPrompt, opuscarPrompt, shortsPrompt } from './bridge.js';
 import { ACTS, CAMERAS, CAST, cleanShot, direct, EFFECTS, ensureShots, MOODS, SETS, SKIES } from './director.js';
 import { isMine, MODELS as MODELS_3D, readGLB, setMine } from './models.js';
 import { creditsText, readSeconds } from './brain.js';
-import { explain, modelOf, PROVIDERS, testKey } from './ai.js';
+import { HOME, ready, saveAccountFile } from './account.js';
+import { explain, keyOf, modelOf, PROVIDERS, testKey } from './ai.js';
 import { MODELS } from './claude.js';
 import { audioSeconds, Player, toon } from './editor.js';
 import { download, PLATFORMS, searchMedia } from './media.js';
@@ -13,11 +14,13 @@ import { ACCOUNTS, api, ConnectError } from './connect.js';
 import { clearLog, readLog, setGrafana } from './log.js';
 import { loadModels, loadProject, loadSettings, saveModels, saveProject, saveSettings } from './store.js';
 import { STYLES } from './styles.js';
+import { listenForSnaps } from './snap.js';
 import * as voice from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const settings = loadSettings();
+if (HOME) settings.ai = 'account';
 setGrafana(settings.grafana);
 const player = new Player($('screen'));
 const history = []; // usapan kay Sachi, text lang
@@ -201,6 +204,7 @@ async function talk() {
   if (talking) return;
   talking = true;
   voice.unlock();
+  await minding(); // isa lang ang puwedeng gumamit ng mic
   pause(); show('office');
   $('talk').hidden = false; $('talk-end').focus();
   let turns = 0;
@@ -209,7 +213,7 @@ async function talk() {
       talkState('listening', 'Sachi is listening'); $('talk-text').textContent = 'Say a title or topic…';
       const heard = await voice.listen(settings.voiceLang, (t) => { $('talk-text').textContent = t; });
       if (!talking) break;
-      if (!heard) { if (!turns) toast("I didn't hear anything. Tap the mic again."); break; }
+      if (!heard) { if (!turns) toast("I didn't hear anything. Try again."); break; }
       turns++;
       talkState('', 'The team is working');
       $('talk').hidden = true;
@@ -223,11 +227,30 @@ async function talk() {
   } catch (e) { toast(e.message); }
   endTalk();
 }
-function endTalk() { talking = false; voice.stopListening(); voice.hush(); $('talk').hidden = true; }
+function endTalk() { talking = false; voice.stopListening(); voice.hush(); $('talk').hidden = true; minding(); }
 $('mic').onclick = () => (job ? show('office') : talk());
 $('talk-end').onclick = endTalk;
 $('talk-orb').onclick = () => { voice.stopListening(false); voice.hush(); };
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('talk').hidden) endTalk(); });
+
+/* ---------- Pitik ng daliri ---------- */
+let ear = null; // ang nakabukas na mic, o ang pangakong bubuksan ito
+let noEar = false; // tinanggihan ang mic: huwag nang magtanong ulit hangga't hindi binubuksan muli ang app
+function onSnap() { if (!$('v-office').hidden) toast('Everyone to your desks!'); office.gather(); }
+/** Bukas lang ang tainga habang nasa harap ang app at walang ibang gumagamit ng mic. */
+async function minding() {
+  const want = () => settings.snaps && !noEar && !document.hidden && !talking && !recording;
+  if (!want()) { const old = ear; ear = null; (await old)?.stop(); return; }
+  if (ear) return;
+  const mine = (ear = listenForSnaps(onSnap).catch((e) => {
+    noEar = true;
+    if (e.name === 'NotAllowedError') toast(HOME ? "The microphone isn't available here, so finger snaps are off." : 'Microphone is off. Allow it to use voice and finger snaps.');
+    return null;
+  }));
+  const got = await mine;
+  if (ear !== mine) got?.stop();
+}
+document.addEventListener('visibilitychange', minding);
 
 /* ---------- Media ---------- */
 function setPick(i) {
@@ -399,13 +422,17 @@ function shotEditor(s, i) {
 
 async function toggleRecord(scene) {
   if (recording) {
-    const r = recording; recording = null;
+    const r = recording; recording = null; setTimeout(minding, 1500);
     const blob = await r.handle.stop();
     try { const d = await audioSeconds(blob); r.scene.voice = blob; r.scene.seconds = Math.max(1, Math.ceil((d + 0.3) * 2) / 2); } catch { toast('That recording is too short. Try again.'); }
     changed(); return;
   }
   pause();
-  try { recording = { scene, handle: await voice.recordVoice() }; render(); } catch { toast("Couldn't open the microphone. Allow Microphone in your phone's settings for this app or browser."); }
+  recording = { scene }; await minding();
+  try { recording.handle = await voice.recordVoice(); render(); } catch {
+    recording = null; minding();
+    toast("Couldn't open the microphone. Allow Microphone in your phone's settings for this app or browser.");
+  }
 }
 
 function pause() { player.stop(); voice.hush(); $('v-video').classList.remove('playing'); }
@@ -444,6 +471,7 @@ $('export').onclick = async () => {
   $('save-file').scrollIntoView({ block: 'center' });
 };
 async function saveFile() {
+  if (HOME) { try { if (await saveAccountFile(finished.blob, finished.name)) toast('Saved.'); } catch (e) { toast(e.message); } return; }
   const file = new File([finished.blob], finished.name, { type: finished.blob.type });
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file], title: project.title }); return; } catch (e) { if (window.AndroidOffice) toast(e.message); if (window.AndroidOffice || e.name === 'AbortError') return; }
@@ -522,16 +550,17 @@ $('key-test').onclick = async () => {
 };
 $('open-settings').onclick = () => {
   draft = structuredClone(settings);
-  showProvider();
+  if (!HOME) showProvider();
   $('set-pexels').value = settings.pexelsKey;
-  $('set-lang').value = settings.voiceLang; $('set-speak').checked = settings.speak; $('set-hands').checked = settings.handsFree; $('set-grafana').checked = settings.grafana;
+  $('set-lang').value = settings.voiceLang; $('set-snaps').checked = settings.snaps; $('set-speak').checked = settings.speak; $('set-hands').checked = settings.handsFree; $('set-grafana').checked = settings.grafana;
   renderLog();
   $('settings').showModal();
 };
 $('settings').onsubmit = () => {
-  keepDraft();
-  Object.assign(settings, draft, { pexelsKey: $('set-pexels').value.trim(), voiceLang: $('set-lang').value, speak: $('set-speak').checked, handsFree: $('set-hands').checked, grafana: $('set-grafana').checked });
+  if (!HOME) keepDraft();
+  Object.assign(settings, draft, { pexelsKey: $('set-pexels').value.trim(), voiceLang: $('set-lang').value, snaps: $('set-snaps').checked, speak: $('set-speak').checked, handsFree: $('set-hands').checked, grafana: $('set-grafana').checked });
   setGrafana(settings.grafana);
+  showPlan(); noEar = false; minding();
   toast(saveSettings(settings) ? 'Saved.' : "This browser can't save settings; they last while the app is open.");
 };
 function renderLog() {
@@ -608,10 +637,16 @@ async function backFromLogin() {
 }
 
 /* ---------- Simula ---------- */
-bubble('sachi', 'Hi! Tap the mic and say a title or topic, like “Make a video about Mayon Volcano.”');
+// Walang key: ialok ang claude.ai edition, na gumagamit ng plan ng user.
+const showPlan = () => { $('plan').hidden = HOME || Boolean(keyOf(settings)); };
+showPlan();
+if (HOME) ready().then((ok) => { if (!ok) bubble('sachi', "Claude isn't available here. Open this page in claude.ai while signed in.", { warn: true }); });
+bubble('sachi', 'Hi! Say or type a title or topic, like “Make a video about Mayon Volcano.” Snap your fingers and we all run to our desks.');
 renderModels();
 loadModels().then((m) => { myModels = m; setMine(m); renderModels(); }).catch(() => {}).then(loadProject).then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {});
 render();
 Promise.all(['800 40px "Baloo 2"', '900 40px Montserrat'].map((f) => document.fonts?.load(f))).then(() => project && !player.playing && player.draw(player.t)).catch(() => {});
 backFromLogin();
-if ('serviceWorker' in navigator && !phoneApp) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Hinihingi ang mic pagbukas ng app; sa claude.ai, sa unang pindot dahil iyon ang pinapayagan doon.
+if (HOME) addEventListener('pointerdown', minding, { once: true }); else minding();
+if (!HOME && 'serviceWorker' in navigator && !phoneApp) navigator.serviceWorker.register('sw.js').catch(() => {});

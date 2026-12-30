@@ -1,5 +1,6 @@
 // Pumipili ng utak ng team: Claude, o isa sa mga may libreng tier (pinili mula sa github.com/mnfst/awesome-free-llm-apis).
 import * as claude from './claude.js';
+import { AccountError, askAccount } from './account.js';
 import { logApi } from './log.js';
 
 const newest = (ids, re) => ids.filter((id) => re.test(id)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0];
@@ -24,9 +25,9 @@ export const PROVIDERS = {
   },
 };
 
-export const keyOf = (s) => (s.ai === 'claude' ? s.claudeKey : s.freeKeys[s.ai]) || '';
+export const keyOf = (s) => (s.ai === 'account' ? 'plan' : s.ai === 'claude' ? s.claudeKey : s.freeKeys[s.ai]) || '';
 export const modelOf = (s) => (s.ai === 'claude' ? s.model : s.freeModels[s.ai] || PROVIDERS[s.ai].model);
-export const canSearch = (s) => s.ai === 'claude';
+export const canSearch = (s) => s.ai === 'claude' || s.ai === 'account';
 
 class FreeError extends Error {}
 
@@ -70,7 +71,7 @@ export function readJSON(text, schema, loose) {
     const v = JSON.parse(clean.slice(clean.indexOf('{'), clean.lastIndexOf('}') + 1));
     if (loose || matches(v, schema)) return v;
   } catch { /* sa ibaba ang error */ }
-  throw new FreeError("The free model's answer wasn't usable.");
+  throw new FreeError("The answer wasn't usable. Try again.");
 }
 
 const pause = (s, signal) => new Promise((ok, no) => {
@@ -79,13 +80,18 @@ const pause = (s, signal) => new Promise((ok, no) => {
 });
 
 export async function ask(cfg, { system, messages, schema, loose, ...rest }) {
+  const asJSON = schema ? `${system}\n\nReply only with JSON that follows this schema, no other text:\n${JSON.stringify(schema)}` : system;
+  if (cfg.ai === 'account') {
+    const r = await askAccount({ ...rest, system: asJSON, messages });
+    return { ...r, data: schema ? readJSON(r.text, schema, loose) : undefined };
+  }
   const key = keyOf(cfg);
   const model = modelOf(cfg);
   if (cfg.ai === 'claude') return claude.ask({ key, model, system, messages, schema, ...rest });
   const body = {
     model, max_tokens: PROVIDERS[cfg.ai].max,
     ...(/gpt-oss|^gemini/.test(model) && { reasoning_effort: 'low' }),
-    messages: [{ role: 'system', content: schema ? `${system}\n\nReply only with JSON that follows this schema, no other text:\n${JSON.stringify(schema)}` : system }, ...messages],
+    messages: [{ role: 'system', content: asJSON }, ...messages],
   };
   const go = () => call(cfg.ai, '/chat/completions', key, { body, signal: rest.signal });
   const d = await go().catch(async (e) => {
@@ -100,7 +106,7 @@ export async function ask(cfg, { system, messages, schema, loose, ...rest }) {
   return { text, data: schema ? readJSON(text, schema, loose) : undefined, sources: [] };
 }
 
-export const explain = (err) => (err instanceof FreeError ? err.message : claude.explain(err));
+export const explain = (err) => (err instanceof FreeError || err instanceof AccountError ? err.message : claude.explain(err));
 
 /** Tinitingnan kung tinatanggap ang key; walang ginagastos na token. */
 export async function testKey(id, key) {

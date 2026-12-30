@@ -1,0 +1,44 @@
+// claude.ai edition (tools/claude/build.mjs): ang plan ng naka-sign in sa claude.ai ang sumasagot, walang API key.
+// Hindi pinapayagan ng Anthropic ang claude.ai login sa loob ng ibang app, kaya doon mismo tumatakbo ang edition na ito.
+import { logApi } from './log.js';
+
+export const HOME = globalThis.document?.documentElement.dataset.home === 'claude';
+const use = (name) => (HOME && window.claude ? window.claude.use(name).catch(() => null) : Promise.resolve(null));
+const sampler = use('sample');
+const saver = use('downloads');
+export const ready = () => sampler.then(Boolean);
+
+const WHY = {
+  not_granted: 'Claude needs your permission. Reload this page and tap Allow.',
+  sampling_disabled: "Claude isn't available for this account. Sign in to claude.ai with another one.",
+  session_expired: 'Your Claude sign-in expired. Sign in to claude.ai again.',
+  refused: 'Claude declined this topic. Try a different one.',
+};
+export class AccountError extends Error {}
+
+export async function askAccount({ system, messages, webSearch = false, signal }) {
+  const sample = await sampler;
+  if (!sample) throw new AccountError("Claude isn't available here. Open this page in claude.ai while signed in.");
+  const search = webSearch && Boolean((await sample.limits().catch(() => null))?.webSearch);
+  const t0 = performance.now();
+  const log = (status) => logApi({ service: 'claude-plan', status, ms: Math.round(performance.now() - t0) });
+  try {
+    const r = await sample([{ role: 'user', content: system }, ...messages], { cache: false, signal, ...(search && { webSearch: true }) });
+    log(200);
+    if (r.truncated) throw new AccountError('The answer was cut short. Try again.');
+    return { text: r.text.trim(), sources: (r.sources || []).filter((s) => /^https?:/.test(s.url)).map((s) => ({ url: s.url, title: s.title || s.url })).slice(0, 6) };
+  } catch (e) {
+    if (signal?.aborted || e instanceof AccountError) throw e;
+    log(e.code === 'rate_limited' ? 429 : 500);
+    throw new AccountError(e.reason === 'usage_limit' ? "You've reached your Claude plan's limit. Try again later." : e.code === 'rate_limited' ? 'Claude is busy. Wait a moment and try again.' : WHY[e.code] || "Claude didn't answer. Try again.");
+  }
+}
+
+export async function saveAccountFile(blob, filename) {
+  const d = await saver;
+  if (!d) throw new Error("This view can't save files. Open the page in Chrome.");
+  try { await d.save({ filename, data: blob }); return true; } catch (e) {
+    if (e.code === 'declined') return false;
+    throw new Error(e.code === 'host_unavailable' ? "The Claude app can't save files. Open the page in Chrome." : "Couldn't save the file. Try again.");
+  }
+}

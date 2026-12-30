@@ -57,12 +57,12 @@ body:has(#busy:not([hidden])) .log{padding-bottom:72px}
 .composer{flex:none;padding:8px 16px 20px}
 
 /* Tabs */
-.tabs{position:fixed;inset:auto 0 0;height:var(--nav);padding-bottom:env(safe-area-inset-bottom,0);max-width:620px;margin:auto;background:var(--ube);color:#cfc0e6;display:grid;grid-template-columns:1fr 1fr 76px 1fr 1fr 1fr;align-items:center;z-index:5}
+.tabs{position:fixed;inset:auto 0 0;height:var(--nav);padding-bottom:env(safe-area-inset-bottom,0);max-width:620px;margin:auto;background:var(--ube);color:#cfc0e6;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;z-index:5}
 .tabs button{border:0;background:none;font-size:13px;font-weight:700;height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:inherit;padding:0}
 .tabs svg{width:24px;fill:currentColor}
 .tabs [aria-current]{color:var(--mango)}
-.tabs .mic{width:72px;height:72px;margin:-26px auto 0;border-radius:50%;background:var(--red);color:#fff;border:5px solid var(--ube)}
-.mic svg{width:32px}
+.mic{flex:none;padding:0 12px;display:grid;place-items:center}
+.mic svg{width:24px;fill:currentColor}
 
 /* Media */
 .top{background:var(--ube);color:#fff;margin:0 -16px 14px;padding:max(18px,env(safe-area-inset-top)) 16px 16px}
@@ -85,7 +85,8 @@ body:has(#busy:not([hidden])) .log{padding-bottom:72px}
 .play{position:absolute;width:76px;height:76px;border-radius:50%;border:0;background:var(--red)}
 .play svg{width:36px;fill:#fff;display:block;margin:auto;transform:translateX(3px)}
 .playing .play{opacity:0}
-.scrub{display:flex;align-items:center;gap:10px}
+.scrub{display:flex;align-items:center;gap:10px;padding-right:16px}
+.scrub input{flex:1;min-width:0}
 .scrub output{white-space:nowrap}
 .title{font-weight:800;font-size:20px!important;margin-bottom:12px}
 .opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;font-size:14px}
@@ -130,3 +131,8 @@ summary{min-height:44px;font-weight:700;cursor:pointer}
 .loglist{list-style:none;margin:0 0 10px;padding:0;max-height:38vh;overflow-y:auto;font-size:14px}.loglist li{padding:6px 0;border-bottom:1px solid var(--line)}.loglist .bad{color:var(--red)}
 @media(max-height:700px){.floor svg{max-height:46vh}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.plan{flex:none;margin:0 16px 4px;padding:12px 16px;border-radius:16px;background:var(--ube);color:#fff;text-decoration:none;display:grid;gap:2px}
+.plan[hidden]{display:none}
+.plan span{font-size:14px;color:#dccff0}
+[data-home=claude] .away,html:not([data-home]) .home{display:none!important}
+[data-home=claude] .tabs{grid-template-columns:repeat(4,1fr)}

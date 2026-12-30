@@ -58,6 +58,16 @@ Videos are animated shorts by default: flat 2D characters in a 3D world, with wo
 
 **3D models.** Six GLB vehicles are built in. Add your own under **Media → 3D models → Add GLB** (up to 40 MB, no Draco, Meshopt or KTX2 compression). They stay on your phone, and Bruno uses one when its name matches the story. Its first animation plays, and nodes named `w0`, `w1`…, `fw` and `rw` turn as wheels.
 
+## Use your Claude plan, no API key
+
+**Continue with Claude** opens the office on claude.ai, where Claude answers with the plan of the signed-in account. On the claude.ai sign-in page, choose Google and pick your account. Anthropic doesn't let other apps offer claude.ai sign-in themselves, so this runs on claude.ai instead of inside the app.
+
+That edition makes 2D animations and can search the web for facts, but can't download pictures or connect social accounts. Voice and finger snaps need a browser, not the Claude app. The page in `docs/index.html` is private to its owner: to use your own copy, run `node tools/claude/build.mjs`, publish `out/claude` as an artifact with the `sample` (web search), `speech`, `microphone` and `downloads` capabilities, and put its link in `docs/index.html`.
+
+## Finger snaps
+
+The app asks for the microphone when it opens. Snap your fingers and everyone runs to their desk. Sound is checked on the phone and never recorded or sent. Turn it off in Settings.
+
 ## API keys (optional, in the app's Settings)
 
 | Brain | Cost | Notes |
@@ -123,6 +133,8 @@ npm run server     # app + Connect API; put the two secrets in .dev.vars
 npm test           # logic and server
 npm run test:e2e   # full flow in a browser (needs playwright and ffmpeg)
 npm run test:native # the parts only the Android app uses
+node tests/snap.mjs  # finger snap, with a fake microphone
+node tests/claude.mjs # claude.ai edition, with a mock account
 npm run vendor     # rebundle the Anthropic SDK
 npm run vendor:toon # rebundle the 2D animation engine after changing toon/
 ```

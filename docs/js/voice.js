@@ -1,9 +1,10 @@
 // Pakikinig at pagsasalita gamit ang built-in na speech ng phone.
+import { HOME } from './account.js';
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const canListen = Boolean(SR);
 
 const ERRORS = {
-  'not-allowed': window.AndroidOffice ? "The microphone isn't allowed. Open phone Settings, Apps, AI Office, Permissions, and allow Microphone." : "The microphone isn't allowed. Open your browser's site settings and allow Microphone.",
+  'not-allowed': HOME ? "Voice isn't available here. If you're in the Claude app, open this page in Chrome, or type instead." : window.AndroidOffice ? "The microphone isn't allowed. Open phone Settings, Apps, AI Office, Permissions, and allow Microphone." : "The microphone isn't allowed. Open your browser's site settings and allow Microphone.",
   'no-recognizer': 'This phone has no speech recognition. Install or enable the Google app, or type instead.',
   'recognizer-permission': "The phone's speech service isn't allowed to use the microphone. Allow Microphone for the Google app in phone Settings, Apps.",
   'service-not-allowed': 'Speech recognition is off on this phone. On iPhone: Settings, General, Keyboard, Enable Dictation.',

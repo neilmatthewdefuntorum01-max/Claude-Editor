@@ -24,19 +24,21 @@
       <div id="floor" class="floor"></div>
     </header>
     <div id="log" class="log" role="log" aria-live="polite"></div>
+    <a id="plan" class="plan" href="https://claude.ai/artifact/QsPU32j44XtX1KLLUw2wYF" target="_blank" rel="noopener" hidden><b>Continue with Claude</b><span>No API key. Opens your office on claude.ai; choose Google there and pick your account.</span></a>
     <form id="composer" class="composer">
       <input id="say" type="text" autocomplete="off" enterkeyhint="send" placeholder="Say or type a topic" aria-label="Message the team">
+      <button id="mic" type="button" class="btn alt mic" aria-label="Talk to Sachi"><svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zm7-4a7 7 0 0 1-6 6.9V21h-2v-3.1A7 7 0 0 1 5 11h2a5 5 0 0 0 10 0z"/></svg></button>
       <button id="send" class="btn">Send</button>
     </form>
   </section>
 
   <section id="v-media" class="view" hidden>
     <header class="top"><h2>Bruno's media</h2><p id="media-note">Find videos and images you can use.</p></header>
-    <form id="media-form" class="row">
+    <form id="media-form" class="row away">
       <input id="media-q" type="search" placeholder="e.g. Mayon Volcano" aria-label="Search">
       <button class="btn">Search</button>
     </form>
-    <div class="seg" id="media-kind" role="group" aria-label="Media type"><button data-k="all" aria-pressed="true">All</button><button data-k="video" aria-pressed="false">Videos</button><button data-k="image" aria-pressed="false">Images</button></div>
+    <div class="seg away" id="media-kind" role="group" aria-label="Media type"><button data-k="all" aria-pressed="true">All</button><button data-k="video" aria-pressed="false">Videos</button><button data-k="image" aria-pressed="false">Images</button></div>
     <div id="grid" class="grid"></div>
     <div class="card">
       <h3>3D models</h3>
@@ -98,10 +100,9 @@
 <nav class="tabs" aria-label="Sections">
   <button data-v="office" aria-current="page"><svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11h-6v-6h-4v6z"/></svg>Office</button>
   <button data-v="media"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zm2 12h14l-4.5-6-3.5 4.5-2-2.5z"/></svg>Media</button>
-  <button id="mic" class="mic" aria-label="Talk to Sachi"><svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zm7-4a7 7 0 0 1-6 6.9V21h-2v-3.1A7 7 0 0 1 5 11h2a5 5 0 0 0 10 0z"/></svg></button>
   <button data-v="video"><svg viewBox="0 0 24 24"><path d="M3 6h13v4l5-3v10l-5-3v4H3z"/></svg>Video</button>
   <button data-v="publish"><svg viewBox="0 0 24 24"><path d="M3 10v4h4l9 5V5L7 10zm15-1v6a3.5 3.5 0 0 0 0-6z"/></svg>Publish</button>
-  <button data-v="connect"><svg viewBox="0 0 24 24"><path d="M10.600 13.400a1 1 0 0 1-1.400 1.400 5 5 0 0 1 0-7l3-3a5 5 0 0 1 7 7l-1.300 1.300a7 7 0 0 0-.4-2.300l.3-.4a3 3 0 0 0-4.200-4.200l-3 3a3 3 0 0 0 0 4.200zm2.800-2.800a1 1 0 0 1 1.400-1.400 5 5 0 0 1 0 7l-3 3a5 5 0 0 1-7-7l1.300-1.300c0 .8.100 1.600.4 2.300l-.3.4a3 3 0 0 0 4.200 4.200l3-3a3 3 0 0 0 0-4.200z"/></svg>Connect</button>
+  <button data-v="connect" class="away"><svg viewBox="0 0 24 24"><path d="M10.600 13.400a1 1 0 0 1-1.400 1.400 5 5 0 0 1 0-7l3-3a5 5 0 0 1 7 7l-1.300 1.300a7 7 0 0 0-.4-2.300l.3-.4a3 3 0 0 0-4.200-4.200l-3 3a3 3 0 0 0 0 4.200zm2.800-2.800a1 1 0 0 1 1.400-1.400 5 5 0 0 1 0 7l-3 3a5 5 0 0 1-7-7l1.300-1.300c0 .8.100 1.600.4 2.300l-.3.4a3 3 0 0 0 4.200 4.200l3-3a3 3 0 0 0 0-4.200z"/></svg>Connect</button>
 </nav>
 
 <div id="talk" class="talk" role="dialog" aria-modal="true" aria-labelledby="talk-state" hidden>
@@ -117,6 +118,9 @@
 <dialog id="settings">
   <form method="dialog">
     <h2>Settings</h2>
+    <p class="hint away">Have a Claude plan? <a href="https://claude.ai/artifact/QsPU32j44XtX1KLLUw2wYF" target="_blank" rel="noopener">Continue with Claude</a> on claude.ai, no API key needed.</p>
+    <p class="hint home">Claude answers with the plan of the account signed in to claude.ai. No API key.</p>
+    <div class="away stack">
     <label>Team brain<select id="set-ai"></select></label>
     <p class="hint"><span id="ai-note"></span> <a id="ai-keys" target="_blank" rel="noopener">Get a key</a></p>
     <label>API key (optional)<input id="set-key" type="password" autocomplete="off"></label>
@@ -125,13 +129,16 @@
     <label>Model<select id="set-model"></select></label>
     <label>Pexels API key (optional)<input id="set-pexels" type="password" autocomplete="off"></label>
     <p class="hint">Free at <a href="https://www.pexels.com/api/" target="_blank" rel="noopener">pexels.com/api</a>. More and better stock videos.</p>
+    </div>
     <label>Listening language<select id="set-lang"><option value="en-US">English</option><option value="fil-PH">Filipino / Taglish</option></select></label>
+    <label class="check"><input id="set-snaps" type="checkbox">Finger snap sends everyone to their desks</label>
+    <p class="hint">Uses the microphone while the app is open. Sound is checked on this phone and never recorded or sent.</p>
     <label class="check"><input id="set-speak" type="checkbox">Reply out loud</label>
     <label class="check"><input id="set-hands" type="checkbox">Hands-free conversation (listens again after replying)</label>
-    <label class="check"><input id="set-grafana" type="checkbox">Send API logs to my Grafana</label>
-    <p class="hint">Only works when the app is opened from <b>tools/grafana</b>. Logs hold the service, status, speed and tokens; never keys, topics or scripts.</p>
+    <label class="check away"><input id="set-grafana" type="checkbox">Send API logs to my Grafana</label>
+    <p class="hint away">Only works when the app is opened from <b>tools/grafana</b>. Logs hold the service, status, speed and tokens; never keys, topics or scripts.</p>
     <details><summary>Recent API calls</summary><ul id="log-list" class="loglist"></ul><button id="log-clear" type="button" class="btn alt">Clear logs</button></details>
-    <p class="hint">Keys stay in this browser only. Don't enter them on a phone that isn't yours. Speech recognition uses your browser's service (Google or Apple).</p>
+    <p class="hint away">Keys stay in this browser only. Don't enter them on a phone that isn't yours. Speech recognition uses your browser's service (Google or Apple).</p>
     <button class="btn wide">Save</button>
   </form>
 </dialog>

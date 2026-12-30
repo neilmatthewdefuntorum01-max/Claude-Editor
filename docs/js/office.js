@@ -148,6 +148,12 @@ export class Office {
     } else if (a.state === 'work') a.leave = 4;
   }
 
+  /** Pitik ng daliri: takbo lahat sa sariling desk at doon muna nang isang minuto at kalahati. */
+  gather() {
+    this.hold = 90;
+    for (const a of this.agents) if (a.state === 'idle') { a.hurry = true; if (a.at !== a.id || a.path.length) this.go(a, a.id); }
+  }
+
   where(id) {
     const a = this.agents.find((x) => x.id === id);
     if (a.path.length) return a.state === 'work' ? 'running to the desk' : 'walking';
@@ -166,7 +172,7 @@ export class Office {
     this.t = (this.t || 0) + dt;
     for (const a of this.agents) {
       if (a.leave && !a.path.length && (a.leave -= dt) <= 0) { a.leave = 0; a.state = 'idle'; this.nextBreak = Math.min(this.nextBreak, 0.3); }
-      let left = SPEED[a.state === 'work' ? 'run' : 'walk'] * dt;
+      let left = SPEED[a.state === 'work' || a.hurry ? 'run' : 'walk'] * dt;
       while (left > 0 && a.path.length) {
         const [tx, ty] = NODES[a.path[0]];
         const d = Math.hypot(tx - a.x, ty - a.y);
@@ -175,7 +181,9 @@ export class Office {
       }
       a.swing = Math.max(0, a.swing - dt * 3.5);
     }
-    if ((this.nextBreak -= dt) <= 0) {
+    if (this.hold > 0) this.hold -= dt;
+    else if ((this.nextBreak -= dt) <= 0) {
+      for (const a of this.agents) a.hurry = false;
       this.nextBreak = 18 + Math.random() * 10;
       const plan = breakPlan(this.agents.filter((a) => a.state === 'idle').map((a) => a.id));
       for (const a of this.agents) if (plan[a.id]) this.go(a, plan[a.id]);
@@ -207,8 +215,8 @@ export class Office {
     for (const [i, a] of this.agents.entries()) {
       const moving = a.path.length > 0;
       const court = !moving && a.at.startsWith('court');
-      const typing = !moving && a.state === 'work';
-      const pace = t * (a.state === 'work' ? 17 : 9) + i;
+      const typing = !moving && (a.state === 'work' || (a.hurry && a.at === a.id));
+      const pace = t * (a.state === 'work' || a.hurry ? 17 : 9) + i;
       const side = court ? (a.x < W / 2 ? 1 : -1) : moving ? a.side : 1;
       const lift = moving ? Math.abs(Math.sin(pace)) * 2.5 : typing ? Math.abs(Math.sin(t * 9 + i)) * 1.6 : court ? Math.abs(Math.sin(t * 5 + i)) * 2 : Math.sin(t * 2 + i) * 0.6;
       a.node.setAttribute('transform', `translate(${a.x.toFixed(1)} ${a.y.toFixed(1)})`);
@@ -223,7 +231,7 @@ export class Office {
         : court ? [35, -75 - Math.sin(a.swing * Math.PI) * 85] : cafe ? [14 + sway, -150 + sway] : [14, -14];
       a.arms[0].setAttribute('transform', `rotate(${l.toFixed(1)} 41 81)`);
       a.arms[1].setAttribute('transform', `rotate(${rt.toFixed(1)} 79 81)`);
-      a.node.classList.toggle('rush', moving && a.state === 'work');
+      a.node.classList.toggle('rush', moving && (a.state === 'work' || a.hurry));
       a.node.classList.toggle('court', court);
       a.node.classList.toggle('coffee', cafe);
       a.node.classList.toggle('typing', typing);

@@ -1,4 +1,5 @@
 // Ang limang empleyado at ang daloy ng trabaho nila.
+import { HOME } from './account.js';
 import { ask, canSearch, explain, keyOf } from './ai.js';
 import { offlinePack, offlineScript, parseCommand, readSeconds, suggestStyle } from './brain.js';
 import { ACTS, CAMERAS, CAST, cleanShot, direct, EFFECTS, MOODS, SETS, SKIES } from './director.js';
@@ -72,14 +73,16 @@ export async function research(cfg, topic, say) {
     return { title: w.title, text: w.text, sources: [{ title: `Wikipedia: ${w.title}`, url: w.url }], query: w.english || w.title, article: w.english ? { lang: 'en', title: w.english } : { lang: w.lang, title: w.title } };
   };
   // Walang web search ang mga libreng modelo, kaya Wikipedia ang source para walang imbentong facts.
-  const out = !canSearch(cfg) ? await wiki() : await smart(cfg, say, 'nofie', async () => {
+  const withAI = async () => {
     const r = await ask(cfg, {
       webSearch: true, signal: cfg.signal,
       system: `${HOUSE} You are Nofie, the Research Specialist. Search the web and give the 6 to 8 most interesting verified facts, one or two sentences each, plain text, one fact per line. No intro. Say so when something is disputed.`,
       messages: [{ role: 'user', content: `Topic: ${topic}` }],
     });
     return { title: topic, text: r.text, sources: r.sources, query: topic };
-  }, wiki);
+  };
+  // Sa claude.ai, walang ibang site na maaabot ang page, kaya walang Wikipedia na babagsakan.
+  const out = HOME ? await withAI() : canSearch(cfg) ? await smart(cfg, say, 'nofie', withAI, wiki) : await wiki();
   say('nofie', out.sources.length ? `Research is done. Sources: ${out.sources.length}.` : 'Research is done, but no sources came back. Please double-check the facts.', 'done', { sources: out.sources });
   return out;
 }
@@ -143,11 +146,12 @@ set: ${names(SETS)}. sky: ${names(SKIES)}. who: ${names(CAST)}. act: ${names(ACT
   scenes.forEach((s, i) => { s.shot = cleanShot(shots[i], plan[i]); });
 }
 /** Mga scene na dapat may larawan o clip; sa 2D, yaong may picture board lang. */
-export const needsMedia = (project, s) => !s.media && Boolean(s.query) && (project.format !== '2d' || s.shot?.board);
+export const needsMedia = (project, s) => !HOME && !s.media && Boolean(s.query) && (project.format !== '2d' || s.shot?.board);
 
 /** Bruno: isang visual bawat scene; hindi inuulit hangga't may iba. */
 export async function visuals(cfg, project, say, { onScene, facts, only } = {}) {
   const flat = project.format === '2d';
+  if (HOME) { say('bruno', flat ? 'The animation is ready.' : "I can't download from the web on claude.ai. Upload your own clips in the Media tab.", flat ? 'done' : 'warn'); return; }
   const scenes = (only || project.scenes).filter((s) => needsMedia(project, s));
   const cache = new Map();
   // Inuuna ang mga larawan ng artikulo sa mga scene na ang paksa mismo ang query.
