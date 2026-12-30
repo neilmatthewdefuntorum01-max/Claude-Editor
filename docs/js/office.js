@@ -2,25 +2,32 @@
 import { AGENTS } from './agents.js';
 import { avatar } from './characters.js';
 
-const SPEED = { walk: 1.8, run: 5.4 }; // metres a second
-const NET = 6;
-const ROOMS = { sachi: [0, 0], nofie: [4, 0], cloud: [8, 0], bruno: [0, 4.7], oreo: [4, 4.7] };
+const SPEED = { walk: 2.6, run: 8 }; // metres a second
+const NET = 7.2;
+const ROOMS = { sachi: [0, 0], nofie: [4.8, 0], cloud: [9.6, 0], bruno: [0, 5.8], oreo: [4.8, 5.8] };
+const ROOM = [4.8, 3.8];
 
 /* ---------- Walkable map, in metres from the back left corner of the island ---------- */
 const NODES = {
-  hall0: [3.35, 3.9], hall1: [7.35, 3.9], hall2: [11.35, 3.9],
-  cafe: [11.35, 6.5], gate: [11.35, 8.4], pathR: [9.2, 8.75], pathL: [2.8, 8.75],
-  cafe1: [8.65, 7], cafe2: [10.2, 7.15], cafe3: [10.35, 6.05],
-  court1: [3.2, 10.1], court2: [8.8, 10.1], court3: [1.6, 11.6], court4: [10.4, 11.6],
+  hall0: [4.1, 4.8], hall1: [8.9, 4.8], hall2: [13.7, 4.8], station1: [1.95, 4.8],
+  cafe: [13.7, 8.3], gate: [13.4, 10.3], pathR: [10.2, 10.3], pathL: [4.2, 10.3], cornerL: [1, 10.3],
+  cafe1: [10.35, 8.6], cafe2: [12.3, 8.7], cafe3: [12.5, 7.35],
+  court1: [4.2, 12.4], court2: [10.2, 12.4], court3: [3.1, 13.9], court4: [11.3, 13.9],
+  gardenR: [13.4, 16.93], gardenL: [1, 16.93], walk: [7.3, 16.93], stand1: [9.75, 17.3], stand2: [11.2, 17.3], garden1: [6.4, 17.45], garden2: [2.9, 17.0],
 };
 const EDGES = [
-  ['hall0', 'hall1'], ['hall1', 'hall2'], ['hall2', 'cafe'], ['cafe', 'gate'], ['gate', 'pathR'], ['pathR', 'pathL'],
+  ['station1', 'hall0'], ['hall0', 'hall1'], ['hall1', 'hall2'], ['hall2', 'cafe'], ['cafe', 'gate'], ['gate', 'pathR'], ['pathR', 'pathL'], ['pathL', 'cornerL'],
   ['cafe', 'cafe2'], ['cafe2', 'cafe1'], ['cafe', 'cafe3'], ['pathL', 'court1'], ['pathL', 'court3'], ['pathR', 'court2'], ['pathR', 'court4'],
+  ['gate', 'gardenR'], ['cornerL', 'gardenL'], ['gardenR', 'stand2'], ['stand2', 'stand1'], ['stand1', 'walk'], ['walk', 'garden1'], ['garden1', 'garden2'], ['garden2', 'gardenL'],
 ];
+/** Where a break can be spent besides the court, and what each spot looks at. */
+const REST = {
+  cafe1: [11.3, 8], cafe2: [11.3, 8], cafe3: [11.3, 8], station1: [0, 4.8], stand1: [9.75, 15], stand2: [11.2, 15], garden1: [7.3, 18.6], garden2: [3.9, 18.4],
+};
 for (const [id, [x, y]] of Object.entries(ROOMS)) {
-  NODES[id] = [x + 1.63, y + 1.05];
-  NODES[`${id}Side`] = [x + 3.35, y + 1.2];
-  EDGES.push([id, `${id}Side`], [`${id}Side`, `hall${x / 4}`]);
+  NODES[id] = [x + 2, y + 1.45];
+  NODES[`${id}Side`] = [x + 4.1, y + 1.6];
+  EDGES.push([id, `${id}Side`], [`${id}Side`, `hall${Math.round(x / 4.8)}`]);
 }
 
 /** Shortest list of nodes from one place to another, both included. */
@@ -44,18 +51,21 @@ export function route(from, to) {
   return path;
 }
 
-/** Where agents without a task spend their break. Pickleball needs two or four players; the rest get coffee. */
+/** Where agents without a task spend their break. Pickleball needs two or four players; the rest get coffee or look after the garden. */
 export function breakPlan(free, random = Math.random) {
   const ids = [...free].sort(() => random() - 0.5);
   const players = ids.length >= 4 && random() > 0.4 ? 4 : ids.length >= 2 ? 2 : 0;
-  return Object.fromEntries(ids.map((id, i) => [id, i < players ? `court${i + 1}` : `cafe${i - players + 1}`]));
+  const spots = Object.keys(REST).sort(() => random() - 0.5);
+  return Object.fromEntries(ids.map((id, i) => [id, i < players ? `court${i + 1}` : spots[i]]));
 }
 
 export class Office {
   constructor(host, onTap) {
-    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}</span><i></i></button>`).join('') + '<p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
+    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}</span><i></i></button>`).join('') + '<button type="button" class="grow" aria-label="Fill the screen with the office" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button><p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
     this.host = host;
     this.agents = Object.keys(AGENTS).map((id) => ({ id, x: NODES[id][0], y: NODES[id][1], at: id, path: [], state: 'idle', face: 0, swing: 0, roll: 0, tag: host.querySelector(`[data-agent=${id}]`) }));
+    this.growing = host.querySelector('.grow');
+    this.growing.addEventListener('click', (e) => { e.stopPropagation(); this.grow(!host.classList.contains('big')); });
     host.addEventListener('click', (e) => { const id = e.target.closest('[data-agent]')?.dataset.agent || this.room(e); if (id) onTap(id); });
     this.still = matchMedia('(prefers-reduced-motion: reduce)');
     this.nextBreak = 2.5; // everyone starts at the desk, then goes on break
@@ -80,10 +90,13 @@ export class Office {
     } catch (e) { console.warn('3D office:', e); this.host.classList.add('flat'); } // no WebGL: the team stands in a row
   }
 
+  /** Fill the screen with the office, or go back to the chat. */
+  grow(big) { this.host.classList.toggle('big', big); this.growing.setAttribute('aria-pressed', big); }
+
   /** The office under a tap. */
   room(e) {
     const [x, y] = this.scene?.at(e.clientX, e.clientY) || [-1, -1];
-    return Object.keys(ROOMS).find((id) => { const [rx, ry] = ROOMS[id]; return x > rx && x < rx + 4 && y > ry && y < ry + 3.1; });
+    return Object.keys(ROOMS).find((id) => { const [rx, ry] = ROOMS[id]; return x > rx && x < rx + ROOM[0] && y > ry && y < ry + ROOM[1]; });
   }
 
   /** work = go to the desk; done = finish up, then take a break. */
@@ -111,7 +124,7 @@ export class Office {
     const a = this.agents.find((x) => x.id === id);
     if (a.path.length) return a.state === 'work' ? 'running to the desk' : 'walking';
     if (a.at === id) return a.state === 'work' ? 'working' : 'at the desk';
-    return a.at.startsWith('court') ? 'playing pickleball' : 'at the coffee shop';
+    return a.at.startsWith('court') ? 'playing pickleball' : a.at.startsWith('garden') ? 'watering the garden' : a.at.startsWith('cafe') ? 'at the coffee shop' : 'at a coffee station';
   }
 
   go(a, to) {
@@ -138,7 +151,7 @@ export class Office {
     }
     if (!this.hold && (this.nextBreak -= dt) <= 0) {
       for (const a of this.agents) a.hurry = false;
-      this.nextBreak = 18 + Math.random() * 10;
+      this.nextBreak = 34 + Math.random() * 12; // long enough to reach the garden and enjoy it
       const plan = breakPlan(this.agents.filter((a) => a.state === 'idle').map((a) => a.id));
       for (const a of this.agents) if (plan[a.id]) this.go(a, plan[a.id]);
     }
@@ -168,13 +181,14 @@ export class Office {
       const moving = a.path.length > 0;
       const rush = a.state === 'work' || a.hurry;
       a.court = !moving && a.at.startsWith('court');
-      a.cafe = !moving && a.at.startsWith('cafe');
+      a.garden = !moving && a.at.startsWith('garden') && a.at in REST;
+      a.cafe = !moving && !a.garden && a.at in REST;
       a.typing = Boolean(!moving && (a.state === 'work' || (a.hurry && a.at === a.id)));
-      if (!moving) a.face = a.court ? (a.x < NET ? Math.PI / 2 : -Math.PI / 2) : a.cafe ? Math.atan2(9.4 - a.x, 6.75 - a.y) : 0;
+      if (!moving) a.face = a.court ? (a.x < NET ? Math.PI / 2 : -Math.PI / 2) : a.cafe || a.garden ? Math.atan2(REST[a.at][0] - a.x, REST[a.at][1] - a.y) : 0;
       a.lift = still ? 0 : moving ? Math.abs(Math.sin(t * (rush ? 17 : 9) + i)) * 0.03 : a.typing ? Math.abs(Math.sin(t * 9 + i)) * 0.05 : a.court ? Math.abs(Math.sin(t * 5 + i)) * 0.06 : 0;
       a.lean = moving ? (rush ? 0.1 : 0.04) : 0;
-      a.mood = a.court || a.cafe ? 'happy' : moving && rush ? 'busy' : 'calm';
-      for (const c of ['court', 'typing']) a.tag.classList.toggle(c, a[c]);
+      a.mood = a.court || a.cafe || a.garden ? 'happy' : moving && rush ? 'busy' : 'calm';
+      for (const c of ['court', 'garden', 'typing']) a.tag.classList.toggle(c, a[c]);
       a.tag.classList.toggle('coffee', a.cafe);
     }
     this.scene?.draw(this.agents, this.shot, t, this.dt, still);

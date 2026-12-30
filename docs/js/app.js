@@ -38,6 +38,7 @@ function toast(text) {
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3800);
 }
 function bubble(agent, text, { warn = false, sources = [] } = {}) {
+  if (agent === 'me') office.grow(false); // back to the chat for the answer
   const box = el('div');
   if (agent !== 'me') box.append(el('b', { textContent: AGENTS[agent].name }));
   box.append(text);

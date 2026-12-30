@@ -1,6 +1,6 @@
 # AI Office
 
-A phone app with five AI agents in a living office. Say a title or topic and they make you a video. When they have no task, they get coffee or play pickleball. The office is a floating 3D island: drag to turn it 360°, pinch to zoom, tap a robot or its room to talk to it.
+A phone app with five AI agents in a living office. Say a title or topic and they make you a video. When they have no task, they get coffee at one of three stations, play pickleball, or water the garden. The office is a floating 3D island: drag to turn it 360°, pinch to zoom, tap a robot or its room to talk to it, or use the arrows button to fill the screen.
 
 | Agent | Job |
 |---|---|

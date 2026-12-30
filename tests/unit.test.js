@@ -102,7 +102,7 @@ test('istilo ng 2D: may sariling tapos na itsura, at itim at puti lang kapag hin
 });
 
 test('office: everyone can walk anywhere, and nobody shares a spot on break', () => {
-  const spots = ['sachi', 'nofie', 'cloud', 'bruno', 'oreo', 'cafe1', 'cafe2', 'cafe3', 'court1', 'court2', 'court3', 'court4'];
+  const spots = ['sachi', 'nofie', 'cloud', 'bruno', 'oreo', 'cafe1', 'cafe2', 'cafe3', 'station1', 'stand1', 'stand2', 'garden1', 'garden2', 'court1', 'court2', 'court3', 'court4'];
   for (const a of spots) for (const b of spots) { const p = route(a, b); assert.equal(p[0], a); assert.equal(p.at(-1), b); }
   for (let i = 0; i < 200; i++) {
     const free = spots.slice(0, 1 + (i % 5));

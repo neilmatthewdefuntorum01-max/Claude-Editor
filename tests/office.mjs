@@ -25,7 +25,11 @@ const turning = async () => {
     await side(1); // buong 360
     await page.mouse.move(60, 420); await page.mouse.down(); await page.mouse.move(300, 420, { steps: 8 }); await page.mouse.up();
     assert.equal(await page.inputValue('#say'), '', 'hindi tap ang paghila'); assert.ok(await page.locator('.floor.touched').count());
-    await page.locator('[data-agent=bruno]').click({ force: true }); assert.match(await page.locator('#toast').textContent(), /Bruno/);
+    await page.locator('[data-agent=bruno]').press('Enter'); // hindi pindot sa puwesto: naglalakad sila at nagkakapatong
+    assert.match(await page.locator('#toast').textContent(), /Bruno/);
+    const tall = () => page.locator('.floor').evaluate((f) => f.clientHeight); const small = await tall();
+    await page.click('.grow'); assert.ok(await tall() > small + 80, 'lumaki ang opisina'); assert.equal(await page.isVisible('#log'), false);
+    await page.fill('#say', 'hello'); await page.press('#say', 'Enter'); await page.waitForSelector('.msg.me'); assert.equal(await tall(), small, 'bumalik ang usapan pagka-send');
     assert.deepEqual(page.errors, []);
   } finally { await page.context().browser().close(); }
 };
