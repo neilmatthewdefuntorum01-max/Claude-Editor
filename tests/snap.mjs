@@ -21,7 +21,7 @@ try {
   await page.goto(`http://localhost:${server.address().port}/`);
   await page.waitForFunction(() => window.asked === 1, null, { timeout: 5000 });
   assert.equal(await page.locator('.tabs .mic').count(), 0, 'wala na ang mic sa gitna');
-  await page.waitForFunction(() => document.querySelectorAll('.walker.court, .walker.coffee').length >= 2, null, { timeout: 25000 });
+  await page.waitForFunction(() => [...document.querySelectorAll('.walker')].filter((w) => !/desk|: Going|Taking a walk/.test(w.getAttribute('aria-label'))).length >= 2, null, { timeout: 25000 });
   await page.screenshot({ path: `${root}out/snap-break.png` });
   await page.waitForFunction(() => /desks/.test(document.getElementById('toast').textContent), null, { timeout: 30000 });
   await page.waitForFunction(() => document.querySelectorAll('.walker.typing').length === 6, null, { timeout: 15000 });

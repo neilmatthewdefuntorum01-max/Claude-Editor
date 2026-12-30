@@ -13,6 +13,10 @@ A phone app with six AI agents in a living office. Say a title or topic and they
 
 Tap **Team chart** to see who does what and who is working.
 
+Tap **POV** to walk around the office yourself. You are a seventh robot, white with a top hat, that only you control: use the round pad (or W A S D) to walk and drag to look around. Walls and furniture stop you, and you can climb to the rooftop. Stand beside a bot and tap **Talk to** to open its panel. **See my bot** shows you from behind. The app never gives this robot any work. Walkable ground is read from the 3D model itself (`office3d/walk.js`).
+
+The app is made for a phone held sideways: the Android app stays in landscape, and a browser follows how you hold the phone.
+
 ## The “!” above a robot
 
 A robot that needs you shows a “!”: yellow for a question, green for work ready to approve, red for a problem. Tap it to approve, reply, or reject. The team waits for your answer, then continues, even if you closed the app in between. Sachi's “!” lists everyone's. You can also answer by typing or saying “approve”, or send any robot its own instruction from its panel.
@@ -184,6 +188,7 @@ node tests/snap.mjs  # finger snap, with a fake microphone
 npm run test:office # the 3D office: turning, taps, and no WebGL
 node tests/places.mjs # meeting room, cafeteria, rooftop, cinema and gym
 node tests/signin.mjs # Google sign-in that returns to the app, with mock services
+node tests/pov.mjs    # walking around as the owner, and the landscape layout
 node tests/board.mjs  # production board: tasks, reviews, knowledge, versions
 node tests/claude.mjs # claude.ai edition, with a mock account
 npm run vendor     # rebundle the Anthropic SDK

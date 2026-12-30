@@ -11,7 +11,7 @@
     <application android:label="AI Office" android:icon="@mipmap/icon" android:theme="@style/Office"
         android:allowBackup="false" android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
-            android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize"
+            android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

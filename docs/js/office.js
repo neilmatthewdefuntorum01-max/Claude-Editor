@@ -71,16 +71,18 @@ export function breakPlan(free, random = Math.random) {
 }
 
 export class Office {
-  constructor(host, onTap, onAlert, onPlace) {
-    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}<small></small></span><i></i></button><button type="button" class="bang" data-alert="${id}" hidden><b>!</b><em></em></button>`).join('') + '<button type="button" class="chat" aria-label="Chat with Sachi" aria-expanded="false" aria-controls="log composer"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="talk-on" d="M4 5h16v11H10l-5 4v-4H4z"/><path class="talk-off" d="M6 9l6 6 6-6"/></svg></button><button type="button" class="send" aria-label="Send the team somewhere" aria-expanded="false" aria-controls="places"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.400"/></svg></button><div class="places" id="places" hidden></div><p class="said" aria-hidden="true" hidden></p><p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
+  constructor(host, onTap, onAlert, onPlace, onWalk = () => {}) {
+    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}<small></small></span><i></i></button><button type="button" class="bang" data-alert="${id}" hidden><b>!</b><em></em></button>`).join('') + '<button type="button" class="chat" aria-label="Chat with Sachi" aria-expanded="false" aria-controls="log composer"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="talk-on" d="M4 5h16v11H10l-5 4v-4H4z"/><path class="talk-off" d="M6 9l6 6 6-6"/></svg></button><button type="button" class="send" aria-label="Send the team somewhere" aria-expanded="false" aria-controls="places"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.400"/></svg></button><div class="places" id="places" hidden></div><span class="you" hidden>You</span><div class="walk" hidden><div class="walk-top"><button type="button" data-walk="third" aria-pressed="false">See my bot</button></div><button type="button" class="near" hidden></button><div class="stick" aria-hidden="true"><i></i></div></div><p class="said" aria-hidden="true" hidden></p><p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
     this.host = host;
     this.board = new Chart(host, onTap, onAlert);
     this.agents = Object.keys(AGENTS).map((id, i) => ({ id, x: NODES[id][0], y: NODES[id][1], h: 0, at: id, path: [], state: 'idle', face: 0, swing: 0, phase: i * 1.1, tag: host.querySelector(`[data-agent=${id}]`), bang: host.querySelector(`[data-alert=${id}]`) }));
     for (const a of this.agents) a.note = a.tag.querySelector('small');
     this.menu(onPlace);
+    this.owner = { id: 'owner', x: 15.1, y: 10.3, h: 0, yaw: -Math.PI / 2, pitch: -0.12, third: false, at: 'owner', path: [], act: '', game: '', mood: 'happy', face: -Math.PI / 2, swing: 0, lift: 0, lean: 0, phase: 7, tag: host.querySelector('.you') };
+    this.walking = false; this.push = [0, 0]; this.keys = new Set(); this.met = {}; this.legs(onAlert, onWalk);
     this.chatting = host.querySelector('.chat');
     this.chatting.addEventListener('click', (e) => { e.stopPropagation(); this.chat(!host.classList.contains('small')); });
-    host.addEventListener('click', (e) => { const call = e.target.closest('[data-alert]'); if (call) { onAlert(call.dataset.alert); return; } const id = e.target.closest('[data-agent]')?.dataset.agent || this.room(e); if (id) { onTap(id); return; } const place = this.place(e); if (place) onPlace(place); });
+    host.addEventListener('click', (e) => { const call = e.target.closest('[data-alert]'); if (call) { onAlert(call.dataset.alert); return; } const bot = e.target.closest('[data-agent]')?.dataset.agent; if (this.walking) { if (bot) onAlert(bot); return; } const id = bot || this.room(e); if (id) { onTap(id); return; } const place = this.place(e); if (place) onPlace(place); });
     this.still = matchMedia('(prefers-reduced-motion: reduce)');
     this.nextBreak = 2.5; // everyone starts at the desk, then goes on break
     this.rally = null;
@@ -101,7 +103,7 @@ export class Office {
       const [{ openOffice }, glb] = await Promise.all([import('../vendor/office3d.js'), fetch('art/office.glb').then((r) => { if (!r.ok) throw new Error(`office.glb: ${r.status}`); return r.arrayBuffer(); })]);
       this.scene = await openOffice(this.host, glb, Object.keys(AGENTS));
       this.scene.film = () => this.film?.(); if (this.board2) this.scene.notes(this.board2);
-      this.host.classList.add('ready');
+      this.host.classList.add('ready'); this.onReady?.();
     } catch (e) { console.warn('3D office:', e); this.host.classList.add('flat'); } // no WebGL: the team stands in a row
   }
 
@@ -119,8 +121,54 @@ export class Office {
     }
   }
 
+  /* ---------- POV: the user walks around as the owner ---------- */
+  legs(onTalk, onWalk) {
+    const { host } = this; const q = (s) => host.querySelector(s); this.onWalk = onWalk; const stick = q('.stick'); const knob = stick.firstElementChild; let finger = null;
+    const hush = (n) => { for (const type of ['pointerdown', 'wheel', 'click']) n.addEventListener(type, (e) => e.stopPropagation()); };
+    q('[data-walk=third]').addEventListener('click', (e) => { this.owner.third = !this.owner.third; e.currentTarget.setAttribute('aria-pressed', this.owner.third); e.currentTarget.textContent = this.owner.third ? 'My eyes' : 'See my bot'; });
+    q('.near').addEventListener('click', () => { if (this.beside) onTalk(this.beside.id); });
+    const lean = (e) => { const r = stick.getBoundingClientRect(); const max = r.width / 2 - 14; let x = e.clientX - r.left - r.width / 2; let y = e.clientY - r.top - r.height / 2; const l = Math.hypot(x, y); if (l > max) { x *= max / l; y *= max / l; } knob.style.transform = `translate(${x}px,${y}px)`; this.push = l < 7 ? [0, 0] : [x / max, -y / max]; };
+    this.rest0 = () => { finger = null; this.push = [0, 0]; this.keys.clear(); knob.style.transform = ''; };
+    stick.addEventListener('pointerdown', (e) => { finger = e.pointerId; try { stick.setPointerCapture(finger); } catch { /* the finger is already up */ } lean(e); });
+    stick.addEventListener('pointermove', (e) => { if (e.pointerId === finger) lean(e); });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(type, (e) => { if (e.pointerId === finger) this.rest0(); });
+    for (const n of [q('.walk-top'), q('.near'), stick]) hush(n);
+    const KEYS = { ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'tl', ArrowRight: 'tr', KeyA: 'l', KeyD: 'r' };
+    addEventListener('keydown', (e) => {
+      if (!this.walking || !host.offsetParent || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if (e.key === 'Escape') { this.walk(false); return; }
+      if (KEYS[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); this.keys.add(KEYS[e.code]); }
+    });
+    addEventListener('keyup', (e) => this.keys.delete(KEYS[e.code])); addEventListener('blur', () => this.rest0());
+  }
+
+  walk(on) {
+    if (on === this.walking || (on && !this.scene)) return;
+    this.walking = on; this.rest0(); this.beside = null; this.host.querySelector('.near').hidden = true;
+    this.host.classList.toggle('walking', on); this.host.querySelector('.walk').hidden = !on; this.shown = true; this.scene.pov(on ? this.owner : null);
+    if (on) this.scene.view.touched = true;
+    this.onWalk(on);
+  }
+
+  /** Moves the owner; walls and furniture stop them, but they slide along instead of sticking. */
+  stride(dt) {
+    const o = this.owner; const k = this.keys; const has = (n) => (k.has(n) ? 1 : 0); o.yaw += (has('tl') - has('tr')) * 2.1 * dt;
+    let [side, ahead] = this.push; side += has('r') - has('l'); ahead += has('f') - has('b'); const l = Math.hypot(side, ahead); const go = Math.min(1, l) * 3 * dt; const moving = go > 1e-4; o.path = moving ? ['walk'] : [];
+    if (moving) {
+      const dx = ((Math.sin(o.yaw) * ahead - Math.cos(o.yaw) * side) / l) * go; const dy = ((Math.cos(o.yaw) * ahead + Math.sin(o.yaw) * side) / l) * go;
+      const free = (x, y) => { const h = this.scene.stand(x, y, o.floor ?? o.h); return h === null || this.agents.some((a) => { const d = Math.hypot(a.x - x, a.y - y); return d < 0.62 && d < Math.hypot(a.x - o.x, a.y - o.y); }) ? null : h; };
+      for (let left = Math.ceil(go / 0.08), n = left; left > 0; left--) for (const [mx, my] of [[dx / n, dy / n], [dx / n, 0], [0, dy / n]]) { const h = mx || my ? free(o.x + mx, o.y + my) : null; if (h !== null) { o.x += mx; o.y += my; o.floor = h; break; } }
+      o.face = o.third ? Math.atan2(dx, dy) : o.yaw;
+    } else if (!o.third) o.face = o.yaw;
+    o.h += ((o.floor ?? 0) - o.h) * (1 - Math.exp(-12 * dt)); o.lean = moving && o.third ? 0.13 : 0;
+    // Whoever is beside the owner says hello and can be talked to
+    const [near] = this.agents.map((a) => [a, Math.hypot(a.x - o.x, a.y - o.y) + Math.abs(a.h - o.h)]).filter(([, d]) => d < 2.3).sort((a, b) => a[1] - b[1]); const a = near?.[0] || null;
+    if (a !== this.beside) { this.beside = a; const b = this.host.querySelector('.near'); b.hidden = !a; if (a) b.textContent = `Talk to ${AGENTS[a.id].name}`; }
+    if (a && !this.talk && !this.meeting && this.t > (this.met[a.id] || 0)) { this.met[a.id] = this.t + 45; this.speak(a.id, !a.bang.hidden ? 'Boss, I need your answer.' : a.state === 'work' ? "I'm on it, boss!" : 'Hi, boss!', 2.6); this.talk.to = o; }
+  }
+
   /** The team chart in place of the 3D office. */
-  chart(on) { this.host.classList.toggle('charted', on); if (on) this.board.wire(); }
+  chart(on) { if (on) this.walk(false); this.host.classList.toggle('charted', on); if (on) this.board.wire(); }
 
   /** The round button that lists the places. */
   menu(onPlace) {
@@ -234,6 +282,7 @@ export class Office {
       const plan = breakPlan(this.agents.filter((a) => a.state === 'idle').map((a) => a.id));
       for (const a of this.agents) if (plan[a.id]) this.go(a, plan[a.id]);
     }
+    if (this.walking) this.stride(dt);
     this.play(dt);
     this.confer(dt);
     this.chatter(dt);
@@ -299,6 +348,7 @@ export class Office {
       a.typing = Boolean(!moving && (a.state === 'work' || (a.hurry && a.at === a.id)));
       if (!moving) { const look = spot?.look || REST[a.at]; a.face = a.court ? (a.x < NET ? Math.PI / 2 : -Math.PI / 2) : look && a.at !== a.id ? Math.atan2(look[0] - a.x, look[1] - a.y) : 0; }
       if (this.talk && !moving && !['watch', 'run', 'lift', 'ball', 'sit', 'lead'].includes(a.act) && !a.court && !a.game) { const other = this.talk.to === a ? this.talk.a : this.talk.a === a ? this.talk.to : null; if (other) a.face = Math.atan2(other.x - a.x, other.y - a.y); }
+      if (this.beside === a && !moving && a.state === 'idle' && !a.act && !a.court && !a.game) a.face = Math.atan2(this.owner.x - a.x, this.owner.y - a.y); // looks at the boss
       const beat = { run: [11, 0.1], lift: [2, 0.02], box: [6, 0.05], ball: [4, 0.22], curl: [3, 0.03] }[a.act];
       a.lift = still ? 0 : a.typing ? Math.abs(Math.sin(t * 9 + i)) * 0.05 : beat ? Math.abs(Math.sin(t * beat[0] + i)) * beat[1] : a.court || a.game ? Math.abs(Math.sin(t * 5 + i)) * 0.06 : 0;
       a.lean = moving ? (rush ? 0.24 : 0.13) : a.act === 'run' ? 0.17 : 0;
@@ -307,7 +357,8 @@ export class Office {
       for (const c of ['court', 'garden', 'typing']) a.tag.classList.toggle(c, a[c]);
       a.tag.classList.toggle('coffee', a.cafe);
     }
-    if (!this.host.classList.contains('charted')) this.scene?.draw(this.agents, this.shot, t, this.dt, still);
+    if (!this.host.classList.contains('charted')) this.scene?.draw(this.shown ? [...this.agents, this.owner] : this.agents, this.shot, t, this.dt, still);
+    if (this.scene) { for (const a of this.agents) for (const n of [a.tag, a.bang]) n.classList.toggle('unseen', Boolean(a.unseen)); this.owner.tag.hidden = !this.shown || Boolean(this.owner.unseen); this.host.querySelector('.said').classList.toggle('unseen', Boolean(this.talk?.a.unseen)); }
     for (const a of this.agents) if (!a.bang.hidden && this.scene) a.bang.style.transform = `${a.tag.style.transform} translateY(-34px)`; // just above the name
     if (this.talk && this.scene) this.host.querySelector('.said').style.transform = `${this.talk.a.tag.style.transform} translateY(-34px)`;
   }

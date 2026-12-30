@@ -93,7 +93,7 @@ const office = new Office($('floor'), (id) => {
   office.chat(true);
   $('say').value = a.starter;
   $('say').focus({ preventScroll: true });
-}, (id) => panel.open(id), (id) => goTo(id));
+}, (id) => panel.open(id), (id) => goTo(id), (on) => { $('pov-toggle').setAttribute('aria-pressed', on); $('pov-toggle').textContent = on ? 'Exit' : 'POV'; $('pov-toggle').setAttribute('aria-label', on ? 'Stop walking around' : 'Walk around as the owner'); if (on) toast('You are the owner. Use the round pad to walk and drag to look around.'); });
 office.film = () => (player.playing ? player.canvas : null); // the cinema shows the user's video while it plays
 
 /** What each worker says in a meeting: the real state of the project, never a guess. */
@@ -139,6 +139,8 @@ function showChart(on) {
   $('chart-toggle').textContent = on ? '3D office' : 'Team chart';
 }
 $('chart-toggle').onclick = () => { settings.chart = !settings.chart; saveSettings(settings); showChart(settings.chart); };
+office.onReady = () => { $('pov-toggle').hidden = false; }; // only with the 3D office
+$('pov-toggle').onclick = () => { if (settings.chart) { settings.chart = false; saveSettings(settings); showChart(false); } office.walk(!office.walking); };
 showChart(Boolean(settings.chart));
 
 function show(view) {
@@ -713,7 +715,7 @@ const openBoards = new WeakSet();
 function shotEditor(s, i) {
   const { shot } = s;
   const pick = (label, map, value, set) => {
-    const sel = el('select', { ariaLabel: `${label}, scene ${i + 1}`, onchange: () => { set(sel.value); changed(); } }, ...Object.entries(map).map(([k, v]) => el('option', { value: k, textContent: v.name || v })));
+    const sel = el('select', { ariaLabel: `${label}, scene ${i + 1}`, onchange: () => { openBoards.add(s); set(sel.value); changed(); } }, ...Object.entries(map).map(([k, v]) => el('option', { value: k, textContent: v.name || v })));
     sel.value = value;
     return el('label', {}, label, sel);
   };

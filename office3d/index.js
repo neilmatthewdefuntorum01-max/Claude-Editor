@@ -4,10 +4,11 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import LIT from './lights.json';
 import PLAY from './games.json';
 import EAST from './places.json';
+import { footprint } from './walk.js';
 import { arcade, film, race, slides, whiteboard } from './screens.js';
 import { ROOMS, ROOM } from '../docs/js/office-map.js';
 
-const COLOR = { sachi: '#f2b632', nofie: '#4b86dc', cloud: '#8f5fd6', bruno: '#ee7343', oreo: '#e8629b', tofu: '#35a56c' };
+const COLOR = { sachi: '#f2b632', nofie: '#4b86dc', cloud: '#8f5fd6', bruno: '#ee7343', oreo: '#e8629b', tofu: '#35a56c', owner: '#eef0f4' };
 const FLOOR = 0.06;
 const MAP = [22.8, 35.6]; // metres, as built in tools/blender/office
 const HALF = [MAP[0] / 2 + 1.1, MAP[1] / 2 + 0.6]; // the island with its grass edge
@@ -76,10 +77,16 @@ export async function openOffice(host, glb, ids) {
   for (const id of ids) { const s = part[`screen-${id}`]; s.castShadow = false; place.add(s); screens[id] = s.material; }
 
   const bots = {}; const dark = new THREE.MeshBasicMaterial({ map: glow(64, [[0, 'rgba(0,0,0,.62)'], [0.55, 'rgba(0,0,0,.5)'], [1, 'rgba(0,0,0,0)']]), transparent: true, depthWrite: false }); // the soft shadow under a floating robot
-  for (const id of ids) {
+  /** The owner's robot is white, with a top hat nobody else wears. */
+  const hat = () => {
+    const g = new THREE.Group(); const top = new THREE.Box3().setFromObject(part.body).max.y; const black = new THREE.MeshStandardMaterial({ color: '#15171c', roughness: 0.55 }); const gold = new THREE.MeshStandardMaterial({ color: '#f2b632', roughness: 0.35, metalness: 0.3 });
+    for (const [r, h, y, m] of [[0.36, 0.04, 0.02, black], [0.23, 0.34, 0.2, black], [0.237, 0.07, 0.08, gold]]) { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 28), m); o.position.y = top + y - 0.02; o.castShadow = true; g.add(o); }
+    return g;
+  };
+  for (const id of [...ids, 'owner']) {
     const bot = new THREE.Group(); const body = new THREE.Group(); const arm = new THREE.Group(); const cup = part.cup.clone(); const paddle = part.paddle.clone(); const can = part.can.clone(); const pad = part.pad.clone(); const remote = part.remote.clone(); const held = Object.fromEntries(['snack', 'soda', 'popcorn', 'barbell'].map((n) => [n, part[n].clone()])); const skins = new Map();
     const add = (to, name) => { const o = part[name].clone(); to.add(o); return o; };
-    add(body, 'body'); add(body, `top-${id}`);
+    add(body, 'body'); if (id === 'owner') body.add(hat()); else add(body, `top-${id}`);
     const moods = Object.fromEntries(['calm', 'happy', 'busy', 'shut'].map((m) => [m, add(body, `mood-${m}`)]));
     const hand = part.arm.clone(); arm.add(hand, paddle); arm.position.set(0.62, 0.86, 0.12); cup.position.set(0.62, 0.86 - 0.36 * Math.cos(1.25) + 0.1, 0.12 + 0.36 * Math.sin(1.25)); can.position.copy(cup.position).y -= 0.12; for (const o of [pad, remote]) o.position.set(0, 0.62, 0.74); body.add(arm, cup, can, pad, remote);
     // for the cafeteria, the cinema and the gym: a left arm, dumbbells and gloves on both hands, and what they eat or lift
@@ -90,7 +97,7 @@ export async function openOffice(host, glb, ids) {
     bot.add(body); bot.scale.setScalar(0.84);
     bot.traverse((o) => { if (o.isMesh && o.material.name === 'skin') { if (!skins.has(o.material)) { const m = o.material.clone(); m.color.set(COLOR[id]); skins.set(o.material, m); } o.material = skins.get(o.material); } });
     const spot = new THREE.Mesh(new THREE.CircleGeometry(0.62, 32), dark); spot.rotation.x = -Math.PI / 2; bot.add(spot);
-    place.add(bot); bots[id] = { bot, body, spot, left, pairs, held, arm, cup, can, pad, remote, paddle, moods, turn: 0 };
+    bot.visible = id !== 'owner'; place.add(bot); bots[id] = { bot, body, spot, left, pairs, held, arm, cup, can, pad, remote, paddle, moods, turn: 0 };
   }
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), new THREE.MeshStandardMaterial({ color: '#e6ff3f', emissive: '#7d8c10', roughness: 0.6 })); ball.castShadow = true; place.add(ball);
 
@@ -153,16 +160,19 @@ export async function openOffice(host, glb, ids) {
 
   // Looking around
   const view = { yaw: -0.2, pitch: 0.92, zoom: 0.93, spin: 0, x: 0, y: 0, touched: false };
+  let pov = null; let map = null; const eye = new THREE.Vector3(); const aim = new THREE.Vector3(); // walking as the owner
   const fingers = new Map(); let moved = 0; let gap = 0;
-  const turn = (dx, dy) => { view.yaw -= dx * 0.0085; view.pitch = clamp(view.pitch + dy * 0.006, 0.12, 1.45); };
-  const zoom = (k) => { view.zoom = clamp(view.zoom * k, 0.15, 1.25); if (view.zoom >= 1) view.x = view.y = 0; view.goal = null; };
+  const turn = (dx, dy) => { if (pov) { pov.yaw -= dx * 0.0062; pov.pitch = clamp(pov.pitch - dy * 0.005, -1.1, 0.9); return; } view.yaw -= dx * 0.0085; view.pitch = clamp(view.pitch + dy * 0.006, 0.12, 1.45); };
+  const zoom = (k) => { if (pov) return; view.zoom = clamp(view.zoom * k, 0.15, 1.25); if (view.zoom >= 1) view.x = view.y = 0; view.goal = null; };
   const touched = () => { view.touched = true; host.classList.add('touched'); };
-  host.addEventListener('pointerdown', (e) => { if (!fingers.size) moved = 0; fingers.set(e.pointerId, [e.clientX, e.clientY]); view.spin = 0; view.goal = null; gap = 0; });
+  host.addEventListener('pointerdown', () => { if (!fingers.size) moved = 0; }, true); // also for the buttons on top, which keep the press to themselves
+  host.addEventListener('pointerdown', (e) => { fingers.set(e.pointerId, [e.clientX, e.clientY]); view.spin = 0; view.goal = null; gap = 0; });
   addEventListener('pointermove', (e) => {
     const f = fingers.get(e.pointerId); if (!f) return;
     const dx = e.clientX - f[0]; const dy = e.clientY - f[1]; moved += Math.abs(dx) + Math.abs(dy); fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (moved < 7) return;
     touched();
+    if (pov) { turn(dx, dy); return; }
     if (fingers.size === 1) { turn(dx, dy); view.spin = clamp(-dx * 0.0085 * 60, -6, 6); return; }
     const [a, b] = [...fingers.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap && d) zoom(gap / d); gap = d;
     const s = (view.zoom * 22) / host.clientHeight; const reach = 18 * (1 - view.zoom); const up = -dy * s / Math.max(0.35, Math.sin(view.pitch)); // the ground follows the fingers
@@ -172,17 +182,29 @@ export async function openOffice(host, glb, ids) {
   addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
   host.addEventListener('click', (e) => { if (moved >= 7 && e.detail) { e.stopPropagation(); e.preventDefault(); } }, true); // a drag is not a tap
   host.addEventListener('wheel', (e) => { e.preventDefault(); touched(); zoom(1 + clamp(e.deltaY, -80, 80) * 0.002); }, { passive: false });
-  canvas.addEventListener('keydown', (e) => { const k = { ArrowLeft: [-22, 0], ArrowRight: [22, 0], ArrowUp: [0, 18], ArrowDown: [0, -18] }[e.key]; if (k) { e.preventDefault(); touched(); turn(...k); } else if (e.key === '+' || e.key === '-') { touched(); zoom(e.key === '+' ? 0.88 : 1.14); } });
+  canvas.addEventListener('keydown', (e) => { if (pov) return; const k = { ArrowLeft: [-22, 0], ArrowRight: [22, 0], ArrowUp: [0, 18], ArrowDown: [0, -18] }[e.key]; if (k) { e.preventDefault(); touched(); turn(...k); } else if (e.key === '+' || e.key === '-') { touched(); zoom(e.key === '+' ? 0.88 : 1.14); } });
 
   // A slow phone gets fewer pixels first, then shadows that stay still
   let slow = 0; let ease = 0; let frame = 0;
   const lighten = (dt) => { slow = dt > 0.06 ? slow + 1 : Math.max(0, slow - 1); if (slow < 15 || ease > 1) return; slow = 0; ease += 1; if (ease === 1) { gl.setPixelRatio(1); size(); } };
-  const size = () => { const w = host.clientWidth; const h = host.clientHeight; if (w && h) { gl.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); } };
+  let across = null; // on a wide screen the island lies across it, with the city behind
+  const size = () => { const w = host.clientWidth; const h = host.clientHeight; if (w && h) { gl.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); const now = w > h; if (now !== across) { across = now; Object.assign(view, now ? { yaw: -Math.PI / 2 + 0.12, pitch: 0.86, zoom: 0.92 } : { yaw: -0.2, pitch: 0.92, zoom: 0.93 }, { x: 0, y: 0, spin: 0, goal: null }); } } };
   new ResizeObserver(size).observe(host); size();
   const ray = new THREE.Raycaster(); const p = new THREE.Vector3(); const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
+  /** Read once, the first time the owner goes for a walk. */
+  const ground = () => {
+    if (map) return map;
+    const { y } = walls.scale; const low = walls.position.y; walls.scale.y = 1; walls.position.y = 0; island.updateMatrixWorld(true); const back = place.matrixWorld.clone().invert(); const parts = [];
+    for (const o of [office, walls]) o.traverse((mesh) => { if (mesh.isMesh && !mesh.material.map?.isCanvasTexture) parts.push({ mesh, matrix: back.clone().multiply(mesh.matrixWorld) }); });
+    walls.scale.y = y; walls.position.y = low; map = footprint(parts, FLOOR, MAP); return map;
+  };
   return {
     view, film: null,
+    /** The owner's eyes: { x, y, h, yaw, pitch, third }, or null for the view from above. */
+    pov(owner) { pov = owner; if (owner) ground(); fingers.clear(); view.spin = 0; camera.near = owner ? 0.08 : 1; camera.updateProjectionMatrix(); canvas.setAttribute('aria-label', owner ? 'The office through your eyes. Arrow keys to walk, drag to look around, Escape to leave.' : 'The office in 3D. Drag or use the arrow keys to turn it, pinch to zoom.'); },
+    /** The floor height where someone can stand, or null. */
+    stand(x, z, h) { return ground().stand(x, z, h); },
     /** Glides to a spot on the map, in metres. */
     look(x, z) { touched(); view.spin = 0; view.goal = [x - MAP[0] / 2, z - MAP[1] / 2, 0.33]; },
     slide(meeting) { talk.art.draw(meeting); talk.map.needsUpdate = true; },
@@ -197,17 +219,29 @@ export async function openOffice(host, glb, ids) {
       if (!fingers.size) { view.yaw += view.spin * dt; view.spin *= Math.exp(-3 * dt); }
       if (view.goal) { const k = still ? 1 : 1 - Math.exp(-3.2 * dt); const [x, y, z] = view.goal; view.x += (x - view.x) * k; view.y += (y - view.y) * k; view.zoom += (z - view.zoom) * k; if (Math.abs(z - view.zoom) + Math.hypot(x - view.x, y - view.y) < 0.02) view.goal = null; }
       const yaw = view.yaw + (view.touched || still ? 0 : Math.sin(t * 0.35) * 0.16);
-      island.position.y = still ? 0 : Math.sin(t * 0.9) * 0.22; island.rotation.z = still ? 0 : Math.sin(t * 0.6) * 0.012; under.material.opacity = 1 - island.position.y * 0.5;
+      island.position.y = still ? 0 : Math.sin(t * 0.9) * 0.22; island.rotation.z = still ? 0 : Math.sin(t * 0.6) * 0.012; if (pov) { island.position.y = 0; island.rotation.z = 0; } under.material.opacity = 1 - island.position.y * 0.5;
       const half = Math.tan((FOV * Math.PI) / 360); const cp = Math.cos(view.pitch);
       // Stand just far enough back for the whole island, whichever side faces us
       const c = Math.abs(Math.cos(yaw)); const n = Math.abs(Math.sin(yaw)); const wide = HALF[0] * c + HALF[1] * n; const deep = HALF[0] * n + HALF[1] * c;
-      const d = (Math.max(wide / camera.aspect, deep * Math.sin(view.pitch) + 2.2) / half + deep * cp * 0.62) * view.zoom; const look = [view.x, -0.6 * Math.min(1, view.zoom) * cp, view.y];
-      camera.position.set(look[0] + Math.sin(yaw) * cp * d, look[1] + Math.sin(view.pitch) * d, look[2] + Math.cos(yaw) * cp * d); camera.lookAt(...look); camera.updateMatrixWorld(); stars.position.copy(camera.position); night.bob.value = island.position.y;
+      const d = (Math.max(wide / camera.aspect, deep * Math.sin(view.pitch) + 2.2) / half + deep * cp * 0.62) * view.zoom * (across && camera.aspect < 1.5 ? 1.12 : 1); const look = [view.x, -0.6 * Math.min(1, view.zoom) * cp, view.y];
+      camera.position.set(look[0] + Math.sin(yaw) * cp * d, look[1] + Math.sin(view.pitch) * d, look[2] + Math.cos(yaw) * cp * d); camera.lookAt(...look);
+      const wide2 = pov ? (camera.aspect < 1 ? 74 : 52) : FOV; if (camera.fov !== wide2) { camera.fov = wide2; camera.updateProjectionMatrix(); }
+      if (pov) {
+        const f = Math.cos(pov.pitch); aim.set(Math.sin(pov.yaw) * f, Math.sin(pov.pitch), Math.cos(pov.yaw) * f); eye.set(pov.x, FLOOR + pov.h + 1.32, pov.y);
+        if (pov.third) { // behind the robot, but never through a wall
+          eye.y += 0.45; let far = 0.6; const down = Math.min(aim.y, 0.25) - 0.2;
+          while (far < 3.2 && !map.solid(eye.x - aim.x * (far + 0.25), eye.z - aim.z * (far + 0.25), eye.y - down * (far + 0.25) - FLOOR)) far += 0.1;
+          aim.y = down; eye.addScaledVector(aim, -far);
+        }
+        place.localToWorld(eye); camera.position.copy(eye); camera.lookAt(eye.add(aim));
+      }
+      camera.updateMatrixWorld(); stars.position.copy(camera.position); night.bob.value = island.position.y;
       // Seen from behind, the tall walls sink so you still see inside
-      const up = Math.cos(yaw) > -0.12 ? 1 : 0.05; walls.scale.y += (up - walls.scale.y) * (still ? 1 : 1 - Math.exp(-9 * dt)); walls.position.y = FLOOR * (1 - walls.scale.y);
+      const up = pov || Math.cos(yaw) > -0.12 ? 1 : 0.05; walls.scale.y += (up - walls.scale.y) * (still ? 1 : 1 - Math.exp(-9 * dt)); walls.position.y = FLOOR * (1 - walls.scale.y);
       island.updateMatrixWorld();
       for (const a of agents) {
-        const b = bots[a.id]; b.turn = still ? a.face : toward(b.turn, a.face, 1 - Math.exp(-10 * dt));
+        const b = bots[a.id]; const far = pov ? Math.hypot(a.x - pov.x, a.y - pov.y) : 1; b.bot.visible = !pov || (a === pov ? pov.third : far > 0.5); // not from inside a robot
+        b.turn = still ? a.face : toward(b.turn, a.face, 1 - Math.exp(-10 * dt));
         b.bot.position.set(a.x, FLOOR + a.h, a.y); b.bot.rotation.y = b.turn; const seated = ['sit', 'watch', 'eat', 'drink', 'rest'].includes(a.act);
         const up = (seated ? 0.3 : 0.36) + a.lift + (still ? 0 : Math.sin(t * 2.1 + a.phase) * (seated ? 0.012 : 0.07)); b.body.position.y = up; b.spot.position.y = 0.03; b.spot.scale.setScalar(1.18 - up * 0.5); b.body.rotation.x = a.lean;
         const shut = a.mood === 'calm' && !still && (t + a.x) % 4.4 < 0.13;
@@ -224,8 +258,8 @@ export async function openOffice(host, glb, ids) {
           b.arm.rotation.x = r1; b.left.rotation.x = l1;
         }
         b.arm.rotation.z = bite * -0.5; b.arm.position.z = a.act === 'box' && !still ? 0.12 + Math.max(0, Math.sin(beat * 6)) * 0.3 : 0.12; b.left.position.z = a.act === 'box' && !still ? 0.12 + Math.max(0, -Math.sin(beat * 6)) * 0.3 : 0.12;
-        screens[a.id].emissiveIntensity = a.typing ? 1.25 : 0.45;
-        p.set(a.x, 1.92 + a.h, a.y); place.localToWorld(p).project(camera);
+        if (screens[a.id]) screens[a.id].emissiveIntensity = a.typing ? 1.25 : 0.45;
+        p.set(a.x, 1.92 + a.h, a.y); place.localToWorld(p).project(camera); a.unseen = p.z > 1 || (pov && (a === pov ? !pov.third : far > 9));
         a.tag.style.transform = `translate(${(((p.x + 1) / 2) * host.clientWidth).toFixed(1)}px,${(((1 - p.y) / 2) * host.clientHeight).toFixed(1)}px) translate(-50%,-100%)`; a.tag.style.zIndex = Math.round((1 - p.z) * 1e4);
       }
       const busy = (at) => agents.some((a) => a.game && a.at.startsWith(at));
