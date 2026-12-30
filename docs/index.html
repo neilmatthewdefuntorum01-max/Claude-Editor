@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>AI Office</title>
 <meta name="description" content="Six AI agents that turn your voice into a video.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src blob:; connect-src 'self' blob: https://api.anthropic.com https://generativelanguage.googleapis.com https://api.groq.com https://openrouter.ai https://*.wikipedia.org https://*.wikimedia.org https://api.openverse.org https://api.pexels.com https://images.pexels.com https://videos.pexels.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src blob:; connect-src 'self' blob: https://api.anthropic.com https://generativelanguage.googleapis.com https://api.groq.com https://openrouter.ai https://api.elevenlabs.io https://api.us.elevenlabs.io https://*.wikipedia.org https://*.wikimedia.org https://api.openverse.org https://api.pexels.com https://images.pexels.com https://videos.pexels.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -60,7 +60,7 @@
         <label>Music volume<input id="music-vol" type="range" min="0" max="1" step="0.05"></label>
       </div>
       <div class="chips"><label class="btn alt">Music<input id="music" type="file" accept="audio/*" hidden></label><button id="music-off" class="btn alt" hidden>Remove music</button><button id="fill" class="btn alt">Fill missing visuals</button></div>
-      <div id="eleven" class="card stack home">
+      <div id="eleven" class="card stack">
         <h3>ElevenLabs voice</h3>
         <label id="eleven-voice-box" hidden>Narrator<select id="eleven-voice"></select></label>
         <button id="eleven-go" class="btn wide">Connect ElevenLabs</button>
@@ -109,12 +109,22 @@
   </section>
 
   <section id="v-connect" class="view" hidden>
-    <header class="top"><h2>Connect Claude and ElevenLabs</h2><p>Use your own accounts. No API keys.</p></header>
-    <a id="plan" class="btn link" href="https://claude.ai/artifact/QsPU32j44XtX1KLLUw2wYF" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.800 10.200H12v3.900h5.600c-.5 2.600-2.700 4-5.600 4a6.100 6.100 0 0 1 0-12.200c1.500 0 2.900.5 3.900 1.500l2.900-2.900A10.100 10.100 0 1 0 12 22.100c5.800 0 9.900-4.100 9.900-9.900 0-.7 0-1.300-.1-2z"/></svg>Connect Claude with Google</a>
-    <p class="hint center">The brain. Needs a paid Claude plan (Pro or Max).</p>
-    <a id="plan-voice" class="btn link" href="https://claude.ai/artifact/QsPU32j44XtX1KLLUw2wYF#elevenlabs" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h3.500v18H7zm6.500 0H17v18h-3.500z"/></svg>Connect ElevenLabs with Google</a>
-    <p class="hint center">The voice. Works in your office on Claude and uses your ElevenLabs credits.</p>
-    <ol class="steps"><li>Tap the button. Claude opens.</li><li>If you aren't signed in, choose <b>Continue with Google</b>.</li><li>Pick the Gmail that has your Claude subscription, and allow access.</li><li>Your office opens there and works on your plan.</li><li>For the voice, tap <b>Connect ElevenLabs</b> there and choose Google again if it asks you to sign in.</li></ol>
+    <header class="top"><h2>Connect your accounts</h2><p>Sign in with Google. No API keys.</p></header>
+    <p id="signin-msg" class="hint" role="status"></p>
+    <div class="card stack">
+      <h3>Team brain</h3>
+      <p id="brain-note" class="hint"></p>
+      <label id="brain-model-box" hidden>Model<select id="brain-model"></select></label>
+      <button id="brain-in" class="btn link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.800 10.200H12v3.900h5.600c-.5 2.600-2.700 4-5.600 4a6.100 6.100 0 0 1 0-12.200c1.500 0 2.900.5 3.900 1.500l2.900-2.900A10.100 10.100 0 1 0 12 22.100c5.800 0 9.900-4.100 9.900-9.900 0-.7 0-1.300-.1-2z"/></svg><span>Connect the brain with Google</span></button>
+      <button id="brain-out" class="btn alt wide" hidden>Disconnect</button>
+    </div>
+    <div class="card stack">
+      <h3>Narrator voice</h3>
+      <p id="voice-note" class="hint"></p>
+      <button id="voice-in" class="btn link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h3.500v18H7zm6.500 0H17v18h-3.500z"/></svg><span>Connect ElevenLabs with Google</span></button>
+      <button id="voice-out" class="btn alt wide" hidden>Disconnect</button>
+    </div>
+    <ol class="steps"><li>Tap a button. The sign-in page opens.</li><li>Choose <b>Google</b>, then pick your Gmail.</li><li>Tap <b>Authorize</b>. You come straight back to AI Office.</li></ol>
   </section>
 </main>
 
@@ -149,7 +159,7 @@
 <dialog id="settings">
   <form method="dialog">
     <h2>Settings</h2>
-    <p class="hint away">Have a Claude plan? <a href="https://claude.ai/artifact/QsPU32j44XtX1KLLUw2wYF" target="_blank" rel="noopener">Connect Claude</a> on claude.ai, no API key needed.</p>
+    <p class="hint away">The easy way: sign in with Google in the <b>Connect</b> tab. The key below is only for people who already have one.</p>
     <p class="hint home">Claude answers with the plan of the account signed in to claude.ai. No API key.</p>
     <button id="open-brain" type="button" class="btn alt home">Claude and ElevenLabs</button>
     <div class="away stack">

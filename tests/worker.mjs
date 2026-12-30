@@ -23,6 +23,9 @@ let log = ''; for (const s of [dev.stdout, dev.stderr]) s.on('data', (d) => { lo
 try {
   for (let i = 0; !/Ready on/.test(log); i++) { if (i > 100) throw new Error(`hindi nagbukas: ${log}`); await new Promise((ok) => setTimeout(ok, 300)); }
   const call = async (path, body, type) => { const r = await fetch(`http://127.0.0.1:${port}/api/accounts/${path}`, { method: 'POST', body, headers: { 'x-office-key': 'ab'.repeat(32), 'content-type': type } }); return [r.status, await r.json()]; };
+  const card = await (await fetch(`http://127.0.0.1:${port}/api/signin/client.json`)).json();
+  assert.equal(card.client_id, `http://127.0.0.1:${port}/api/signin/client.json`); assert.deepEqual(card.redirect_uris, [`http://127.0.0.1:${port}/signin`]); assert.equal(card.token_endpoint_auth_method, 'none');
+  const back = await fetch(`http://127.0.0.1:${port}/signin?code=a&state=web.b`, { redirect: 'manual' }); assert.equal(back.status, 200); assert.match(await back.text(), /js\/back\.js/);
   const video = Buffer.alloc(8e6).map((_, i) => (i * 7) & 255); const sum = createHash('md5').update(video).digest('hex');
   const [s1, file] = await call(`youtube/file?md5=${sum}`, video, 'video/mp4');
   assert.equal(s1, 200, JSON.stringify(file) + log);

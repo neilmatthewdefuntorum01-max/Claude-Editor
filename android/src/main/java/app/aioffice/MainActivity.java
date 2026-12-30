@@ -99,7 +99,20 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new Chrome());
         setContentView(web);
         web.requestFocus(); // recording waits for a focused page
-        web.loadUrl("https://" + HOST + "/index.html");
+        web.loadUrl("https://" + HOST + "/index.html" + signIn(getIntent()));
+        setIntent(new Intent());
+    }
+
+    /** What the browser brought back from a sign-in, as "#signin?...", or "". */
+    private static String signIn(Intent i) {
+        Uri u = i == null ? null : i.getData();
+        return u != null && "aioffice".equals(u.getScheme()) && u.getEncodedQuery() != null ? "#signin?" + u.getEncodedQuery() : "";
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        String back = signIn(i);
+        if (!back.isEmpty() && web != null) web.evaluateJavascript("location.hash=" + JSONObject.quote(back), null);
     }
 
     /** Sends an event to js/native.js. */
@@ -320,6 +333,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void speak(String text, String lang, String id) {
             runOnUiThread(() -> { if (voiceChecked) say(text, lang, id); else waitingWords = new String[] {text, lang, id}; });
         }
+        @JavascriptInterface public String site() { return Site.URL; }
         @JavascriptInterface public void hush() { runOnUiThread(() -> { waitingWords = null; voice.stop(); }); }
         @JavascriptInterface public void copy(String text) {
             runOnUiThread(() -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("AI Office", text)));

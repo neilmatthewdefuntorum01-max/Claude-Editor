@@ -5,6 +5,9 @@ import { logApi } from './log.js';
 
 const newest = (ids, re) => ids.filter((id) => re.test(id)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0];
 
+/** Mga Claude sa OpenRouter: may bayad sa credits doon, hiwalay sa Claude plan. */
+export const CLAUDES = ['anthropic/claude-opus-5.6', 'anthropic/claude-sonnet-5.6', 'anthropic/claude-haiku-5.5'];
+
 export const PROVIDERS = {
   claude: { label: 'Claude (paid, best quality)', keys: 'https://platform.claude.com/settings/keys', hint: 'sk-ant-…', note: 'Includes web research. Billed to your Anthropic account.' },
   gemini: {
@@ -19,9 +22,9 @@ export const PROVIDERS = {
     base: 'https://api.groq.com/openai/v1', check: '/models', keep: (id) => !/whisper|guard|safeguard|tts|orpheus|compound/.test(id), best: (ids) => ids.find((i) => i === 'openai/gpt-oss-120b'),
   },
   openrouter: {
-    label: 'OpenRouter (:free models)', keys: 'https://openrouter.ai/settings/keys', hint: 'sk-or-…', model: 'google/gemma-4-31b-it:free', max: 8000,
-    note: 'About 50 free calls a day. Only :free models are listed here.',
-    base: 'https://openrouter.ai/api/v1', check: '/key', keep: (id) => id.endsWith(':free'), best: (ids) => ids.find((i) => /gemma-4-31b/.test(i)),
+    label: 'OpenRouter (free models and Claude)', keys: 'https://openrouter.ai/settings/keys', hint: 'sk-or-…', model: 'google/gemma-4-31b-it:free', max: 8000,
+    note: 'About 50 free calls a day. Claude models use your OpenRouter credits.',
+    base: 'https://openrouter.ai/api/v1', check: '/key', keep: (id) => (id.endsWith(':free') && !/toolcall|nano|1\.7b/.test(id)) || CLAUDES.includes(id), best: (ids) => ids.find((i) => /gemma-4-31b/.test(i)),
   },
 };
 
@@ -52,7 +55,8 @@ async function call(id, path, key, { body, signal } = {}) {
   const badKey = r.status === 401 || /api.?key/i.test(why) && r.status < 404;
   log(badKey ? 401 : r.status);
   throw Object.assign(new FreeError(
-    badKey ? `The ${p.label.split(' (')[0]} API key is wrong or expired. Fix it in Settings.`
+    badKey ? (id === 'openrouter' ? 'Your OpenRouter sign-in ended. Connect it again in the Connect tab.' : `The ${p.label.split(' (')[0]} API key is wrong or expired. Fix it in Settings.`)
+      : r.status === 402 ? 'Your OpenRouter credits ran out. Pick a free model in the Connect tab, or add credits on openrouter.ai.'
       : r.status === 429 ? `${p.label.split(' (')[0]}'s free limit is used up. Try again later.`
         : `${p.label.split(' (')[0]}: HTTP ${r.status}${why ? ` (${why.slice(0, 140)})` : ''}`), { status: r.status, retry: Number(r.headers.get('retry-after')) || 12 });
 }

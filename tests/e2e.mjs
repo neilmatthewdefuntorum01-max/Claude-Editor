@@ -288,8 +288,7 @@ await page.waitForSelector('[aria-label="Connect YouTube"]');
 assert.equal(keys.size, 1, 'iisang key bawat phone'); assert.ok(!(await page.evaluate(() => localStorage.getItem('ai-office-log'))).includes([...keys][0]));
 assert.equal(await page.locator('#v-connect #accounts, #v-publish input[type=password]').count(), 0);
 await page.click('.tabs [data-v=connect]');
-assert.match(await page.locator('#v-connect #plan').getAttribute('href'), /^https:\/\/claude\.ai\/artifact\//);
-assert.equal(await page.locator('#plan').isVisible(), true);
+assert.equal(await page.locator('#brain-in').isVisible() && await page.locator('#voice-in').isVisible(), true); assert.equal(await page.locator('.away a[href*="claude.ai"], #v-connect a').count(), 0, 'walang nagbubukas ng Claude');
 step('publish desk: walang login, ikonekta, bumalik, alisin');
 
 assert.deepEqual(errors, []);

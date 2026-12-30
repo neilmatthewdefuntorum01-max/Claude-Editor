@@ -1,6 +1,7 @@
-// Boses ng ElevenLabs sa claude.ai edition: ang sariling connector ng naka-sign in ang gamit, kaya walang API key.
+// Boses ng ElevenLabs. Sa claude.ai edition, ang connector ng naka-sign in; sa website at APK, ang Google sign-in (signin.js). Walang API key.
 import { AccountError, HOME } from './account.js';
 import { logApi } from './log.js';
+import { renew, VOICE_SERVER } from './signin.js';
 
 const SERVER = 'Elevenlabs MCP'; // eksaktong pangalan ng connector sa claude.ai
 const MODEL = 'eleven_v4';
@@ -21,19 +22,66 @@ const WHY = {
   server_unavailable: "ElevenLabs didn't answer. Try again in a moment.",
 };
 
+/* ---------- Website at APK: direkta sa ElevenLabs gamit ang sign-in ng user ---------- */
+let auth = null; let keep = () => {}; let ready = null;
+/** `save` ang tumatanggap ng bagong sign-in, o null kapag tapos na ito. */
+export function useSignIn(signedIn, save) { auth = signedIn; keep = save; ready = null; }
+const ended = () => { auth = null; ready = null; keep(null); return Object.assign(new VoiceError('Your ElevenLabs sign-in ended. Tap Connect ElevenLabs to sign in again.'), { again: true }); };
+
+async function token(force) {
+  if (!auth) throw ended();
+  if (!force && auth.until - 60e3 > Date.now()) return auth.access;
+  if (!auth.refresh) throw ended();
+  try { auth = await renew(auth); } catch (e) { if (e.status >= 400 && e.status < 500) throw ended(); throw new VoiceError(e.message); }
+  keep(auth);
+  return auth.access;
+}
+let n = 0; let session = '';
+async function send(method, params, signal, note) {
+  const go = async (force) => fetch(VOICE_SERVER, {
+    method: 'POST', signal, body: JSON.stringify({ jsonrpc: '2.0', ...(!note && { id: ++n }), method, ...(params && { params }) }),
+    headers: { authorization: `Bearer ${await token(force)}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(method !== 'initialize' && { 'mcp-protocol-version': '2025-06-18' }), ...(session && { 'mcp-session-id': session }) },
+  });
+  let r = await go(false);
+  if (r.status === 401) { r = await go(true); if (r.status === 401) throw ended(); } // tinanggihan bago gawin, kaya ligtas ulitin
+  session = r.headers.get('mcp-session-id') || session;
+  if (note) return null;
+  const text = await r.text();
+  if (!r.ok) throw Object.assign(new Error(text.slice(0, 200)), { code: r.status === 429 ? 'rate_limited' : r.status === 403 ? 'blocked_by_policy' : 'server_unavailable' });
+  const parts = r.headers.get('content-type')?.includes('event-stream') ? text.split(/\r?\n\r?\n/).map((e) => e.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('\n')).filter(Boolean) : [text];
+  const d = parts.map((x) => { try { return JSON.parse(x); } catch { return null; } }).find((x) => x && (x.result || x.error));
+  if (!d) throw Object.assign(new Error('no answer'), { code: 'server_unavailable' });
+  if (d.error) throw Object.assign(new Error(d.error.message), { code: 'tool_error' });
+  return d.result;
+}
+async function direct(tool, input, signal) {
+  ready ||= (async () => {
+    session = '';
+    await send('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'AI Office', version: '1' } });
+    await send('notifications/initialized', null, undefined, true);
+  })().catch((e) => { ready = null; throw e; });
+  await ready;
+  const r = await send('tools/call', { name: tool, arguments: input }, signal);
+  const text = (r.content || []).find((c) => c.type === 'text')?.text || '';
+  if (r.isError) throw Object.assign(new Error(text), { code: 'tool_error' });
+  if (r.structuredContent) return r.structuredContent;
+  try { return JSON.parse(text); } catch { throw Object.assign(new Error(text), { code: 'tool_error' }); }
+}
+
 async function call(tool, input, signal) {
   const mcp = await connector;
-  if (!mcp) throw new VoiceError("ElevenLabs isn't available here. Open this page in claude.ai while signed in.");
+  if (HOME && !mcp) throw new VoiceError("ElevenLabs isn't available here. Open this page in claude.ai while signed in.");
   signal?.throwIfAborted();
   const t0 = performance.now();
   const log = (status) => logApi({ service: 'elevenlabs', status, ms: Math.round(performance.now() - t0) });
   try {
-    const r = await mcp.callTool(SERVER, tool, input, { cache: false });
+    const d = HOME ? (await mcp.callTool(SERVER, tool, input, { cache: false })).payload : await direct(tool, input, signal);
     log(200);
-    return r.payload;
+    return d;
   } catch (e) {
-    log(e.code === 'rate_limited' ? 429 : 500);
-    throw new VoiceError(WHY[e.code] || (e.code === 'tool_error' && e.message ? `ElevenLabs: ${String(e.message).slice(0, 200)}` : "ElevenLabs couldn't finish that. Try again."));
+    if (signal?.aborted || e instanceof VoiceError) throw e;
+    log(e.code === 'rate_limited' ? 429 : e instanceof TypeError ? 0 : 500);
+    throw new VoiceError(WHY[e.code] || (e.code === 'tool_error' && e.message ? `ElevenLabs: ${String(e.message).slice(0, 200)}` : e instanceof TypeError ? "Can't reach ElevenLabs. Check your internet." : "ElevenLabs couldn't finish that. Try again."));
   }
 }
 const wait = (ms, signal) => new Promise((ok, no) => {

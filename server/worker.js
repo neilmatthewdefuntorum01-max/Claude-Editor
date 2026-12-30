@@ -81,6 +81,10 @@ const makeClient = (env) => {
 
 export async function handle(request, env, client = makeClient, send = fetch) {
   const { pathname, origin, searchParams } = new URL(request.url);
+  // Ang app na nakikita ng ElevenLabs sa sign-in (OAuth client ID metadata document). Public, walang lihim.
+  if (pathname === '/api/signin/client.json' && request.method === 'GET') {
+    return Response.json({ client_id: `${origin}${pathname}`, client_name: 'AI Office', client_uri: origin, logo_uri: `${origin}/icons/icon-180.png`, redirect_uris: [`${origin}/signin`], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' }, { headers: { 'cache-control': 'public, max-age=300' } });
+  }
   if (!env.COMPOSIO_API_KEY) return json({ error: 'Server setup is incomplete: set COMPOSIO_API_KEY.' }, 503);
   const key = request.headers.get('x-office-key') || '';
   if (!/^[0-9a-f]{64}$/.test(key)) return json({ error: 'Update the app, then try again.' }, 401);

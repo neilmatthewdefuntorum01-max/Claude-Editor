@@ -10,7 +10,7 @@ import { ACTS, CAMERAS, CAST, cleanShot, direct, dress, EFFECTS, ensureShots, MO
 import { MODELS as MODELS_3D } from './models.js';
 import { creditsText, extractTopic, parseCommand, readSeconds } from './brain.js';
 import { allowClaude, HOME, ready, saveAccountFile } from './account.js';
-import { explain, keyOf, modelOf, PROVIDERS, testKey } from './ai.js';
+import { CLAUDES, explain, keyOf, modelOf, PROVIDERS, testKey } from './ai.js';
 import { MODELS } from './claude.js';
 import { audioSeconds, Player, toon } from './editor.js';
 import { download, PLATFORMS, searchMedia } from './media.js';
@@ -20,6 +20,7 @@ import { loadProject, loadSettings, saveProject, saveSettings } from './store.js
 import { countSnaps, listenForSnaps } from './snap.js';
 import * as voice from './voice.js';
 import * as eleven from './eleven.js';
+import { finishSignIn, forget, SignInError, signInURL } from './signin.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -609,7 +610,7 @@ const spoken = (s) => s.eleven?.text === s.narration.trim() && s.eleven.voice ==
 const unvoiced = () => project.scenes.filter((s) => s.narration.trim() && (!s.voice || (s.eleven && !spoken(s))));
 const priceKey = () => JSON.stringify([settings.elevenVoice, ...unvoiced().filter((s) => !spoken(s)).map((s) => s.narration.trim())]);
 function showEleven() {
-  if (!HOME || !project) return;
+  if (!project) return;
   const on = settings.elevenVoices.length > 0; const n = on ? unvoiced().length : 0;
   $('eleven-voice-box').hidden = !on;
   if ($('eleven-voice').options.length !== settings.elevenVoices.length) $('eleven-voice').replaceChildren(...settings.elevenVoices.map(([value, textContent]) => el('option', { value, textContent })));
@@ -620,6 +621,7 @@ function showEleven() {
   $('eleven-msg').textContent = voiceTrouble || (!on ? 'Real narration for your video, from your own ElevenLabs account. Sign in with Google; no API key.' : !n ? '' : !paid ? 'Already paid for. No new credits for the voice.' : ready ? 'Uses the credits in your ElevenLabs account. Tap to start.' : 'Checking the price is free.');
 }
 async function connectEleven() {
+  if (!HOME && !settings.elevenAuth) { await signIn('voice'); return; }
   settings.elevenVoices = await eleven.voices();
   if (!settings.elevenVoices.some(([id]) => id === settings.elevenVoice)) settings.elevenVoice = settings.elevenVoices[0][0];
   saveSettings(settings); showEleven();
@@ -628,6 +630,7 @@ $('eleven-voice').onchange = () => { voiceTrouble = ''; settings.elevenVoice = $
 $('eleven-go').onclick = async () => {
   if (job || recording) { toast('Finish the current work first.'); return; }
   voiceTrouble = ''; const fail = (why) => { voiceTrouble = why; toast(why); showEleven(); };
+  if (!HOME && !settings.elevenAuth) { await signIn('voice').catch((e) => fail(e.message)); return; }
   if (!settings.elevenVoices.length) { await work('Waiting for your ElevenLabs permission…', connectEleven, fail); return; }
   const p = project; const v = settings.elevenVoice; const list = unvoiced(); const key = priceKey();
   const paid = list.filter((s) => !spoken(s));
@@ -948,6 +951,60 @@ async function backFromLogin() {
   if (state) toast(state[id] === 'connected' ? `${ACCOUNTS[id].label} is connected.` : `${ACCOUNTS[id].label} wasn't connected.`);
 }
 
+/* ---------- Google sign-in (website at APK) ---------- */
+const mind = () => settings.ai === 'openrouter' && settings.freeKeys.openrouter;
+async function signIn(kind) {
+  if (job && kind === 'brain') { toast('Finish the current work first.'); return; }
+  if (project) await saveProject(project).catch(() => {});
+  location.href = await signInURL(kind); // sa APK, sa browser ito nagbubukas; babalik dito na may #signin
+}
+function showSignIn() {
+  const on = Boolean(mind()); const heard = Boolean(settings.elevenAuth);
+  $('brain-in').hidden = on; $('brain-out').hidden = $('brain-model-box').hidden = !on; $('voice-in').hidden = heard; $('voice-out').hidden = !heard;
+  $('brain-note').textContent = !on ? 'Your six workers think through OpenRouter. Free models cost nothing; Claude models use OpenRouter credits.' : CLAUDES.includes(modelOf(settings)) ? 'Connected. Claude uses the credits in your OpenRouter account.' : 'Connected. This model is free, about 50 calls a day.';
+  $('voice-note').textContent = heard ? 'Connected. Choose the narrator in the Video tab.' : 'Real narration for your videos. Uses the credits in your ElevenLabs account; you see the price first.';
+  if (!on) return;
+  const ids = [...new Set([modelOf(settings), ...(settings.brains.length ? settings.brains : CLAUDES)])]; const claudes = ids.filter((id) => CLAUDES.includes(id));
+  const name = (id) => id.split('/').pop().replace(':free', '').replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  const group = (label, list) => el('optgroup', { label }, ...list.map((value) => el('option', { value, textContent: name(value) })));
+  $('brain-model').replaceChildren(group('Free', ids.filter((id) => !claudes.includes(id))), group('Uses OpenRouter credits', claudes));
+  $('brain-model').value = modelOf(settings);
+}
+const oops = (e) => { const why = e instanceof SignInError || e instanceof eleven.VoiceError ? e.message : 'Something went wrong. Please try again.'; $('signin-msg').textContent = why; toast(why); };
+$('brain-in').onclick = () => signIn('brain').catch(oops);
+$('voice-in').onclick = () => signIn('voice').catch(oops);
+$('brain-model').onchange = () => { settings.freeModels.openrouter = $('brain-model').value; saveSettings(settings); showSignIn(); };
+$('brain-out').onclick = () => {
+  if (!confirm('Disconnect the brain? You can also delete the “AI Office” key on openrouter.ai.')) return;
+  delete settings.freeKeys.openrouter; settings.ai = 'claude'; saveSettings(settings); showSignIn();
+};
+$('voice-out').onclick = () => { if (!confirm('Disconnect ElevenLabs?')) return; forget(settings.elevenAuth); keepVoice(null); eleven.useSignIn(null, keepVoice); };
+function keepVoice(auth) { settings.elevenAuth = auth; if (!auth) settings.elevenVoices = []; saveSettings(settings); showSignIn(); showEleven(); }
+async function backFromSignIn() {
+  if (HOME || !location.hash.startsWith('#signin?')) return;
+  const query = location.hash.slice(8);
+  window.history.replaceState(null, '', location.pathname + location.search);
+  show('connect'); $('signin-msg').textContent = 'Connecting…';
+  try {
+    const got = await finishSignIn(query);
+    $('signin-msg').textContent = '';
+    if (!got) return;
+    if (got.kind === 'brain') {
+      settings.freeKeys.openrouter = got.key; settings.ai = 'openrouter';
+      saveSettings(settings); showSignIn(); toast('The brain is connected. Tell Sachi what to make.');
+      const { models, best } = await testKey('openrouter', got.key);
+      settings.brains = models.map(([id]) => id);
+      if (!settings.brains.includes(modelOf(settings))) settings.freeModels.openrouter = best;
+      saveSettings(settings); showSignIn();
+    } else {
+      eleven.useSignIn(got.auth, keepVoice); keepVoice(got.auth);
+      await connectEleven(); toast('ElevenLabs is connected. Add the voice in the Video tab.');
+    }
+  } catch (e) { oops(e instanceof SignInError || e instanceof eleven.VoiceError ? e : new SignInError(await explain(e))); }
+}
+eleven.useSignIn(settings.elevenAuth, keepVoice);
+addEventListener('hashchange', backFromSignIn);
+
 /* ---------- Simula ---------- */
 $('brain-later').onclick = () => $('brain').close();
 $('brain-allow').onclick = async () => {
@@ -976,6 +1033,7 @@ loadProject().then((p) => { if (p && !project) { project = p; render(); refresh(
 render();
 Promise.all(['800 40px "Baloo 2"', '900 40px Montserrat'].map((f) => document.fonts?.load(f))).then(() => project && !player.playing && player.draw(player.t)).catch(() => {});
 backFromLogin();
+if (!HOME) { showSignIn(); backFromSignIn(); }
 // Hinihingi ang mic pagbukas ng app; sa claude.ai, sa unang pindot dahil iyon ang pinapayagan doon.
 if (HOME) addEventListener('pointerdown', minding, { once: true }); else minding();
 if (!HOME && 'serviceWorker' in navigator && !phoneApp) navigator.serviceWorker.register('sw.js').catch(() => {});
