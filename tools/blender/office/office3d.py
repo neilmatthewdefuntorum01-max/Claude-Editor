@@ -13,7 +13,7 @@ for o in list(S.objects): bpy.data.objects.remove(o)
 OUTC={}
 def color(m): return tuple(m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value)
 vc=bpy.data.materials.new('solid'); vc.use_nodes=True; n=vc.node_tree.nodes.new('ShaderNodeVertexColor'); n.layer_name='Col'; vc.node_tree.links.new(n.outputs[0],vc.node_tree.nodes['Principled BSDF'].inputs['Base Color']); vc.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value=.75
-KEEP=('atlas','skin','led','s','glass','tv')
+KEEP=('atlas','skin','led','neonp','neonb','s','glass','tv')
 def join(name,obs,origin=None):
     obs=[o for o in obs if o.type=='MESH']; dg=bpy.context.evaluated_depsgraph_get(); new=[]
     for o in obs:
@@ -54,13 +54,13 @@ for k,id in enumerate(SK):
                 join('wheel-%d%d'%(x>0,y>0),w,(x,y,.25))
     wipe()
 parts_src=parts_src.replace("s=reset(200,200,40); ","").split("    cam(")[0]+"    K=mat('can','#2f9e8f',.5); W=[cyl(0,0,-.02,.13,.26,K,'Z',r2=.11),box(0,-.2,-.02,.05,.24,.05,K,.01,rot=(R(-35),0,0)),cyl(0,-.31,.09,.03,.08,K,'Z',r2=.075),box(0,.17,.0,.03,.03,.2,K,.01),box(0,.1,.17,.03,.17,.03,K,.01)]; bpy.context.view_layer.update()\n    join('arm',A); join('paddle',P); join('cup',C); join('can',W)\n"
-bpy.context.view_layer.update(); exec(parts_src); parts(); wipe()
+bpy.context.view_layer.update(); exec(parts_src); parts(); wipe(); exec(open(B+'games.py').read()); toys(); wipe()
 # ---------- office (metres; z runs toward the viewer) ----------
 def P(n,x,z,h=0,r=0,sc=1): return prop('Prop_'+n,x,-z,h,r,sc)
 def bx(x0,z0,x1,z1,h0,h1,m,bev=0): return box((x0+x1)/2,-(z0+z1)/2,h0,x1-x0,z1-z0,h1-h0,m,bev)
 white=mat('white','#f4f2ee'); wood=mat('wood','#c99e6c'); gap=mat('gap','#a97f52')
 # Map in metres. Keep it in step with NODES and ROOMS in docs/js/office.js and MAP in office3d/index.js
-W,D,RW,RD,Z2=14.4,19.6,4.8,3.8,5.8
+W,D,RW,RD,Z2=14.4,24.6,4.8,3.8,5.8
 ROOM={'sachi':(0,0,'#dcb765'),'nofie':(RW,0,'#7ea3da'),'cloud':(2*RW,0,'#a493d6'),'bruno':(0,Z2,'#dd9b78'),'oreo':(RW,Z2,'#e3a2b5'),'tofu':(2*RW,Z2,'#83bd97')}
 F=.06; back=[]; H=2.3
 def cobj(*e): return [o for x in e for o in ([x] if x.type=='MESH' else kids(x))]
@@ -126,7 +126,7 @@ for z in (11.2,14.75): bx(7.16,z,7.24,z+.08,0,1.0,k2)
 bx(7.18,11.28,7.22,14.75,.9,.98,ln); [bx(7.19,11.28,7.21,14.75,.14+k*.095,.152+k*.095,k2) for k in range(8)]; [bx(7.19,11.3+k*.125,7.21,11.312+k*.125,.12,.9,k2) for k in range(28)]
 # garden
 random.seed(7)
-bx(0,15.0,W,D,0,.03,mat('lawn','#8fc46d'))
+bx(0,15.0,W,19.6,0,.03,mat('lawn','#8fc46d'))
 for k in range(17):
     x=.7+k*.82; o=bx(x-.31,16.6+random.uniform(-.06,.06),x+.31,17.25+random.uniform(-.06,.06),.03,F+.01,mat('step','#cfc8bb'),.05)
 for x in (3.3,5.0): P('Small_Hedge_01',x,15.35,.03,0,.66)
@@ -141,7 +141,7 @@ ball(4.32,-18.6,.12,.07,mat('lotus','#f3a4c4'))
 FL=[mat('f%d'%k,c) for k,c in enumerate(('#e8412f','#ffb81c','#f59ab5','#8a55e0','#ffffff','#ff7a2f'))]
 def flower(x,z,m):
     h=random.uniform(.22,.38); box(x,-z,.03,.025,.025,h,leaf); bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=.075,location=(x,-z,h+.05)); bpy.context.object.scale=(1,1,.7); bpy.context.object.data.materials.append(m)
-for cx,cz,w,d_,n in ((3.0,16.05,1.2,.2,14),(5.2,16.05,.9,.2,11),(5.75,18.9,.45,.35,9),(2.0,18.9,.4,.35,8),(8.5,19.05,.5,.25,8),(12.6,18.2,.4,.3,8)):
+for cx,cz,w,d_,n in ((3.0,16.05,1.2,.2,14),(5.2,16.05,.9,.2,11),(5.75,18.9,.45,.35,9),(2.0,18.9,.4,.35,8),(12.6,18.2,.4,.3,8)):
     for k in range(n): flower(cx+random.uniform(-w,w),cz+random.uniform(-d_,d_),random.choice(FL))
 # coffee station 3: a stand in the garden
 [P('Kitchen_Counter_01',X_,15.25,.03) for X_ in (10.4,11.4)]; P('CoffeeMachine_01',9.95,15.75,.98,0,.8); P('Cup_03',10.55,15.85,.98,0,1.5); P('Cup_03',10.75,15.7,.98,0,1.5); P('Coffee_Tray_01_Full',11.1,15.8,.98)
@@ -149,6 +149,7 @@ for x in (9.32,11.42):
     for z in (15.28,16.2): bx(x,z,x+.06,z+.06,.03,2.05,white)
 for k in range(8): bx(9.2+k*.3,15.15,9.5+k*.3,16.5,2.05,2.12,red if k%2 else white); bx(9.2+k*.3,16.5,9.5+k*.3,16.54,1.85,2.12,red if k%2 else white)
 bx(9.75,16.3,11.05,16.36,2.14,2.56,mat('sgn','#2f5d50'),.01); words('COFFEE',10.4,16.375,2.35,.27,cream)
+games()
 # lamps for the night: the places are shared with office3d/index.js, which lights them
 import json
 LIT=json.load(open(os.path.join(HERE,'../../../office3d/lights.json')))
@@ -166,7 +167,7 @@ def rock(r0,h0,r1,h1,m,j=0,n=28):
     for q,(r,h) in enumerate(rings):
         for k in range(n):
             a=2*math.pi*k/n; e=.24 if r>5 else .8; cx,cy=math.cos(a),math.sin(a); f=1+(random.uniform(-j,j) if q else 0)
-            vs.append((W/2+math.copysign(abs(cx)**e,cx)*r*f,-D/2+math.copysign(abs(cy)**e,cy)*r*1.33*f,h+(random.uniform(-j,j)*1.5 if q else 0)))
+            vs.append((W/2+math.copysign(abs(cx)**e,cx)*r*f,-D/2+math.copysign(abs(cy)**e,cy)*r*1.64*f,h+(random.uniform(-j,j)*1.5 if q else 0)))
         if q: fs+=[((q-1)*n+k,q*n+k,q*n+(k+1)%n,(q-1)*n+(k+1)%n) for k in range(n)]
     fs.append(tuple(range(n))); fs.append(tuple(reversed(range(len(vs)-n,len(vs)))))
     me=bpy.data.meshes.new('r'); me.from_pydata(vs,[],fs); me.materials.append(m); o=bpy.data.objects.new('r',me); S.collection.objects.link(o)

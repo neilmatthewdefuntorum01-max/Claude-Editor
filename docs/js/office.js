@@ -12,17 +12,22 @@ const NODES = {
   hall0: [4.1, 4.8], hall1: [8.9, 4.8], hall2: [13.7, 4.8], station1: [1.95, 4.8],
   station2: [12.9, 12.1], gate: [13.4, 10.3], pathR: [10.2, 10.3], pathL: [4.2, 10.3], cornerL: [1, 10.3],
   court1: [4.2, 12.4], court2: [10.2, 12.4], court3: [3.1, 13.9], court4: [11.3, 13.9],
-  gardenR: [13.4, 16.93], gardenL: [1, 16.93], walk: [7.3, 16.93], stand1: [9.75, 17.3], stand2: [11.2, 17.3], garden1: [6.4, 17.45], garden2: [2.9, 17.0],
+  gardenR: [13.4, 16.93], gardenL: [1, 16.93], walk: [7.3, 16.93], lane: [8.7, 17.1], play: [8.7, 22.5], play1: [6.4, 22.7], play0: [2.4, 22.8],
+  ps1: [1.75, 21.8], ps2: [3.05, 21.8], arc1: [5.3, 21.35], arc2: [6.4, 21.35], arc3: [7.5, 21.35], rcIn: [9.3, 23.75], rc1: [10.9, 23.75], rc2: [12.8, 23.75], stand1: [9.75, 17.3], stand2: [11.2, 17.3], garden1: [6.4, 17.45], garden2: [2.9, 17.0],
 };
 const EDGES = [
   ['station1', 'hall0'], ['hall0', 'hall1'], ['hall1', 'hall2'], ['tofuSide', 'gate'], ['gate', 'station2'], ['gate', 'pathR'], ['pathR', 'pathL'], ['pathL', 'cornerL'],
   ['pathL', 'court1'], ['pathL', 'court3'], ['pathR', 'court2'], ['pathR', 'court4'],
-  ['gate', 'gardenR'], ['cornerL', 'gardenL'], ['gardenR', 'stand2'], ['stand2', 'stand1'], ['stand1', 'walk'], ['walk', 'garden1'], ['garden1', 'garden2'], ['garden2', 'gardenL'],
+  ['gate', 'gardenR'], ['cornerL', 'gardenL'], ['gardenR', 'stand2'], ['stand2', 'stand1'], ['stand1', 'lane'], ['lane', 'walk'], ['walk', 'garden1'], ['garden1', 'garden2'], ['garden2', 'gardenL'],
+  ['lane', 'play'], ['play', 'play1'], ['play1', 'play0'], ['play0', 'ps1'], ['play0', 'ps2'], ['play1', 'arc1'], ['play1', 'arc2'], ['play', 'arc3'], ['play', 'rcIn'], ['rcIn', 'rc1'], ['rc1', 'rc2'],
 ];
 /** Where a break can be spent besides the court, and what each spot looks at. */
 const REST = {
   station1: [0, 4.8], station2: [14.4, 12.1], stand1: [9.75, 15], stand2: [11.2, 15], garden1: [7.3, 18.6], garden2: [3.9, 18.4],
+  ps1: [2.2, 20], ps2: [2.6, 20], arc1: [5.3, 20], arc2: [6.4, 20], arc3: [7.5, 20], rc1: [11.85, 21.75], rc2: [11.85, 21.75],
 };
+const GAMES = { ps: 'playing PlayStation', arc: 'playing at the arcade', rc: 'racing RC cars' };
+const gameAt = (at) => Object.keys(GAMES).find((g) => new RegExp(`^${g}\\d`).test(at)) || '';
 for (const [id, [x, y]] of Object.entries(ROOMS)) {
   NODES[id] = [x + 2, y + 1.45];
   NODES[`${id}Side`] = [x + 4.1, y + 1.6];
@@ -50,7 +55,7 @@ export function route(from, to) {
   return path;
 }
 
-/** Where agents without a task spend their break. Pickleball needs two or four players; the rest get coffee or look after the garden. */
+/** Where agents without a task spend their break. Pickleball needs two or four players; the rest play in the game zone, get coffee or look after the garden. */
 export function breakPlan(free, random = Math.random) {
   const ids = [...free].sort(() => random() - 0.5);
   const players = ids.length >= 4 && random() > 0.4 ? 4 : ids.length >= 2 ? 2 : 0;
@@ -128,6 +133,7 @@ export class Office {
     const a = this.agents.find((x) => x.id === id);
     if (a.path.length) return a.state === 'work' ? 'running to the desk' : 'walking';
     if (a.at === id) return a.state === 'work' ? 'working' : 'at the desk';
+    if (gameAt(a.at)) return GAMES[gameAt(a.at)];
     return a.at.startsWith('court') ? 'playing pickleball' : a.at.startsWith('garden') ? 'watering the garden' : 'at a coffee station';
   }
 
@@ -186,12 +192,13 @@ export class Office {
       const rush = a.state === 'work' || a.hurry;
       a.court = !moving && a.at.startsWith('court');
       a.garden = !moving && a.at.startsWith('garden') && a.at in REST;
-      a.cafe = !moving && !a.garden && a.at in REST;
+      a.game = moving ? '' : gameAt(a.at);
+      a.cafe = !moving && !a.garden && !a.game && a.at in REST;
       a.typing = Boolean(!moving && (a.state === 'work' || (a.hurry && a.at === a.id)));
-      if (!moving) a.face = a.court ? (a.x < NET ? Math.PI / 2 : -Math.PI / 2) : a.cafe || a.garden ? Math.atan2(REST[a.at][0] - a.x, REST[a.at][1] - a.y) : 0;
-      a.lift = still ? 0 : moving ? Math.abs(Math.sin(t * (rush ? 17 : 9) + i)) * 0.03 : a.typing ? Math.abs(Math.sin(t * 9 + i)) * 0.05 : a.court ? Math.abs(Math.sin(t * 5 + i)) * 0.06 : 0;
+      if (!moving) a.face = a.court ? (a.x < NET ? Math.PI / 2 : -Math.PI / 2) : a.cafe || a.garden || a.game ? Math.atan2(REST[a.at][0] - a.x, REST[a.at][1] - a.y) : 0;
+      a.lift = still ? 0 : moving ? Math.abs(Math.sin(t * (rush ? 17 : 9) + i)) * 0.03 : a.typing ? Math.abs(Math.sin(t * 9 + i)) * 0.05 : a.court || a.game ? Math.abs(Math.sin(t * 5 + i)) * 0.06 : 0;
       a.lean = moving ? (rush ? 0.1 : 0.04) : 0;
-      a.mood = a.court || a.cafe || a.garden ? 'happy' : moving && rush ? 'busy' : 'calm';
+      a.mood = a.court || a.cafe || a.garden || a.game ? 'happy' : moving && rush ? 'busy' : 'calm';
       for (const c of ['court', 'garden', 'typing']) a.tag.classList.toggle(c, a[c]);
       a.tag.classList.toggle('coffee', a.cafe);
     }

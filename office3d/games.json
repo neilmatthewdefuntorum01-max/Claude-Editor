@@ -1,0 +1,7 @@
+{
+  "note": "The game zone, in metres from the back left corner. Blender builds it from this; office3d/index.js draws the screens and drives the cars.",
+  "tv": [2.4, 20.15],
+  "arcade": [[5.3, 20.0], [6.4, 20.0], [7.5, 20.0]],
+  "track": { "x": 11.85, "z": 21.75, "a": 1.75, "b": 1.0, "half": 0.46, "ramp": 0.34 },
+  "glow": [[2.4, 1.2, 20.9, 2.4, "90,150,255"], [6.4, 1.5, 20.9, 2.8, "255,70,190"], [11.85, 0.4, 21.75, 2.9, "70,220,230"]]
+}
