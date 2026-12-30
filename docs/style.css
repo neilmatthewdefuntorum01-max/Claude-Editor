@@ -126,12 +126,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog label{margin-top:12px}dialog a{color:var(--ink)}
 .check{display:flex;gap:10px;align-items:center;min-height:44px;margin:0}.check input{width:22px;height:22px;accent-color:var(--ink)}
 summary{min-height:44px;font-weight:700;cursor:pointer}
-.accounts{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px}.accounts li{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px}.accounts svg{width:44px;height:44px;padding:9px;border-radius:12px;fill:#fff;background:var(--ink)}.accounts b,.accounts small{display:block}.accounts .on{color:var(--ink);font-weight:700}.accounts .solo{display:block;border:0;padding:0;text-align:center}.link{width:100%;min-height:58px;gap:10px;font-size:18px}.accounts .link svg{width:30px;height:30px;padding:0;background:none}
+.accounts{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px}.accounts li{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px}.accounts svg{width:44px;height:44px;padding:9px;border-radius:12px;fill:#fff;background:var(--ink)}.accounts b,.accounts small{display:block}.accounts .on{color:var(--ink);font-weight:700}.accounts .solo{display:block;border:0;padding:0;text-align:center}.link{width:100%;min-height:58px;gap:10px;font-size:18px}.link svg{fill:#fff;flex:none}a.link{text-decoration:none}.hint.center{text-align:center}.steps,#brain{text-align:left}#brain p{margin-top:10px}#brain .ghost{display:block;margin:auto}.steps{margin:18px 0 0;padding-left:22px;display:grid;gap:8px}.accounts .solo small{color:var(--mute);margin-top:4px}.link svg,.accounts .link svg{width:30px;height:30px;padding:0;background:none}
 .loglist{list-style:none;margin:0 0 10px;padding:0;max-height:38vh;overflow-y:auto;font-size:14px}.loglist li{padding:6px 0;border-bottom:1px solid var(--line)}.loglist .bad{font-weight:700}
 @media(max-height:700px){.floor.small{height:min(50vh,125vw)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
-.plan{margin:0 0 16px;padding:12px 16px;border-radius:16px;background:var(--ink);color:#fff;text-decoration:none;display:grid;gap:2px}
-.plan span{font-size:14px;color:#d0d0d0}
 [data-home=claude] .away,html:not([data-home]) .home{display:none!important}
 [data-home=claude] .tabs{grid-template-columns:repeat(4,1fr)}
 

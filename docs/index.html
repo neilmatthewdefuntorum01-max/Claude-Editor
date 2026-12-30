@@ -68,10 +68,10 @@
   </section>
 
   <section id="v-publish" class="view" hidden>
-    <header class="top"><h2>Oreo's publishing desk</h2><p class="away">Connect YouTube, then post your video.</p><p class="home">Title, caption, hashtags and credits, ready to paste.</p></header>
+    <header class="top"><h2>Oreo's publishing desk</h2><p class="away">Connect your social media, then post your video.</p><p class="home">Title, caption, hashtags and credits, ready to paste.</p></header>
     <div id="social" class="away">
-    <h3>Your YouTube</h3>
-    <p class="hint">Tap the button and allow access on the Google page. This app never sees your password.</p>
+    <h3>Your social media</h3>
+    <p class="hint">Tap a button and allow access on that site's own page. This app never sees your passwords.</p>
     <p id="connect-msg" class="hint" role="status"></p>
     <ul id="accounts" class="accounts"></ul>
     <form id="post" class="card" hidden>
@@ -83,6 +83,7 @@
         <label>Description and hashtags<textarea id="post-text" rows="6" maxlength="4900"></textarea></label>
         <div id="post-to"></div>
         <label id="post-privacy-box">YouTube visibility<select id="post-privacy"><option value="private">Private (only you)</option><option value="unlisted">Unlisted (anyone with the link)</option><option value="public">Public</option></select></label>
+        <label id="post-page-box">Facebook Page<select id="post-page"></select></label>
         <button id="post-go" class="btn wide">Post</button>
       </div>
       <ul id="post-result" role="status"></ul>
@@ -92,8 +93,10 @@
   </section>
 
   <section id="v-connect" class="view" hidden>
-    <header class="top"><h2>Connect Claude</h2><p>Use your Claude plan instead of an API key.</p></header>
-    <a id="plan" class="plan" href="https://claude.ai/artifact/QsPU32j44XtX1KLLUw2wYF" target="_blank" rel="noopener"><b>Connect Claude</b><span>No API key. Opens your office on claude.ai; choose Google there and pick your account.</span></a>
+    <header class="top"><h2>Connect Claude</h2><p>Use your Claude subscription. No API key.</p></header>
+    <a id="plan" class="btn link" href="https://claude.ai/artifact/QsPU32j44XtX1KLLUw2wYF" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.800 10.200H12v3.900h5.600c-.5 2.600-2.700 4-5.600 4a6.100 6.100 0 0 1 0-12.200c1.500 0 2.900.5 3.900 1.500l2.900-2.900A10.100 10.100 0 1 0 12 22.100c5.800 0 9.900-4.100 9.900-9.900 0-.7 0-1.300-.1-2z"/></svg>Connect Claude with Google</a>
+    <p class="hint center">Needs a paid Claude plan (Pro or Max).</p>
+    <ol class="steps"><li>Tap the button. Claude opens.</li><li>If you aren't signed in, choose <b>Continue with Google</b>.</li><li>Pick the Gmail that has your Claude subscription, and allow access.</li><li>Your office opens there and works on your plan.</li></ol>
   </section>
 </main>
 
@@ -115,6 +118,13 @@
 <div id="busy" class="busy" hidden><span id="busy-text"></span><progress id="busy-bar" max="1"></progress><button id="busy-stop" class="ghost">Stop</button></div>
 <div id="toast" class="toast" role="status" hidden></div>
 
+<dialog id="brain" class="home">
+  <h2>Claude is the brain of this office</h2>
+  <p>The five workers think with your own Claude account. Their work counts toward your plan, so you need a paid Claude plan (Pro or Max).</p>
+  <button id="brain-allow" class="btn wide">Allow Claude</button>
+  <p id="brain-msg" class="hint" role="status"></p>
+  <button id="brain-later" class="ghost">Not now</button>
+</dialog>
 <dialog id="settings">
   <form method="dialog">
     <h2>Settings</h2>

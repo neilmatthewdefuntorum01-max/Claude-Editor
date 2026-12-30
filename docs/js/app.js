@@ -5,7 +5,7 @@ import { blenderPrompt, opuscarPrompt, shortsPrompt } from './bridge.js';
 import { ACTS, CAMERAS, CAST, cleanShot, direct, dress, EFFECTS, ensureShots, MOODS, SETS, SKIES } from './director.js';
 import { MODELS as MODELS_3D } from './models.js';
 import { creditsText, readSeconds } from './brain.js';
-import { HOME, ready, saveAccountFile } from './account.js';
+import { allowClaude, HOME, ready, saveAccountFile } from './account.js';
 import { explain, keyOf, modelOf, PROVIDERS, testKey } from './ai.js';
 import { MODELS } from './claude.js';
 import { audioSeconds, Player, toon } from './editor.js';
@@ -345,6 +345,7 @@ async function refresh() {
 }
 let finished = null; // {blob, name}: ang huling na-export
 let linked = []; // mga nakakonektang account
+let pages = null; // mga Facebook Page
 async function changed() { pause(); finished = null; $('export-note').textContent = ''; render(); save(); await refresh(); }
 function tick(t) { $('seek').value = t; $('clock').textContent = `${clock(t)} / ${clock(player.duration)}`; }
 
@@ -598,9 +599,15 @@ function renderPost() {
   pickPlaces();
 }
 const chosen = () => [...$('post-to').querySelectorAll('input:checked')].map((x) => x.value);
-function pickPlaces() {
+async function pickPlaces() {
   const to = chosen();
-  $('post-privacy-box').hidden = !to.includes('youtube'); $('post-go').disabled = !to.length;
+  $('post-privacy-box').hidden = !to.includes('youtube'); $('post-page-box').hidden = !to.includes('facebook'); $('post-go').disabled = !to.length;
+  if (!to.includes('facebook') || pages) return;
+  try {
+    pages = await api(settings.officeKey, '/facebook/pages');
+    $('post-page').replaceChildren(...pages.map((x) => el('option', { value: x.id, textContent: x.name })));
+    if (!pages.length) toast("That Facebook account doesn't manage a Page.");
+  } catch (e) { pages = null; if (!(e instanceof ConnectError)) throw e; toast(e.message); }
 }
 $('post-to').onchange = pickPlaces;
 $('post-export').onclick = async () => { show('video'); await $('export').onclick(); if (finished) show('publish'); };
@@ -608,9 +615,10 @@ $('post').onsubmit = async (e) => {
   e.preventDefault();
   const to = chosen(); const video = finished;
   if (job || !video || !to.length) return;
-  const where = to.map((id) => `${ACCOUNTS[id].label}${id === 'youtube' ? ` (${$('post-privacy').value})` : ''}`);
+  if (to.includes('facebook') && !$('post-page').value) return toast('Choose a Facebook Page.');
+  const where = to.map((id) => `${ACCOUNTS[id].label}${id === 'youtube' ? ` (${$('post-privacy').value})` : id === 'facebook' ? ` (${$('post-page').selectedOptions[0].textContent})` : id === 'tiktok' ? ' (your inbox)' : ' (public Reel)'}`);
   if (!confirm(`Post “${$('post-title').value || video.name}” to:\n${where.join('\n')}`)) return;
-  const details = { title: $('post-title').value, description: $('post-text').value, tags: project.pack?.hashtags || [], privacy: $('post-privacy').value };
+  const details = { title: $('post-title').value, description: $('post-text').value, tags: project.pack?.hashtags || [], privacy: $('post-privacy').value, page: $('post-page').value };
   $('post-result').replaceChildren();
   await work('Oreo: Posting your video. Please stay on this screen.', async (signal) => {
     for (const id of to) {
@@ -632,7 +640,7 @@ function accountRow(id, a, status) {
     if (on && !confirm(`Disconnect ${a.label}?`)) return;
     btn.disabled = true;
     try {
-      if (on) { await api(settings.officeKey, `/${id}`, 'DELETE'); await loadAccounts(); return; }
+      if (on) { await api(settings.officeKey, `/${id}`, 'DELETE'); pages = null; await loadAccounts(); return; }
       settings.officeKey ||= newKey(); settings.linking = id;
       if (!saveSettings(settings)) throw new ConnectError("This browser can't remember your connection. Turn off private browsing, then try again.");
       const { url } = await api(settings.officeKey, `/${id}/connect`, 'POST');
@@ -643,7 +651,7 @@ function accountRow(id, a, status) {
   };
   const row = el('li');
   const icon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${a.icon}"/></svg>`;
-  if (!on) { btn.classList.add('link'); btn.insertAdjacentHTML('afterbegin', icon); row.className = 'solo'; row.append(btn); if (status === 'expired') row.append(el('small', { textContent: STATUS.expired })); return row; }
+  if (!on) { btn.classList.add('link'); btn.insertAdjacentHTML('afterbegin', icon); row.className = 'solo'; row.append(btn); const note = status === 'expired' ? STATUS.expired : a.note; if (note) row.append(el('small', { textContent: note })); return row; }
   row.innerHTML = icon;
   const text = el('div');
   text.append(el('b', { textContent: a.label }), el('small', { textContent: STATUS[status], className: 'on' }));
@@ -664,7 +672,13 @@ async function backFromLogin() {
 }
 
 /* ---------- Simula ---------- */
-if (HOME) ready().then((ok) => { if (!ok) bubble('sachi', "Claude isn't available here. Open this page in claude.ai while signed in.", { warn: true }); });
+$('brain-later').onclick = () => $('brain').close();
+$('brain-allow').onclick = async () => {
+  $('brain-allow').disabled = true; $('brain-msg').textContent = 'Waiting for your permission…';
+  try { await allowClaude(); settings.brainOk = true; saveSettings(settings); $('brain').close(); toast('Claude is connected. Tell Sachi what to make.'); office.chat(true); }
+  catch (e) { $('brain-msg').textContent = e.message; } finally { $('brain-allow').disabled = false; }
+};
+if (HOME) ready().then((ok) => { if (ok) { if (!settings.brainOk) $('brain').showModal(); } else bubble('sachi', "Claude isn't available here. Open this page in claude.ai while signed in.", { warn: true }); });
 bubble('sachi', 'Hi! Say or type a title or topic, like “Make a video about Mayon Volcano.” Snap once to send us to our desks and start what you typed. Snap twice for a break.');
 loadProject().then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {});
 render();

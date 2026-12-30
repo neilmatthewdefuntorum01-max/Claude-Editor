@@ -19,7 +19,7 @@ The microphone needs HTTPS. Pick one:
 1. Create a project and API key at [dashboard.composio.dev](https://dashboard.composio.dev).
 2. In the [Cloudflare dashboard](https://dash.cloudflare.com): **Workers & Pages → Create application → GitHub**, choose this repo, keep the name `ai-office`, then **Save and Deploy**. If the app is on a branch other than the default, set it as the production branch in the Worker's **Settings → Build**.
 3. In that Worker: **Settings → Variables and Secrets**. Add `COMPOSIO_API_KEY` (the key from step 1) as a **Secret**, then deploy.
-4. Open the `workers.dev` link on your phone. In the **Publish** tab, tap **Connect YouTube** and allow access.
+4. Open the `workers.dev` link on your phone. In the **Publish** tab, tap a **Connect** button and allow access.
 
 **B. GitHub Pages (everything except social media posting)**
 
@@ -29,7 +29,7 @@ Then use **Add to Home Screen** in Chrome (Android) or Safari (iPhone).
 
 **C. Android app (APK)**
 
-Download: [`download/AI-Office.apk`](download/AI-Office.apk). `android/` wraps the same app for Android 10 and later. It uses the phone's own speech recognition and voice, and saves videos to the gallery (**Movies/AI Office**). To connect YouTube from your own build, do setup A first, then set `OFFICE_SERVER` below.
+Download: [`download/AI-Office.apk`](download/AI-Office.apk). `android/` wraps the same app for Android 10 and later. It uses the phone's own speech recognition and voice, and saves videos to the gallery (**Movies/AI Office**). To connect accounts from your own build, do setup A first, then set `OFFICE_SERVER` below.
 
 To build it you need a JDK (17+) and the Android SDK (`platforms;android-35`, `build-tools;35.0.0`):
 
@@ -83,10 +83,12 @@ A free [Pexels](https://www.pexels.com/api/) key adds more stock media. **Test k
 
 There is no login. Each phone makes its own secret key the first time you tap **Connect**, and the Worker lets it reach only the accounts connected with that key. Clearing the app's data loses the key, so connect again after that.
 
-The app shows YouTube only. You choose Private, Unlisted or Public each time; Private is the default.
-The Worker can still reach Facebook Pages, Instagram and TikTok; add them back to `ACCOUNTS` in `docs/js/connect.js` to show them.
+- **YouTube:** you choose Private, Unlisted or Public each time; Private is the default.
+- **Facebook:** Pages only, not personal profiles.
+- **TikTok:** the video goes to your TikTok inbox, where you add the caption and post it.
+- **Instagram:** Business or Creator accounts only, and it needs MP4.
 
-In the **Publish** tab, connect YouTube, export the video and tap **Post**. Nothing is posted until you confirm. The limit is 95 MB per video. The phone's share sheet still works too.
+In the **Publish** tab, connect your accounts, export the video, choose where it goes and tap **Post**. Nothing is posted until you confirm. The limit is 95 MB per video. The phone's share sheet still works too.
 
 The Composio tool versions are pinned in `server/worker.js`. `node tests/worker.mjs` checks the Worker against a fake Composio.
 

@@ -29,7 +29,7 @@ const srv = createServer(async (q, r) => {
       const parts = []; for await (const c of q) parts.push(c); const body = Buffer.concat(parts);
       if (act === 'file') { posts.push({ app, size: body.length, type: q.headers['content-type'], ok: createHash('md5').update(body).digest('hex') === q.url.split('md5=')[1] }); return send(200, { s3key: 'k' }); }
       posts.push({ app, ...JSON.parse(body) });
-      return posts.length < 3 ? send(422, { error: 'YouTube is busy.' }) : send(200, { ok: true, note: `Uploaded to ${app}.` });
+      return app === 'tiktok' && posts.filter((x) => x.app === 'tiktok').length < 3 ? send(422, { error: 'TikTok is busy.' }) : send(200, { ok: true, note: `Uploaded to ${app}.` });
     }
     if (q.method === 'POST') return send(200, { url: `https://login.test/${app}` });
     if (q.method === 'DELETE') social[app] = 'none';
@@ -48,7 +48,7 @@ const errors = [];
 const glbs = []; // mga GLB na talagang kinuha
 page.on('request', (r) => { const m = r.url().match(/[^/]+\.glb$/); if (m) glbs.push(m[0]); });
 page.on('pageerror', (e) => errors.push(e.message));
-page.on('console', (m) => m.type() === 'error' && !/ERR_FAILED|fonts\.g|status of (400|401|429)|status of 422.*\/youtube\/post$/.test(m.text() + m.location().url) && errors.push(m.text()));
+page.on('console', (m) => m.type() === 'error' && !/ERR_FAILED|fonts\.g|status of (400|401|429)|status of 422.*\/tiktok\/post$/.test(m.text() + m.location().url) && errors.push(m.text()));
 
 const cors = { 'access-control-allow-origin': '*' };
 const claudeCalls = [];
@@ -241,35 +241,38 @@ step('libreng provider: key test at buong video');
 // Social accounts sa desk ni Oreo
 await page.click('.tabs [data-v=publish]');
 await page.waitForSelector('#accounts li');
-assert.deepEqual(await page.locator('#accounts button').allTextContents(), ['Connect YouTube'], 'YouTube lang'); assert.equal(keys.size, 0, 'walang tawag sa server hangga\'t hindi pinipindot');
+assert.deepEqual(await page.locator('#accounts button').allTextContents(), ['Connect YouTube', 'Connect Facebook', 'Connect TikTok', 'Connect Instagram']); assert.equal(keys.size, 0, 'walang tawag sa server hangga\'t hindi pinipindot');
 await shot('9-connect');
 await page.click('[aria-label="Connect YouTube"]');
 await page.waitForSelector('text=YouTube is connected.');
 assert.equal(new URL(page.url()).search, '');
 await shot('10-connected');
+await page.click('.tabs [data-v=connect]'); await shot('10b-claude'); await page.click('.tabs [data-v=publish]');
 // Pag-post: export muna, saka pipili ng account; ang pumalya lang ang puwedeng ulitin
-Object.assign(social, { facebook: 'connected', tiktok: 'connected' }); // nakakonekta pa rin sa server pero hindi na ipinapakita
+Object.assign(social, { facebook: 'connected', tiktok: 'connected' });
 await page.click('.tabs [data-v=office]'); await page.click('.tabs [data-v=publish]');
 await page.waitForSelector('#post-export');
 await page.click('#post-export');
 await page.waitForSelector('#post-form:visible', { timeout: 60000 });
-assert.deepEqual(await page.locator('#post-to input:checked').evaluateAll((x) => x.map((i) => i.value)), ['youtube']);
+for (const id of ['youtube', 'facebook', 'tiktok']) await page.check(`#post-to [value=${id}]`);
+await page.waitForSelector('#post-page option:nth-child(2)', { state: 'attached' });
+await page.selectOption('#post-page', '2');
 await page.fill('#post-title', 'Binago kong pamagat');
 await page.locator('#post').scrollIntoViewIfNeeded(); await shot('11-post');
 let asked = ''; page.once('dialog', (d) => { asked = d.message(); d.accept(); });
 await page.click('#post-go');
-await page.waitForSelector('text=YouTube is busy.');
-assert.match(asked, /Binago kong pamagat[\s\S]+YouTube \(private\)/);
+await page.waitForSelector('#post-result li:nth-child(3)');
+assert.match(asked, /Binago kong pamagat[\s\S]+YouTube \(private\)[\s\S]+Lakbay PH[\s\S]+inbox/);
+assert.deepEqual(posts.map((x) => x.app), ['youtube', 'youtube', 'facebook', 'facebook', 'tiktok', 'tiktok']);
 assert.ok(posts[0].ok && posts[0].size > 1000 && /^video\/(mp4|webm)$/.test(posts[0].type));
-assert.equal(posts[1].title, 'Binago kong pamagat'); assert.equal(posts[1].privacy, 'private');
-page.once('dialog', (d) => d.accept());
-await page.click('#post-go');
-await page.waitForSelector('text=Uploaded to youtube');
-assert.deepEqual(posts.map((x) => x.app), ['youtube', 'youtube', 'youtube', 'youtube']);
-await page.waitForSelector('#post-to input:disabled');
-assert.equal(await page.isDisabled('#post-go'), true, 'walang dobleng post');
+assert.equal(posts[1].title, 'Binago kong pamagat'); assert.equal(posts[1].privacy, 'private'); assert.equal(posts[3].page, '2');
+assert.deepEqual(await page.locator('#post-to input:disabled').evaluateAll((x) => x.map((i) => i.value)), ['youtube', 'facebook']);
 await page.locator('#post-result').scrollIntoViewIfNeeded(); await shot('12-posted');
-step('post: export, i-post sa YouTube, ulitin kapag pumalya');
+page.once('dialog', (d) => d.accept());
+await page.check('#post-to [value=tiktok]'); await page.click('#post-go');
+await page.waitForSelector('text=Uploaded to tiktok');
+assert.equal(posts.filter((x) => x.app === 'youtube').length, 2, 'walang dobleng post');
+step('post: export, pumili ng account, ulitin lang ang pumalya');
 page.once('dialog', (d) => d.accept());
 await page.click('[aria-label="Disconnect YouTube"]');
 await page.waitForSelector('[aria-label="Connect YouTube"]');

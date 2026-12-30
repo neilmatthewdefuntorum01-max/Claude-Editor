@@ -9,21 +9,21 @@ const saver = use('downloads');
 export const ready = () => sampler.then(Boolean);
 
 const WHY = {
-  not_granted: 'Claude needs your permission. Reload this page and tap Allow.',
+  not_granted: 'Claude needs your permission. Tap Allow Claude, or reload this page and allow it.',
   sampling_disabled: "Claude isn't available for this account. Sign in to claude.ai with another one.",
   session_expired: 'Your Claude sign-in expired. Sign in to claude.ai again.',
   refused: 'Claude declined this topic. Try a different one.',
 };
 export class AccountError extends Error {}
 
-export async function askAccount({ system, messages, webSearch = false, signal }) {
+export async function askAccount({ system, messages, webSearch = false, signal, tier }) {
   const sample = await sampler;
   if (!sample) throw new AccountError("Claude isn't available here. Open this page in claude.ai while signed in.");
   const search = webSearch && Boolean((await sample.limits().catch(() => null))?.webSearch);
   const t0 = performance.now();
   const log = (status) => logApi({ service: 'claude-plan', status, ms: Math.round(performance.now() - t0) });
   try {
-    const r = await sample([{ role: 'user', content: system }, ...messages], { cache: false, signal, ...(search && { webSearch: true }) });
+    const r = await sample([{ role: 'user', content: system }, ...messages], { cache: false, signal, ...(tier && { modelTier: tier }), ...(search && { webSearch: true }) });
     log(200);
     if (r.truncated) throw new AccountError('The answer was cut short. Try again.');
     return { text: r.text.trim(), sources: (r.sources || []).filter((s) => /^https?:/.test(s.url)).map((s) => ({ url: s.url, title: s.title || s.url })).slice(0, 6) };
@@ -32,6 +32,11 @@ export async function askAccount({ system, messages, webSearch = false, signal }
     log(e.code === 'rate_limited' ? 429 : 500);
     throw new AccountError(e.reason === 'usage_limit' ? "You've reached your Claude plan's limit. Try again later." : e.code === 'rate_limited' ? 'Claude is busy. Wait a moment and try again.' : WHY[e.code] || "Claude didn't answer. Try again.");
   }
+}
+
+/** Ang unang tanong ang nagpapalabas ng permission ng claude.ai. Maikli lang para halos walang bawas sa plan. */
+export async function allowClaude() {
+  await askAccount({ system: 'Reply with the single word OK.', messages: [], tier: 'quick' });
 }
 
 export async function saveAccountFile(blob, filename) {
