@@ -4,8 +4,8 @@
 # OFFICE_KEYSTORE + OFFICE_KEYSTORE_PASSWORD sign it. Updates install only if signed with the same key.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION_CODE=9
-VERSION_NAME=1.8
+VERSION_CODE=10
+VERSION_NAME=1.9
 : "${OFFICE_KEYSTORE:?}" "${OFFICE_KEYSTORE_PASSWORD:?}"
 export OFFICE_KEYSTORE_PASSWORD
 tools="$ANDROID_HOME/build-tools/35.0.0"

@@ -30,6 +30,7 @@ const turning = async () => {
     const tall = () => page.locator('.floor').evaluate((f) => f.clientHeight); const small = await tall();
     await page.click('.grow'); assert.ok(await tall() > small + 80, 'lumaki ang opisina'); assert.equal(await page.isVisible('#log'), false);
     await page.fill('#say', 'hello'); await page.press('#say', 'Enter'); await page.waitForSelector('.msg.me'); assert.equal(await tall(), small, 'bumalik ang usapan pagka-send');
+    assert.equal(await page.locator('.floor').evaluate((f) => getComputedStyle(f).backgroundColor), 'rgb(0, 0, 0)', 'itim ang paligid');
     assert.deepEqual(page.errors, []);
   } finally { await page.context().browser().close(); }
 };

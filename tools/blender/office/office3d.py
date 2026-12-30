@@ -1,3 +1,4 @@
+import os; HERE=os.path.dirname(os.path.abspath(__file__))
 # Builds docs/art/office.glb: python screens.py; POLYGON_OFFICE=.../SourceFiles python office3d.py docs/art/office.glb (Python with bpy)
 import os,sys,bpy,math,random; B=os.path.dirname(os.path.abspath(__file__))+'/'; from lib import *
 from mathutils import Vector
@@ -112,7 +113,7 @@ for id,(x,z,c) in ROOM.items():
     if id=='cafe': continue
     P('Desk_03',x+2.0,z+2.6,F); bx(x+.99,z+2.95,x+3.01,z+3.0,F+.1,F+.7,mat('dark','#3b3f47'))
     m=P('Computer_Monitor_01',x+2.67,z+2.65,F+.75,150); scrs.append((id,screen(m,id)))
-    P('Computer_Keyboard_01',x+2.12,z+2.4,F+.75,180); P('Cup_02',x+1.22,z+2.65,F+.75,0,1.5)
+    P('Computer_Keyboard_01',x+2.12,z+2.4,F+.75,180); P('Cup_02',x+1.3,z+2.85,F+.75,0,1.5)
     n_,sc,r={'sachi':('Phone_Desk_01',1.2,0),'nofie':('Book_Group_02',1,0),'cloud':('Typewriter_01',.9,180),'bruno':('Headphones_01',1.2,0),'oreo':('Flowers_01',1,0)}[id]; P(n_,x+1.57,z+2.7,F+.75,r,sc)
 # coffee shop
 [P('Kitchen_Counter_01',C1+X_,Z2+.15,F) for X_ in (1.1,2.1)]; P('CoffeeMachine_01',C1+.65,Z2+.65,F+.95,0,.85); P('Cup_03',C1+1.25,Z2+.7,F+.95,0,1.5); P('Cup_03',C1+1.45,Z2+.6,F+.95,0,1.5); P('Donut_Box_01',C1+1.8,Z2+.6,F+.95); P('Fridge_02',C1+2.65,Z2+.55,F,0,.85); P('WaterCooler_01',C1+3.3,Z2+.4,F,0,.95)
@@ -136,7 +137,6 @@ for k in range(17):
 for x in (3.3,5.0): P('Small_Hedge_01',x,15.35,.03,0,.66)
 P('Benchseat_01',6.9,15.75,.03,0,.8)
 for x,z,sc in ((.9,15.6,1.25),(13.5,15.6,1.35),(.85,18.8,1.45),(13.5,18.7,1.2)): P('Tree_Round_01',x,z,.03,random.randint(0,360),sc)
-for x in (2.1,12.6): P('LampPost_01',x,16.15,.03,0,.62)
 P('Plant_07',7.3,18.5,.03,0,.85); P('Plant_07',9.75,18.7,.03,0,.85); P('Plant_05',11.9,18.8,.03,0,1.0)
 pond=cyl(3.9,-18.35,.04,1,.05,mat('water','#58b7dc'),'Z',28,0); pond.scale=(1.35,.85,1)
 for k in range(24):
@@ -154,6 +154,16 @@ for x in (9.32,11.42):
     for z in (15.28,16.2): bx(x,z,x+.06,z+.06,.03,2.05,white)
 for k in range(8): bx(9.2+k*.3,15.15,9.5+k*.3,16.5,2.05,2.12,red if k%2 else white); bx(9.2+k*.3,16.5,9.5+k*.3,16.54,1.85,2.12,red if k%2 else white)
 bx(9.75,16.3,11.05,16.36,2.14,2.56,mat('sgn','#2f5d50'),.01); words('COFFEE',10.4,16.375,2.35,.27,cream)
+# lamps for the night: the places are shared with office3d/index.js, which lights them
+import json
+LIT=json.load(open(os.path.join(HERE,'../../../office3d/lights.json')))
+def tint(e,m):
+    for o in kids(e): o.data.materials.clear(); o.data.materials.append(m)
+for x,z,r_,sc in LIT['posts']: tint(P('LampPost_01',x,z,.03,r_,sc),mat('post','#8d97ab',.5))
+dl_=LIT['desk']
+for id,(x,z,c) in ROOM.items():
+    if id!='cafe': P('DeskLamp_05',x+dl_['at'][0],z+dl_['at'][1],F+.75,dl_['turn'],dl_['scale'])
+for x,z in LIT['wall']: wall('Light_08',x,z,1.95,.8)
 # island
 random.seed(4)
 def rock(r0,h0,r1,h1,m,j=0,n=28):

@@ -1,11 +1,10 @@
 // The living office: agents walk between their own offices, the coffee shop and the pickleball court.
 import { AGENTS } from './agents.js';
 import { avatar } from './characters.js';
+import { ROOMS, ROOM } from './office-map.js';
 
 const SPEED = { walk: 2.6, run: 8 }; // metres a second
 const NET = 7.2;
-const ROOMS = { sachi: [0, 0], nofie: [4.8, 0], cloud: [9.6, 0], bruno: [0, 5.8], oreo: [4.8, 5.8] };
-const ROOM = [4.8, 3.8];
 
 /* ---------- Walkable map, in metres from the back left corner of the island ---------- */
 const NODES = {

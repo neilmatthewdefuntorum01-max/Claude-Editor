@@ -1,6 +1,8 @@
 // The office in 3D: a floating island you can turn all the way around. Movement lives in docs/js/office.js; this only draws it.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import LIT from './lights.json';
+import { ROOMS, ROOM } from '../docs/js/office-map.js';
 
 const COLOR = { sachi: '#e8412f', nofie: '#12a594', cloud: '#8a55e0', bruno: '#2456e6', oreo: '#ffb81c' };
 const FLOOR = 0.06;
@@ -11,8 +13,41 @@ const toward = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
 
 function shade() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  const r = g.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, 'rgba(0,0,0,.24)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  const r = g.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, 'rgba(96,126,255,.3)'); r.addColorStop(1, 'rgba(96,126,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m;
+}
+
+/** Every lamp head: x, height, z, how far it reaches, and the room that keeps its light in. */
+function lamps() {
+  const rad = Math.PI / 180; const { desk } = LIT; const list = [];
+  for (const [x, z] of Object.values(ROOMS)) list.push({ x: x + desk.at[0] + Math.sin(desk.turn * rad) * 0.36 * desk.scale, y: 1.36, z: z + desk.at[1] + Math.cos(desk.turn * rad) * 0.36 * desk.scale, reach: 3.1, size: 0.8, power: 1, room: [x, z] });
+  for (const [x, z, turn, s] of LIT.posts) list.push({ x: x + Math.sin(turn * rad) * 0.27 * s, y: 3.4 * s, z: z + Math.cos(turn * rad) * 0.27 * s, reach: 3.9 * s, size: 1.5, power: 0.8, post: true });
+  for (const [x, y, z] of LIT.bulbs) list.push({ x, y, z, reach: 1.8, size: 0.6, power: 0.4 });
+  for (const [x, z] of LIT.wall) list.push({ x, y: 1.85, z: z + 0.9, reach: 3.6, size: 1, power: 1, room: [9.6, 5.8] });
+  return list;
+}
+
+const EDGE = 1.5; const ACROSS = [MAP[0] + EDGE * 2, MAP[1] + EDGE * 2];
+/** The light of all the lamps, painted once as a plan of the island. One look-up per pixel, however many lamps there are. */
+function lightPlan(list) {
+  const k = 32; const c = document.createElement('canvas'); c.width = ACROSS[0] * k; c.height = ACROSS[1] * k; const g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.scale(k, k); g.translate(EDGE, EDGE); g.globalCompositeOperation = 'lighter';
+  for (const l of list) {
+    const r = g.createRadialGradient(l.x, l.z, 0, l.x, l.z, l.reach);
+    for (let i = 0; i <= 8; i++) { const f = l.power * 0.5 * (1 - (i / 8) ** 2) ** 2; r.addColorStop(i / 8, `rgb(${255 * f | 0},${196 * f | 0},${120 * f | 0})`); }
+    g.save(); if (l.room) { g.beginPath(); g.rect(...l.room, ROOM[0], ROOM[1] + 0.7); g.clip(); }
+    g.fillStyle = r; g.fillRect(l.x - l.reach, l.z - l.reach, l.reach * 2, l.reach * 2); g.restore();
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+const glow = (size, stops) => { const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'); const r = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2); for (const [at, color] of stops) r.addColorStop(at, color); g.fillStyle = r; g.fillRect(0, 0, size, size); return new THREE.CanvasTexture(c); };
+
+function sky() {
+  const at = []; const color = [];
+  for (let i = 0; i < 3000; i++) { const v = new THREE.Vector3().randomDirection().multiplyScalar(90); at.push(v.x, v.y, v.z); const b = 0.25 + Math.random() ** 3 * 0.75; color.push(b * 0.9, b * 0.95, b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({ size: 2.2 * Math.min(2, devicePixelRatio || 1), sizeAttenuation: false, map: glow(32, [[0, '#fff'], [0.4, '#fff'], [1, 'rgba(255,255,255,0)']]), vertexColors: true, transparent: true, depthWrite: false }));
 }
 
 export async function openOffice(host, glb, ids) {
@@ -24,14 +59,15 @@ export async function openOffice(host, glb, ids) {
 
   const world = new THREE.Scene(); const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 120);
   const island = new THREE.Group(); world.add(island);
-  world.add(new THREE.HemisphereLight('#ffffff', '#c9b8a2', 2.1));
-  const sun = new THREE.DirectionalLight('#fff4e0', 2.3); sun.position.set(-8, 17, 10); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+  world.add(new THREE.HemisphereLight('#93a8ee', '#3a3558', 0.8));
+  const sun = new THREE.DirectionalLight('#a9bdff', 0.95); sun.position.set(-8, 17, 10); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -13.5, right: 13.5, top: 13, bottom: -13, near: 1, far: 40 }); island.add(sun, sun.target); // the light turns with nothing: only the camera moves
   const under = shade(); under.scale.set(20, 22, 1); under.position.y = -8.4; world.add(under);
 
   const part = Object.fromEntries(kit.children.map((o) => [o.name, o]));
   kit.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.name === 'solid') o.material.vertexColors = true; } });
   const place = new THREE.Group(); place.position.set(-MAP[0] / 2, 0, -MAP[1] / 2); island.add(place); // the map starts at its back left corner
+  const stars = sky(); world.add(stars);
   const { office, walls } = part; place.add(office, walls);
   const screens = {};
   for (const id of ids) { const s = part[`screen-${id}`]; s.castShadow = false; place.add(s); screens[id] = s.material; }
@@ -49,6 +85,30 @@ export async function openOffice(host, glb, ids) {
     place.add(bot); bots[id] = { bot, body, arm, cup, can, paddle, wheels, moods, turn: 0 };
   }
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), new THREE.MeshStandardMaterial({ color: '#e6ff3f', emissive: '#7d8c10', roughness: 0.6 })); ball.castShadow = true; place.add(ball);
+
+  // Night: lamp heads that glow, beams under the street lights, and the light they throw on everything
+  const list = lamps(); const night = { plan: { value: lightPlan(list) }, bob: { value: 0 } };
+  place.traverse((o) => {
+    if (!o.isMesh || !o.material.isMeshStandardMaterial) return;
+    o.material.onBeforeCompile = (s) => {
+      s.uniforms.lampPlan = night.plan; s.uniforms.lampBob = night.bob;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLamp;').replace('#include <project_vertex>', '#include <project_vertex>\nvLamp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLamp; uniform sampler2D lampPlan; uniform float lampBob;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        vec2 lampAt = (vLamp.xz + vec2(${(ACROSS[0] / 2).toFixed(2)}, ${(ACROSS[1] / 2).toFixed(2)})) / vec2(${ACROSS[0].toFixed(2)}, ${ACROSS[1].toFixed(2)});
+        float lampUp = vLamp.y - lampBob;
+        float lampFace = 0.62 + 0.38 * inverseTransformDirection(normal, viewMatrix).y;
+        reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - exp(-1.7 * texture2D(lampPlan, vec2(lampAt.x, 1.0 - lampAt.y)).rgb)) * lampFace * (1.0 - 0.8 * smoothstep(1.3, 2.9, lampUp)) * smoothstep(-0.7, 0.0, lampUp) * 1.15;`);
+    };
+  });
+  const dot = new THREE.Object3D(); const posts = list.filter((l) => l.post);
+  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: '#fff0cf' }), list.length);
+  const ray1 = document.createElement('canvas'); ray1.width = 4; ray1.height = 64; const rg = ray1.getContext('2d'); const fade = rg.createLinearGradient(0, 0, 0, 64); fade.addColorStop(0, 'rgba(255,214,140,.3)'); fade.addColorStop(1, 'rgba(255,214,140,0)'); rg.fillStyle = fade; rg.fillRect(0, 0, 4, 64);
+  const beams = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.62, 1, 20, 1, true).translate(0, -0.5, 0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(ray1), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), posts.length);
+  list.forEach((l, i) => { dot.position.set(l.x, l.y, l.z); dot.scale.setScalar(l.post ? 0.1 : 0.065); dot.updateMatrix(); bulbs.setMatrixAt(i, dot.matrix); });
+  posts.forEach((l, i) => { dot.position.set(l.x, l.y, l.z); dot.scale.set(l.y * 0.8, l.y - FLOOR, l.y * 0.8); dot.updateMatrix(); beams.setMatrixAt(i, dot.matrix); });
+  const halo = glow(64, [[0, 'rgba(255,226,165,.85)'], [0.25, 'rgba(255,196,110,.32)'], [1, 'rgba(255,170,80,0)']]);
+  for (const l of list) { const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); h.position.set(l.x, l.y, l.z); h.scale.setScalar(l.size); place.add(h); }
+  place.add(bulbs, beams);
 
   // Looking around
   const view = { yaw: -0.2, pitch: 0.8, zoom: 0.95, spin: 0, x: 0, y: 0, touched: false };
@@ -95,7 +155,7 @@ export async function openOffice(host, glb, ids) {
       // Stand just far enough back for the whole island, whichever side faces us
       const c = Math.abs(Math.cos(yaw)); const n = Math.abs(Math.sin(yaw)); const wide = 7.9 * c + 10.4 * n; const deep = 7.9 * n + 10.4 * c;
       const d = (Math.max(wide / camera.aspect, deep * Math.sin(view.pitch) + 2.2) / half + deep * cp * 0.62) * view.zoom; const look = [view.x * Math.cos(yaw), -0.6 * Math.min(1, view.zoom) * cp + view.y, -view.x * Math.sin(yaw)];
-      camera.position.set(look[0] + Math.sin(yaw) * cp * d, look[1] + Math.sin(view.pitch) * d, look[2] + Math.cos(yaw) * cp * d); camera.lookAt(...look); camera.updateMatrixWorld();
+      camera.position.set(look[0] + Math.sin(yaw) * cp * d, look[1] + Math.sin(view.pitch) * d, look[2] + Math.cos(yaw) * cp * d); camera.lookAt(...look); camera.updateMatrixWorld(); stars.position.copy(camera.position); night.bob.value = island.position.y;
       // Seen from behind, the tall walls sink so you still see inside
       const up = Math.cos(yaw) > -0.12 ? 1 : 0.05; walls.scale.y += (up - walls.scale.y) * (still ? 1 : 1 - Math.exp(-9 * dt)); walls.position.y = FLOOR * (1 - walls.scale.y);
       island.updateMatrixWorld();
@@ -106,7 +166,7 @@ export async function openOffice(host, glb, ids) {
         const shut = a.mood === 'calm' && !still && (t + a.x) % 4.4 < 0.13;
         for (const [m, o] of Object.entries(b.moods)) o.visible = m === (shut ? 'shut' : a.mood);
         b.arm.visible = a.court || a.cafe || a.garden; b.can.visible = a.garden; b.can.rotation.x = 0.35 + Math.sin(t * 2.2) * 0.3; b.paddle.visible = a.court; b.cup.visible = a.cafe; b.arm.rotation.x = a.court ? -1.25 - Math.sin(a.swing * Math.PI) * 1.5 : -1.25;
-        screens[a.id].emissiveIntensity = a.typing ? 1.25 : 0.3;
+        screens[a.id].emissiveIntensity = a.typing ? 1.25 : 0.45;
         p.set(a.x, 1.62, a.y); place.localToWorld(p).project(camera);
         a.tag.style.transform = `translate(${(((p.x + 1) / 2) * host.clientWidth).toFixed(1)}px,${(((1 - p.y) / 2) * host.clientHeight).toFixed(1)}px) translate(-50%,-100%)`; a.tag.style.zIndex = Math.round((1 - p.z) * 1e4);
       }
