@@ -35,7 +35,8 @@ export class Panel {
     const box = v.reply && el('textarea', { rows: 2, placeholder: v.reply, ariaLabel: v.reply }); if (box) box.dataset.key = alert.id;
     const acts = el('div', { className: 'acts' }, ...v.buttons.map(([label, run, kind]) => el('button', {
       type: 'button', className: `btn${kind === 'main' ? '' : ' alt'}`, textContent: label,
-      onclick: () => {
+      onclick: (e) => {
+        if (kind === 'sure' && !e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to confirm'; return; }
         const text = box?.value.trim() || '';
         if (kind === 'reply' && !text) { box.focus(); return; }
         if (box) box.value = '';

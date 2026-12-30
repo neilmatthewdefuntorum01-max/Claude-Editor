@@ -280,7 +280,7 @@ async function makeVideo(topic, wish) {
 /** Itinutuloy ang gawain mula sa susunod na hakbang. */
 const goOn = (step = STEPS[desk.task.step].next) => { desk.task.step = step; return runTask(); };
 const answer = (fn) => async (text) => { if (job) { toast('The team is still working. Tap Stop to cancel.'); return ''; } if (text) bubble('me', text); return fn(text); };
-const stopVideo = (what) => () => { if (!confirm(`${what} The team stops working on “${desk.task.topic}”.`)) return; const { topic } = desk.task; desk.drop(); bubble('sachi', `Okay, we dropped “${topic}”.`); };
+const stopVideo = () => { const { topic } = desk.task; desk.drop(); bubble('sachi', `Okay, we dropped “${topic}”.`); };
 const localTime = (d) => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 const nice = (at) => new Date(at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -321,14 +321,14 @@ const VIEWS = {
   topic: () => { const { task } = desk; const f = task.facts; return {
     need: `Needs topic confirmation. I researched “${f.title}”.`, ask: 'Is this the right topic?',
     body: el('div', { className: 'facts' }, el('p', { textContent: f.text.replace(/\s+/g, ' ').slice(0, 320) + (f.text.length > 320 ? '…' : '') }), ...f.sources.map((s) => el('a', { href: s.url, target: '_blank', rel: 'noopener', textContent: s.title }))),
-    reply: 'Or type a different topic', buttons: [['Approve', answer(() => goOn()), 'main'], ['Reply', answer((t) => { task.topic = extractTopic(t) || t; return goOn('research'); }), 'reply'], ['Reject', stopVideo('Reject this topic?')]] }; },
+    reply: 'Or type a different topic', buttons: [['Approve', answer(() => goOn()), 'main'], ['Reply', answer((t) => { task.topic = extractTopic(t) || t; return goOn('research'); }), 'reply'], ['Reject', stopVideo, 'sure']] }; },
   script: () => { const { task } = desk; return {
     need: `The script needs approval: “${task.draft.title}”, ${task.draft.scenes.length} scenes, ${task.draft.scenes.reduce((n, s) => n + s.seconds, 0)} seconds.`, ask: 'Should I proceed with this script?', body: lines(task.draft.scenes),
-    reply: 'What should I change?', buttons: [['Approve', answer(() => goOn()), 'main'], ['Revise', answer((t) => { task.note = t; return goOn('script'); }), 'reply'], ['Reject', stopVideo('Reject this script?')]] }; },
+    reply: 'What should I change?', buttons: [['Approve', answer(() => goOn()), 'main'], ['Revise', answer((t) => { task.note = t; return goOn('script'); }), 'reply'], ['Reject', stopVideo, 'sure']] }; },
   style: (a) => { const { task } = desk; return {
     need: 'Ready to animate.', ask: 'Which animation style should I use?',
     body: el('div', { className: 'choices', role: 'group', ariaLabel: 'Animation styles' }, ...CARTOON.map((id) => el('button', { type: 'button', textContent: `${NAMES[id]}${id === task.style ? ' (my pick)' : ''}`, ariaPressed: String(id === a.pick), onclick: () => { a.pick = id; desk.save(); } }))),
-    reply: 'Or describe it: place, mood, characters', buttons: [['Approve', answer(() => { task.style = a.pick; return goOn(); }), 'main'], ['Reply', answer((t) => { task.brief = t; const s = finishFor(t); task.style = CARTOON.includes(s) && s !== 'midcentury-toon' ? s : a.pick; return goOn(); }), 'reply'], ['Reject', stopVideo('Cancel this video?')]] }; },
+    reply: 'Or describe it: place, mood, characters', buttons: [['Approve', answer(() => { task.style = a.pick; return goOn(); }), 'main'], ['Reply', answer((t) => { task.brief = t; const s = finishFor(t); task.style = CARTOON.includes(s) && s !== 'midcentury-toon' ? s : a.pick; return goOn(); }), 'reply'], ['Reject', stopVideo, 'sure']] }; },
   assets: () => { const none = missingScenes(); return {
     need: none.length ? `Waiting for video assets. No visual for scene ${none.join(', ')}.` : 'All scenes have a visual now.', ask: none.length ? 'Should I search again, or continue without them?' : 'Should I continue?',
     buttons: [['Continue', answer(() => goOn()), 'main'], ...(none.length ? [['Search again', answer(() => goOn('video'))], ['Upload my own', () => { panel.close(); show('media'); setPick(none[0] - 1); }]] : [])] }; },
@@ -340,9 +340,9 @@ const VIEWS = {
   publish: (a) => { const at = project.pack.at; const waits = a.approved && !a.due && at && new Date(at) > new Date(); return {
     need: a.due ? `It is time to post “${project.title}”.` : waits ? `Scheduled for ${nice(at)}. Keep the app open and I will call you then.` : a.approved ? 'Approved, but not posted yet.' : 'The post is ready for publishing.', ask: waits ? '' : a.approved ? 'Should I post it now?' : 'Do you approve this post?',
     body: postEditor(a), reply: 'What should I rewrite?',
-    buttons: [waits ? ['Post now', answer(() => approvePost(a, true)), 'main'] : ['Approve Publishing', answer(() => approvePost(a)), 'main'], ['Edit', answer((t) => makePack(t)), 'reply'], ['Cancel', () => { if (confirm('Cancel this post? The video and captions stay saved.')) { desk.resolve(a); toast('The post is cancelled.'); } }]] }; },
-  failed: (a) => ({ need: `Stopped by an error: ${a.text}`, ask: 'Should I try again?', buttons: [['Try again', answer(() => goOn(desk.task.step)), 'main'], ...(/key/i.test(a.text) && !HOME ? [['Open Settings', () => { panel.close(); $('open-settings').click(); }]] : []), ['Cancel video', stopVideo('Cancel this video?')]] }),
-  resume: (a) => ({ need: a.text, ask: 'Should we continue where we left off?', buttons: [['Continue', answer(() => goOn(desk.task.step)), 'main'], ['Cancel video', stopVideo('Cancel this video?')]] }),
+    buttons: [waits ? ['Post now', answer(() => approvePost(a, true)), 'main'] : ['Approve Publishing', answer(() => approvePost(a)), 'main'], ['Edit', answer((t) => makePack(t)), 'reply'], ['Cancel', () => { desk.resolve(a); toast('The post is cancelled. The video and captions stay saved.'); }, 'sure']] }; },
+  failed: (a) => ({ need: `Stopped by an error: ${a.text}`, ask: 'Should I try again?', buttons: [['Try again', answer(() => goOn(desk.task.step)), 'main'], ...(/key/i.test(a.text) && !HOME ? [['Open Settings', () => { panel.close(); $('open-settings').click(); }]] : []), ['Cancel video', stopVideo, 'sure']] }),
+  resume: (a) => ({ need: a.text, ask: 'Should we continue where we left off?', buttons: [['Continue', answer(() => goOn(desk.task.step)), 'main'], ['Cancel video', stopVideo, 'sure']] }),
   swap: (a) => ({ need: `You asked for “${a.topic}”, but “${a.old}” isn't finished.`, ask: `Should we drop “${a.old}” and start “${a.topic}”?`, buttons: [['Start the new one', answer(() => { desk.resolve(a); desk.drop(); return makeVideo(a.topic, a.wish); }), 'main'], ['Keep the old one', () => desk.resolve(a)]] }),
   notice: (a) => ({ need: a.text, ask: '', buttons: [['Got it', () => desk.resolve(a), 'main'], ...(/key/i.test(a.text) && !HOME ? [['Open Settings', () => { panel.close(); $('open-settings').click(); }]] : [])] }),
 };

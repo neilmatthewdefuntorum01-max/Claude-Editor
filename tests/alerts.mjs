@@ -10,7 +10,7 @@ const server = createServer(async (q, r) => { const p = q.url.slice(1).split('?'
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
 const page = await ctx.newPage(); page.setDefaultTimeout(15000);
-const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('dialog', (d) => d.accept());
+const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('dialog', (d) => errors.push(d.message()));
 let offline = false; const looked = [];
 await page.route(/^https:/, (r) => {
   const u = new URL(r.request().url()); if (offline || !u.hostname.endsWith('wikipedia.org')) return r.abort();
@@ -59,7 +59,7 @@ try {
   offline = true; await tap('Start the new one'); await bang('nofie').waitFor(); await idle(); assert.equal(await tone('nofie'), 'red', 'error: pula'); await page.click('.panel-x');
   await open('nofie'); assert.match(await page.textContent('#panel'), /Stopped by an error/); offline = false; await tap('Try again'); await page.waitForFunction(() => document.querySelector('.floor > [data-alert=nofie]').dataset.tone === 'yellow'); await idle();
   // “Approve” sa chat, direktang utos sa bot, at pagtanggi
-  await page.click('.panel-x'); await say('approve'); await waiting('cloud'); await tap('Reject'); assert.equal(await page.isVisible('#office-badge'), false, 'wala nang nakabinbin');
+  await page.click('.panel-x'); await say('approve'); await waiting('cloud'); await tap('Reject'); assert.equal(await page.isVisible('#office-badge'), true, 'hindi agad nabubura'); await tap('Tap again to confirm'); assert.equal(await page.isVisible('#office-badge'), false, 'wala nang nakabinbin');
   await page.click('.panel-x'); await page.click('#chart-toggle'); assert.equal(await page.locator('.slot [data-tone=gray]').count(), 6); await page.locator('.slot [data-alert=nofie]').click(); await page.locator('#panel .tell textarea').fill('Taal Volcano'); await page.locator('#panel .tell button').click();
   await page.locator('#log').getByText('Research is done').last().waitFor(); await idle(); await shot('chart');
   assert.deepEqual(errors, []); console.log('ok - alerts: tanong, sagot, pag-apruba, oras, error, at naka-save');
