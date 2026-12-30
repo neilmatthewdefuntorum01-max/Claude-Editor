@@ -12,7 +12,7 @@ export class Panel {
     box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
   }
 
-  open(agent) { this.agent = agent; this.render(); if (!this.box.open) this.box.showModal(); this.box.scrollTop = 0; }
+  open(agent) { this.agent = agent; if (!this.box.open) this.box.showModal(); this.render(); this.box.scrollTop = 0; }
   close() { if (this.box.open) this.box.close(); }
 
   render() {
@@ -20,17 +20,26 @@ export class Panel {
     const typed = Object.fromEntries([...this.box.querySelectorAll('textarea[data-key]')].map((t) => [t.dataset.key, t.value]));
     const focus = this.box.open && this.box.contains(document.activeElement) ? document.activeElement.dataset.key : '';
     const { agent, desk } = this; const a = AGENTS[agent]; const list = desk.of(agent); const tone = desk.tone(agent);
-    const head = el('header', { className: 'panel-head' }); head.innerHTML = avatar(agent);
-    head.append(el('div', {}, el('h2', { id: 'panel-title', textContent: a.name }), el('p', { textContent: a.role })), el('button', { className: 'panel-x', type: 'button', ariaLabel: 'Close', textContent: '×', onclick: () => this.close() }));
-    const state = el('p', { className: `state ${tone}`, textContent: `${STATE[tone]}${list.length ? ` (${list.length})` : ''}` });
+    const head = el('header', { className: 'panel-head' }, el('h2', { id: 'panel-title', textContent: a.name }), list.length > 1 && el('span', { className: `flag ${tone}`, textContent: `${list.length} waiting` }),
+      el('button', { className: 'panel-x', type: 'button', ariaLabel: 'Close', textContent: '×', onclick: () => this.close() }));
     const order = { red: 0, yellow: 1, green: 2 };
-    this.box.replaceChildren(head, state, ...[...list].sort((x, y) => order[x.tone] - order[y.tone]).map((x) => this.card(x, agent === 'sachi')), this.message(agent));
+    const cards = [...list].sort((x, y) => order[x.tone] - order[y.tone]).map((x) => this.card(x));
+    if (cards.length) cards.push(el('div', { className: 'sheet' }, this.message(agent)));
+    else cards.push(this.says(agent, agent === 'sachi' ? 'Nothing is waiting for you. What should we make next?' : 'Nothing is waiting for you. What should I do next?', el('div', { className: 'sheet' }, el('span', { className: 'flag', textContent: STATE.gray }), this.message(agent))));
+    this.box.replaceChildren(head, ...cards);
+    for (const b of this.box.querySelectorAll('.rows [aria-pressed=true]')) b.parentElement.scrollTop = b.offsetTop - b.parentElement.offsetTop - 70; // keep the choice in sight
     for (const t of this.box.querySelectorAll('textarea[data-key]')) { if (typed[t.dataset.key]) t.value = typed[t.dataset.key]; if (focus && t.dataset.key === focus) t.focus(); }
     const off = this.busy(); if (off) this.box.querySelectorAll('.acts button, .tell button').forEach((b) => { b.disabled = true; });
-    if (off) state.after(el('p', { className: 'hint', textContent: 'The team is working. The buttons come back when they finish.' }));
+    if (off) head.after(el('p', { className: 'hint', textContent: 'The team is working. The buttons come back when they finish.' }));
   }
 
-  card(alert, named) {
+  /** The bot and its speech bubble on top of a white card. */
+  says(agent, text, sheet, props = {}) {
+    const face = el('div', { className: 'face' }); face.innerHTML = avatar(agent);
+    return el('section', { className: 'talks', ...props }, el('div', { className: 'speech' }, el('b', { textContent: `${AGENTS[agent].name}, ${AGENTS[agent].role}` }), el('p', { textContent: text })), face, sheet);
+  }
+
+  card(alert) {
     const v = this.view(alert);
     const box = v.reply && el('textarea', { rows: 2, placeholder: v.reply, ariaLabel: v.reply }); if (box) box.dataset.key = alert.id;
     const acts = el('div', { className: 'acts' }, ...v.buttons.map(([label, run, kind]) => el('button', {
@@ -43,8 +52,7 @@ export class Panel {
         run(text);
       },
     })));
-    const card = el('section', { className: `ask ${alert.tone}` }, named && el('b', { className: 'from', textContent: `${AGENTS[alert.agent].name}, ${AGENTS[alert.agent].role}` }),
-      el('p', { className: 'need' }, el('strong', { textContent: 'Pending: ' }), v.need), v.ask && el('p', {}, el('strong', { textContent: 'Question: ' }), v.ask), v.body, box, acts);
+    const card = this.says(alert.agent, v.ask || v.need, el('div', { className: 'sheet' }, el('span', { className: `flag ${alert.tone}`, textContent: STATE[alert.tone] }), v.ask && el('p', { className: 'need', textContent: v.need }), v.body, box, acts), { className: `talks ask ${alert.tone}` });
     card.dataset.type = alert.type;
     return card;
   }

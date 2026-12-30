@@ -42,7 +42,7 @@ try {
   assert.match(await page.textContent('#panel'), /Should I proceed with this script[\s\S]*Taal Volcano/); await shot('cloudy');
   await page.locator('#panel .ask textarea').fill('Make it shorter'); await tap('Revise'); await idle(); await waiting('cloud'); await tap('Approve');
   // Bruno: istilo
-  await waiting('bruno'); assert.equal(await page.locator('#panel .choices button').count(), 9); await tap('Crayon Picture Book'); await shot('bruno'); await tap('Approve');
+  await waiting('bruno'); assert.equal(await page.locator('#panel button.line').count(), 9); await tap('Crayon Picture Book'); assert.ok(await page.locator('#panel button.line[aria-pressed=true]').evaluate((b) => { const r = b.getBoundingClientRect(); const l = b.parentElement.getBoundingClientRect(); return r.top >= l.top && r.bottom <= l.bottom; }), 'kita ang napili'); await shot('bruno'); await tap('Approve');
   // Oreo: totoong mga larawan; ulitin, saka pumili
   await waiting('oreo'); await page.waitForFunction(() => document.querySelectorAll('#panel .pics canvas').length === 3); await shot('oreo');
   const names = () => page.locator('#panel .pics button').evaluateAll((l) => l.map((b) => b.getAttribute('aria-label')).join()); const old = await names();
@@ -60,7 +60,7 @@ try {
   await open('nofie'); assert.match(await page.textContent('#panel'), /Stopped by an error/); offline = false; await tap('Try again'); await page.waitForFunction(() => document.querySelector('.floor > [data-alert=nofie]').dataset.tone === 'yellow'); await idle();
   // “Approve” sa chat, direktang utos sa bot, at pagtanggi
   await page.click('.panel-x'); await say('approve'); await waiting('cloud'); await tap('Reject'); assert.equal(await page.isVisible('#office-badge'), true, 'hindi agad nabubura'); await tap('Tap again to confirm'); assert.equal(await page.isVisible('#office-badge'), false, 'wala nang nakabinbin');
-  await page.click('.panel-x'); await page.click('#chart-toggle'); assert.equal(await page.locator('.slot [data-tone=gray]').count(), 6); await page.locator('.slot [data-alert=nofie]').click(); await page.locator('#panel .tell textarea').fill('Taal Volcano'); await page.locator('#panel .tell button').click();
+  await page.click('.panel-x'); await page.click('#chart-toggle'); assert.equal(await page.locator('.slot [data-tone=gray]').count(), 6); await page.locator('.slot [data-alert=nofie]').click(); assert.match(await page.textContent('#panel'), /Nothing is waiting[\s\S]*Nothing pending/); await shot('clear'); await page.locator('#panel .tell textarea').fill('Taal Volcano'); await page.locator('#panel .tell button').click();
   await page.locator('#log').getByText('Research is done').last().waitFor(); await idle(); await shot('chart');
   assert.deepEqual(errors, []); console.log('ok - alerts: tanong, sagot, pag-apruba, oras, error, at naka-save');
 } catch (e) { console.log(await dump()); await shot('fail'); throw e; } finally { await browser.close(); server.close(); }

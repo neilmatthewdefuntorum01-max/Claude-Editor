@@ -364,21 +364,21 @@ function postEditor(alert) {
     el('label', {}, 'Scheduled time (optional)', el('input', { type: 'datetime-local', value: p.at || '', min: localTime(new Date()), onchange: keep((v) => { p.at = v; Object.assign(alert, { approved: false, due: false, tone: 'green' }); desk.save(); }) })),
     p.when ? el('small', { textContent: `Tofu suggests: ${p.when}` }) : '');
 }
-const lines = (list) => el('ol', { className: 'draft' }, ...list.map((s) => el('li', { textContent: s.narration })));
+const lines = (list) => el('ol', { className: 'rows' }, ...list.map((s) => el('li', { className: 'line' }, el('span', { textContent: s.narration }), el('span', { className: 'flag', textContent: `${s.seconds}s` }))));
 
 /** Laman at mga pindutan ng bawat uri ng alert. Galing lahat sa totoong gawain at project. */
 const VIEWS = {
   title: () => ({ need: 'Needs a topic.', ask: 'Which topic should I research?', reply: 'Type the topic', buttons: [['Send topic', answer((t) => makeVideo(extractTopic(t) || t, t)), 'reply'], ['Never mind', () => desk.resolve('title')]] }),
   topic: () => { const { task } = desk; const f = task.facts; return {
     need: `Needs topic confirmation. I researched “${f.title}”.`, ask: 'Is this the right topic?',
-    body: el('div', { className: 'facts' }, el('p', { textContent: f.text.replace(/\s+/g, ' ').slice(0, 320) + (f.text.length > 320 ? '…' : '') }), ...f.sources.map((s) => el('a', { href: s.url, target: '_blank', rel: 'noopener', textContent: s.title }))),
+    body: el('div', { className: 'rows' }, el('div', { className: 'line found' }, el('small', { textContent: 'What I found' }), el('p', { textContent: f.text.replace(/\s+/g, ' ').slice(0, 320) + (f.text.length > 320 ? '…' : '') })), ...f.sources.map((s) => el('a', { className: 'line', href: s.url, target: '_blank', rel: 'noopener' }, el('span', { textContent: s.title }), el('span', { className: 'flag', textContent: 'Open' })))),
     reply: 'Or type a different topic', buttons: [['Approve', answer(() => goOn()), 'main'], ['Reply', answer((t) => { task.topic = extractTopic(t) || t; return goOn('research'); }), 'reply'], ['Reject', stopVideo, 'sure']] }; },
   script: () => { const { task } = desk; return {
     need: `The script needs approval: “${task.draft.title}”, ${task.draft.scenes.length} scenes, ${task.draft.scenes.reduce((n, s) => n + s.seconds, 0)} seconds.`, ask: 'Should I proceed with this script?', body: lines(task.draft.scenes),
     reply: 'What should I change?', buttons: [['Approve', answer(() => goOn()), 'main'], ['Revise', answer((t) => { task.note = t; return goOn('script'); }), 'reply'], ['Reject', stopVideo, 'sure']] }; },
   style: (a) => { const { task } = desk; return {
     need: 'Ready to animate.', ask: 'Which animation style should I use?',
-    body: el('div', { className: 'choices', role: 'group', ariaLabel: 'Animation styles' }, ...CARTOON.map((id) => el('button', { type: 'button', textContent: `${NAMES[id]}${id === task.style ? ' (my pick)' : ''}`, ariaPressed: String(id === a.pick), onclick: () => { a.pick = id; desk.save(); } }))),
+    body: el('div', { className: 'rows', role: 'group', ariaLabel: 'Animation styles' }, ...CARTOON.map((id) => el('button', { className: 'line', type: 'button', ariaLabel: `${NAMES[id]}${id === task.style ? ' (my pick)' : ''}`, ariaPressed: String(id === a.pick), onclick: () => { a.pick = id; desk.save(); } }, el('span', { textContent: NAMES[id] }), id === a.pick ? el('span', { className: 'flag green', textContent: 'Selected ✓' }) : id === task.style ? el('span', { className: 'flag', textContent: 'My pick' }) : ''))),
     reply: 'Or describe it: place, mood, characters', buttons: [['Approve', answer(() => { task.style = a.pick; return goOn(); }), 'main'], ['Reply', answer((t) => { task.brief = t; const s = finishFor(t); task.style = CARTOON.includes(s) && s !== 'midcentury-toon' ? s : a.pick; return goOn(); }), 'reply'], ['Reject', stopVideo, 'sure']] }; },
   assets: () => { const none = missingScenes(); return {
     need: none.length ? `Waiting for video assets. No visual for scene ${none.join(', ')}.` : 'All scenes have a visual now.', ask: none.length ? 'Should I search again, or continue without them?' : 'Should I continue?',
@@ -1074,7 +1074,7 @@ if (HOME) ready().then((ok) => { if (ok) { if (!settings.brainOk || location.has
 bubble('sachi', 'Hi! Say or type a title or topic, like “Make a video about Mayon Volcano.” Snap once to send us to our desks and start what you typed. Snap twice for a break.');
 loadProject().then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {}).finally(wakeDesk);
 render();
-Promise.all(['800 40px "Baloo 2"', '900 40px Montserrat'].map((f) => document.fonts?.load(f))).then(() => project && !player.playing && player.draw(player.t)).catch(() => {});
+Promise.all(['800 40px Roboto', '900 40px Montserrat'].map((f) => document.fonts?.load(f))).then(() => project && !player.playing && player.draw(player.t)).catch(() => {});
 backFromLogin();
 if (!HOME) { showSignIn(); backFromSignIn(); }
 // Hinihingi ang mic pagbukas ng app; sa claude.ai, sa unang pindot dahil iyon ang pinapayagan doon.

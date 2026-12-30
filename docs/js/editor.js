@@ -122,7 +122,7 @@ export class Player {
     const shade = g.createLinearGradient(0, H * 0.45, 0, H); shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,.82)'); g.fillStyle = shade; g.fillRect(0, 0, W, H);
     if (this.skin.pixel) { finish(g, W, H, project.style, 1.5); const words = headline.split(/\s+/); pixelText(g, W, H, words.map((t, n) => ({ t, color: n === words.length - 1 ? '#ffc93c' : '#ffffff' })), H * 0.8, { size: 4, most: 3 }); }
     let size = u * 0.17; let lines;
-    do { g.font = `900 ${size}px Montserrat, "Baloo 2", system-ui, sans-serif`; lines = wrap(g, headline.toUpperCase(), W * 0.88); size *= 0.92; } while (size > u * 0.05 && (lines.length > 3 || lines.some((l) => g.measureText(l).width > W * 0.9)));
+    do { g.font = `900 ${size}px Montserrat, Roboto, system-ui, sans-serif`; lines = wrap(g, headline.toUpperCase(), W * 0.88); size *= 0.92; } while (size > u * 0.05 && (lines.length > 3 || lines.some((l) => g.measureText(l).width > W * 0.9)));
     size /= 0.92; const lh = size * 1.06;
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = size * 0.24; g.strokeStyle = '#120c1a';
     if (!this.skin.pixel) lines.forEach((l, k) => { const y = H * 0.9 - (lines.length - 0.5 - k) * lh; g.strokeText(l, W / 2, y); g.fillStyle = k === lines.length - 1 ? '#ffd84a' : '#fff'; g.fillText(l, W / 2, y); });
@@ -158,9 +158,9 @@ export class Player {
     const label = labelOf(scene.caption);
     if (label && (i === 0 || local < 2.4)) {
       let size = u * 0.058;
-      g.font = `900 ${size}px Montserrat, "Baloo 2", system-ui, sans-serif`;
+      g.font = `900 ${size}px Montserrat, Roboto, system-ui, sans-serif`;
       const fit = Math.min(1, (W * 0.8) / g.measureText(label.toUpperCase()).width); size *= fit;
-      g.font = `900 ${size}px Montserrat, "Baloo 2", system-ui, sans-serif`;
+      g.font = `900 ${size}px Montserrat, Roboto, system-ui, sans-serif`;
       const w = g.measureText(label.toUpperCase()).width + size * 1.3; const y = H * (H > W ? 0.12 : 0.1);
       g.fillStyle = 'rgba(22,16,34,.92)'; g.beginPath(); g.roundRect((W - w) / 2, y - size, w, size * 2, size * 0.4); g.fill();
       g.fillStyle = '#ffd84a'; g.textAlign = 'center'; g.fillText(label.toUpperCase(), W / 2, y + size * 0.06);
@@ -168,7 +168,7 @@ export class Player {
     const text = wordsAt(scene.narration, local, scene.seconds);
     if (text) {
       let size = u * 0.082;
-      const font = () => { g.font = `900 ${size}px Montserrat, "Baloo 2", system-ui, sans-serif`; };
+      const font = () => { g.font = `900 ${size}px Montserrat, Roboto, system-ui, sans-serif`; };
       font(); const wide = g.measureText(text).width; if (wide > W * 0.9) { size *= (W * 0.9) / wide; font(); }
       const words = text.split(' '); const gap = g.measureText(' ').width; const widths = words.map((w) => g.measureText(w).width);
       let x = (W - widths.reduce((a, b) => a + b, gap * (words.length - 1))) / 2; const y = H * (H > W ? 0.73 : 0.86);
@@ -235,7 +235,7 @@ export class Player {
       const size = u * (i === 0 ? 0.115 : 0.085);
       const pop = 1 + 0.12 * Math.max(0, 1 - local / 0.2) * (this.playing ? 1 : 0);
       g.save();
-      g.font = `800 ${size}px "Baloo 2", system-ui, sans-serif`;
+      g.font = `800 ${size}px Roboto, system-ui, sans-serif`;
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
       const lines = wrap(g, scene.caption, W * 0.86);
       const lh = size * 1.08;

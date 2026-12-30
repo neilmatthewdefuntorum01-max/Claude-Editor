@@ -47,7 +47,7 @@ const ASPHALT = () => painted('asphalt', 256, 256, speckle('#565a70', ['#646980'
 const CEMENT = () => painted('cement', 256, 256, speckle('#b7b3b4', ['#c6c2c2', '#a5a1a6'], 200, 7), [14, 1]);
 const GRASS = () => painted('grass', 256, 256, speckle('#6aa83e', ['#7dbb48', '#5a9636', '#8cc252'], 420, 8), [24, 24]);
 const EARTH = () => painted('earth', 256, 256, speckle('#c39a5f', ['#d1aa6e', '#b18a52'], 260, 9), [12, 6]);
-const signFont = (px) => `900 ${px}px Montserrat, "Baloo 2", "Arial Black", system-ui, sans-serif`;
+const signFont = (px) => `900 ${px}px Montserrat, Roboto, "Arial Black", system-ui, sans-serif`;
 const board = (text, bg, fg = '#fff', w = 1024, h = 224) => painted(`sign${text}${bg}`, w, h, (g) => {
   g.fillStyle = bg; g.fillRect(0, 0, w, h); g.lineWidth = 12; g.strokeStyle = fg; g.strokeRect(16, 16, w - 32, h - 32);
   let px = h * 0.6; g.font = signFont(px); while (g.measureText(text).width > w - 90) g.font = signFont((px -= 4));
