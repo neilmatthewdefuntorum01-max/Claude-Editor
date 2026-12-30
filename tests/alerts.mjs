@@ -36,7 +36,11 @@ try {
   assert.match(await page.textContent('#panel'), /Nofie[\s\S]*Research Specialist[\s\S]*Needs topic confirmation[\s\S]*Mayon/); await shot('nofie');
   await page.locator('#panel .ask textarea').fill('Taal Volcano'); await tap('Reply'); await page.waitForFunction(() => /Taal Volcano/.test(document.querySelector('#panel .ask')?.textContent)); assert.ok(looked.some((x) => /taal/i.test(x)));
   await idle(); await tap('Approve');
-  // Cloudy: naka-save pagka-restart; ituloy pagkatapos
+  // Cloudy: laging itinatanong ang wika; naka-save ang tanong, at hindi sagot ang "oo"
+  await waiting('cloud'); assert.equal(await tone('cloud'), 'yellow'); assert.match(await page.textContent('#panel'), /English, Tagalog or Taglish\?[\s\S]*No brain is connected/); await shot('language');
+  await page.reload(); await page.waitForSelector('.floor.ready', { timeout: 40000 }); await say('yes'); await page.waitForTimeout(500); assert.equal(JSON.parse(await dump()).list[0].type, 'language');
+  await open('cloud'); await tap('Taglish'); await idle(); assert.match(await page.locator('#log').textContent(), /need a working brain to write in Taglish/);
+  // naka-save pagka-restart; ituloy pagkatapos
   await waiting('cloud'); assert.equal(await tone('cloud'), 'green'); assert.equal(await bang('nofie').isVisible(), false, 'nawala matapos sagutin');
   await page.reload(); await page.waitForSelector('.floor.ready', { timeout: 40000 }); await open('cloud');
   assert.match(await page.textContent('#panel'), /Should I proceed with this script[\s\S]*Taal Volcano/); await shot('cloudy');
@@ -59,7 +63,7 @@ try {
   offline = true; await tap('Start the new one'); await bang('nofie').waitFor(); await idle(); assert.equal(await tone('nofie'), 'red', 'error: pula'); await page.click('.panel-x');
   await open('nofie'); assert.match(await page.textContent('#panel'), /Stopped by an error/); offline = false; await tap('Try again'); await page.waitForFunction(() => document.querySelector('.floor > [data-alert=nofie]').dataset.tone === 'yellow'); await idle();
   // “Approve” sa chat, direktang utos sa bot, at pagtanggi
-  await page.click('.panel-x'); await say('approve'); await waiting('cloud'); await tap('Reject'); assert.equal(await page.isVisible('#office-badge'), true, 'hindi agad nabubura'); await tap('Tap again to confirm'); assert.equal(await page.isVisible('#office-badge'), false, 'wala nang nakabinbin');
+  await page.click('.panel-x'); await say('approve'); await bang('cloud').waitFor(); await idle(); await say('Tagalog po'); await page.waitForFunction(() => JSON.parse(localStorage.getItem('ai-office-pending')).list.some((a) => a.type === 'script')); assert.equal(JSON.parse(await dump()).task.lang, 'tl'); await waiting('cloud'); await tap('Reject'); assert.equal(await page.isVisible('#office-badge'), true, 'hindi agad nabubura'); await tap('Tap again to confirm'); assert.equal(await page.isVisible('#office-badge'), false, 'wala nang nakabinbin');
   await page.click('.panel-x'); await page.click('#chart-toggle'); assert.equal(await page.locator('.slot [data-tone=gray]').count(), 6); await page.locator('.slot [data-alert=nofie]').click(); assert.match(await page.textContent('#panel'), /Nothing is waiting[\s\S]*Nothing pending/); await shot('clear'); await page.locator('#panel .tell textarea').fill('Taal Volcano'); await page.locator('#panel .tell button').click();
   await page.locator('#log').getByText('Research is done').last().waitFor(); await idle(); await shot('chart');
   assert.deepEqual(errors, []); console.log('ok - alerts: tanong, sagot, pag-apruba, oras, error, at naka-save');

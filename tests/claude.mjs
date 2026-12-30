@@ -74,8 +74,12 @@ try {
   await page.waitForFunction(() => document.getElementById('busy').hidden);
   await page.evaluate(() => { window.failWith = null; window.calls = []; });
   await page.fill('#say', 'jeepney video'); await page.click('#send');
+  await page.locator('#log').getByText('English, Tagalog or Taglish?').waitFor(); await page.waitForFunction(() => document.getElementById('busy').hidden); await page.fill('#say', 'Taglish po'); await page.click('#send'); // tinatanong kahit tuloy-tuloy
   await page.getByText('The publishing pack is ready.').nth(1).waitFor();
   const calls = await page.evaluate(() => window.calls);
+  // Ang piniling wika ay umaabot sa script, larawan, captions at pagsusuri
+  const said = calls.map((c) => c.input[0].content); for (const re of [/You are Cloudy, the Scriptwriter/, /Plan the thumbnail/, /Give 3 titles/]) assert.match(said.find((x) => re.test(x)), /The user chose Taglish/);
+  assert.ok(calls.some((c) => /Approve or reject/.test(c.input[0].content) && /The user chose this language: Taglish/.test(JSON.stringify(c.input)))); assert.doesNotMatch(said.find((x) => /Research Specialist/.test(x)), /The user chose/);
   assert.equal(calls.length, 11, 'isang pagsusuri at isang pag-ayos sa script at sa captions'); assert.deepEqual(calls.map((c) => Boolean(c.webSearch)), [false, true, ...Array(9).fill(false)]);
   assert.ok(calls.every((c) => c.input[0].role === 'user' && c.input.at(-1).role === 'user'));
   assert.deepEqual(await page.locator('#log a').evaluateAll((l) => l.map((a) => a.href)), ['https://example.com/a']);

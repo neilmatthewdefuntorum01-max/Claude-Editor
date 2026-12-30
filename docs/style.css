@@ -227,3 +227,9 @@ main{max-width:none;margin:0 0 0 var(--rail);height:100%}
 .rail{display:grid;place-items:center;position:fixed;left:calc(var(--rail) - 1px);top:50%;transform:translateY(-50%);z-index:10;width:26px;height:64px;padding:0;border:1px solid #3a3a3a;border-left:0;border-radius:0 14px 14px 0;background:#111;cursor:pointer}.rail::after{content:"";position:absolute;inset:-6px -14px -6px 0}.rail svg{width:20px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .no-rail{--rail:0px}.no-rail .tabs{display:none}.no-rail .rail{left:0;background:rgba(0,0,0,.7)}.no-rail .rail svg{transform:scaleX(-1)}
 }
+
+/* LED billboard */
+.sign header{display:flex;align-items:center;justify-content:space-between}.sign h2{margin:0}#sign-look canvas{display:block;width:100%;border-radius:12px;margin-top:12px;border:5px solid #14161c}.sign textarea{width:100%;font:inherit;resize:none}
+#sign-colors,#sign-moves,.sign-acts{display:flex;gap:10px;margin-top:12px}#sign-colors button{width:44px;height:44px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px #8a93a3;cursor:pointer}#sign-colors button[aria-pressed=true]{box-shadow:0 0 0 4px #111}
+#sign-moves button{flex:1}#sign-moves button[aria-pressed=true]{background:#111;color:#fff}.sign-acts .btn{flex:1}.sign-acts [hidden]{display:none}
+@media (orientation:landscape) and (min-width:560px) and (max-height:520px){.sign{width:min(94vw,760px);padding:12px 18px}#sign-form{display:grid;grid-template-columns:1fr 1fr;column-gap:18px;align-items:start}.sign header{grid-column:1/-1}#sign-look{grid-area:2/1/6/2}#sign-look canvas{margin-top:4px}.sign label{margin-top:4px}.sign .hint{margin:2px 0;font-size:13px}#sign-form :is(#sign-colors,#sign-moves){margin-top:8px}.sign .sign-acts{grid-area:6/1/7/2;margin-top:0}#sign-form>:is(label,p,#sign-colors,#sign-moves){grid-column:2}}

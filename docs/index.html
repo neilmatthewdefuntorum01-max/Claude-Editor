@@ -162,6 +162,18 @@
   <p id="brain-msg" class="hint" role="status"></p>
   <button id="brain-later" class="ghost">Not now</button>
 </dialog>
+<dialog id="sign" class="sign" aria-labelledby="sign-title">
+  <form id="sign-form">
+    <header><h2 id="sign-title">LED billboard</h2><button id="sign-close" type="button" class="panel-x" aria-label="Close">×</button></header>
+    <div id="sign-look" aria-hidden="true"></div>
+    <label>What do you want to post?<textarea id="sign-text" rows="2" maxlength="80" placeholder="Write your message"></textarea></label>
+    <p id="sign-left" class="hint"></p>
+    <div id="sign-colors" role="group" aria-label="Letter color"></div>
+    <div id="sign-moves" role="group" aria-label="Movement"></div>
+    <div class="sign-acts"><button class="btn">Post</button><button id="sign-clear" type="button" class="btn alt">Clear</button></div>
+    <p class="hint">Saved on this phone only, not posted online.</p>
+  </form>
+</dialog>
 <dialog id="settings">
   <form method="dialog">
     <h2>Settings</h2>
@@ -180,6 +192,7 @@
     </div>
     <label>Listening language<select id="set-lang"><option value="en-US">English</option><option value="fil-PH">Filipino / Taglish</option></select></label>
     <label class="check"><input id="set-ask" type="checkbox">Ask me before each step (topic, script, style, thumbnail)</label>
+    <p class="hint">Cloudy always asks which language to write in, even when this is off.</p>
     <label>Teammate reviews<select id="set-reviews"><option value="smart">Smart: script and captions</option><option value="full">Full: every output (more AI calls)</option><option value="rules">App checks only (no extra AI calls)</option></select></label>
     <p class="hint">The app checks every output for free. A teammate's review needs a connected brain and one small call each.</p>
     <label class="check"><input id="set-snaps" type="checkbox">Finger snaps: once to start work, twice for a break</label>

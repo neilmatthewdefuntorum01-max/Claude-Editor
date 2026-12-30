@@ -16,11 +16,13 @@ export function claimsIn(text) {
   const names = [...text.matchAll(/(?<![.!?]\s|^|["“])\b\p{Lu}[\p{L}'’-]{2,}/gu)].map((m) => plain(m[0]).replace(/['’]s$/, ''));
   return { numbers, names };
 }
+/** Tagalog names for what English research calls something else, so a Tagalog script isn't marked as made up. */
+const SAME = { pilipinas: 'philippines', pilipino: 'filipino', pilipina: 'filipina', bulkang: 'volcano', bulkan: 'volcano', bundok: 'mount', lungsod: 'city', lalawigan: 'province', ilog: 'river', kastila: 'spanish', espanyol: 'spanish', espanya: 'spain', amerikano: 'american', hapon: 'japan', hapones: 'japanese', enero: 'january', pebrero: 'february', marso: 'march', abril: 'april', mayo: 'may', hunyo: 'june', hulyo: 'july', agosto: 'august', setyembre: 'september', oktubre: 'october', nobyembre: 'november', disyembre: 'december' };
 /** What a line says that the research doesn't. */
 export function unsupported(line, research) {
   const known = plain(research).replace(/(\d),(?=\d)/g, '$1'); const has = new Set(words(known));
   const { numbers, names } = claimsIn(line);
-  return [...numbers.filter((n) => !known.includes(n)), ...names.filter((n) => !has.has(n) && !has.has(n.replace(/s$/, '')))];
+  return [...numbers.filter((n) => !known.includes(n)), ...names.filter((n) => !has.has(n) && !has.has(n.replace(/s$/, '')) && !has.has(SAME[n]))];
 }
 
 /** Turns Nofie's lines into facts with a status. "Verified" needs a page the search really returned. */

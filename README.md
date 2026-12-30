@@ -15,6 +15,8 @@ Tap **Team chart** to see who does what and who is working.
 
 Tap **POV** to walk around the office yourself. You are a seventh robot, white with a top hat, that only you control: use the round pad (or W A S D) to walk and drag to look around. Walls and furniture stop you, and you can climb to the rooftop. Stand beside a bot and tap **Talk to** to open its panel. **See my bot** shows you from behind. The app never gives this robot any work. Walkable ground is read from the 3D model itself (`office3d/walk.js`).
 
+**LED billboard.** Tap the big screen on the corner of the island, or **LED billboard** in the round place button, and write up to 80 characters. Pick a color and Still, Moving or Blinking, then tap **Post**. The message stays on that phone; it is never posted online.
+
 Walk up to a game and tap the white button to play it yourself (`docs/js/play.js`):
 
 - **Arcade**: Race, Alien, Punch and Space run on the cabinets' own screens. Your best scores stay on the phone.
@@ -42,7 +44,9 @@ The **Board** tab is where you run the team. Everything on it is counted from re
 
 Quality has five scores: accuracy, completeness, creativity, consistency and task requirements. The app checks every output itself, for free. With a connected brain, a teammate also reviews the script (and the captions, when the brain is Claude's own API or claude.ai) before the next step, and can send it back once. Change this in **Settings → Teammate reviews**. Nofie's facts are marked *Source found*, *Uncertain* or *Not verified*, and script lines the research doesn't support are marked too. "Source found" means a page was found for the fact, not that the page is right.
 
-Tofu calls you at the scheduled time while the app is open; it never posts by itself. To let the team work without stopping, turn off **Settings → Ask me before each step**.
+Tofu calls you at the scheduled time while the app is open; it never posts by itself. To let the team work without stopping, turn off **Settings → Ask me before each step**. Cloudy still stops once for each new video to ask which language to write in.
+
+**Script language.** Before every new script Cloudy asks: English, Tagalog or Taglish. Tap one, type it, or say it. The narration, on-screen captions, thumbnail words, post text and read-aloud voice follow your choice. To change it later, tell Cloudy “rewrite it in Tagalog”. Tagalog and Taglish need a connected brain; without one the draft stays in English and Cloudy says so.
 
 ## Open it on your phone
 
@@ -199,6 +203,7 @@ node tests/places.mjs # meeting room, cafeteria, rooftop, cinema and gym
 node tests/signin.mjs # Google sign-in that returns to the app, with mock services
 node tests/pov.mjs    # walking around as the owner, and the landscape layout
 node tests/play.mjs   # playing with the bots in POV, and full screen (add a or b for one half)
+node tests/sign.mjs   # the LED billboard: tap, write, post, saved
 node tests/board.mjs  # production board: tasks, reviews, knowledge, versions
 node tests/claude.mjs # claude.ai edition, with a mock account
 npm run vendor     # rebundle the Anthropic SDK

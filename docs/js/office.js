@@ -90,7 +90,7 @@ export class Office {
     this.walking = false; this.push = [0, 0]; this.keys = new Set(); this.met = {}; this.legs(onAlert, onWalk);
     this.chatting = host.querySelector('.chat');
     this.chatting.addEventListener('click', (e) => { e.stopPropagation(); this.chat(!host.classList.contains('small')); });
-    host.addEventListener('click', (e) => { const call = e.target.closest('[data-alert]'); if (call) { onAlert(call.dataset.alert); return; } const bot = e.target.closest('[data-agent]')?.dataset.agent; if (this.walking) { if (bot) onAlert(bot); return; } const id = bot || this.room(e); if (id) { onTap(id); return; } const place = this.place(e); if (place) onPlace(place); });
+    host.addEventListener('click', (e) => { const call = e.target.closest('[data-alert]'); if (call) { onAlert(call.dataset.alert); return; } const bot = e.target.closest('[data-agent]')?.dataset.agent; if (this.walking) { if (bot) onAlert(bot); else if (!this.fun && e.target.tagName === 'CANVAS' && this.scene?.onSign(e.clientX, e.clientY)) this.onSign?.(); return; } if (!bot && this.scene?.onSign(e.clientX, e.clientY)) { this.onSign?.(); return; } const id = bot || this.room(e); if (id) { onTap(id); return; } const place = this.place(e); if (place) onPlace(place); });
     this.still = matchMedia('(prefers-reduced-motion: reduce)');
     this.nextBreak = 2.5; // everyone starts at the desk, then goes on break
     this.rally = null;
@@ -110,7 +110,7 @@ export class Office {
     try {
       const [{ openOffice }, glb] = await Promise.all([import('../vendor/office3d.js'), fetch('art/office.glb').then((r) => { if (!r.ok) throw new Error(`office.glb: ${r.status}`); return r.arrayBuffer(); })]);
       this.scene = await openOffice(this.host, glb, Object.keys(AGENTS));
-      this.scene.film = () => this.film?.(); if (this.board2) this.scene.notes(this.board2);
+      this.scene.film = () => this.film?.(); if (this.board2) this.scene.notes(this.board2); this.scene.post(this.message);
       this.host.classList.add('ready'); this.onReady?.();
     } catch (e) { console.warn('3D office:', e); this.host.classList.add('flat'); } // no WebGL: the team stands in a row
   }
@@ -251,6 +251,9 @@ export class Office {
     if (a && !this.talk && !this.meeting && this.t > (this.met[a.id] || 0)) { this.met[a.id] = this.t + 45; this.speak(a.id, !a.bang.hidden ? 'Boss, I need your answer.' : a.state === 'work' ? "I'm on it, boss!" : 'Hi, boss!', 2.6); this.talk.to = o; }
   }
 
+  /** Puts a message on the LED billboard: { text, color, move }. */
+  post(message) { this.message = message; this.scene?.post(message); }
+
   /** The team chart in place of the 3D office. */
   chart(on) { if (on) this.walk(false); this.host.classList.toggle('charted', on); if (on) this.board.wire(); }
 
@@ -258,9 +261,9 @@ export class Office {
   menu(onPlace) {
     const button = this.host.querySelector('.send'); const list = this.host.querySelector('.places');
     const open = (on) => { list.hidden = !on; button.setAttribute('aria-expanded', on); };
-    list.innerHTML = Object.entries(PLACES).map(([id, p]) => `<button type="button" data-place="${id}">${p.go}</button>`).join('');
+    list.innerHTML = Object.entries(PLACES).map(([id, p]) => `<button type="button" data-place="${id}">${p.go}</button>`).join('') + '<button type="button" data-sign>LED billboard</button>';
     button.addEventListener('click', (e) => { e.stopPropagation(); open(list.hidden); });
-    list.addEventListener('click', (e) => { e.stopPropagation(); const id = e.target.closest('[data-place]')?.dataset.place; if (id) { open(false); button.focus(); onPlace(id); } });
+    list.addEventListener('click', (e) => { e.stopPropagation(); if (e.target.closest('[data-sign]')) { open(false); button.focus(); this.onSign?.(); return; } const id = e.target.closest('[data-place]')?.dataset.place; if (id) { open(false); button.focus(); onPlace(id); } });
     for (const n of [button, list]) for (const type of ['pointerdown', 'wheel']) n.addEventListener(type, (e) => e.stopPropagation());
     this.host.addEventListener('pointerdown', () => open(false));
   }

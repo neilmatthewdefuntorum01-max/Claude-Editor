@@ -1,5 +1,5 @@
 // One step of a video, done like a production company: Sachi assigns it, the agent does it, it is checked, a teammate reviews it, and it is fixed once if needed.
-import { AGENTS, CARTOON, peerReview, STEPS } from './agents.js';
+import { AGENTS, CARTOON, LANGS, peerReview, STEPS } from './agents.js';
 import { canSearch, explain, keyOf } from './ai.js';
 import { styleNamed } from './finish.js';
 import { modelsIn } from './models.js';
@@ -15,7 +15,7 @@ const spoken = (scenes) => scenes.map((s, i) => `${i + 1}. ${s.narration}`).join
 export function snapshot(kind, task, project) {
   const bare = (s) => ({ narration: s.narration, caption: s.caption, query: s.query, seconds: s.seconds, ...(s.check && { check: s.check }) });
   if (kind === 'research') return task?.facts || project?.facts || null;
-  if (kind === 'script') { const p = task && !task.built ? task.draft : project; return p?.scenes?.length ? { title: p.title, scenes: p.scenes.map(bare) } : null; }
+  if (kind === 'script') { const p = task && !task.built ? task.draft : project; return p?.scenes?.length ? { title: p.title, ...(p.lang && { lang: p.lang }), scenes: p.scenes.map(bare) } : null; }
   if (kind === 'style') { const style = task && !task.built ? task.style : project?.style; return style ? { style } : null; }
   if (!project) return null;
   if (kind === 'video') return { scenes: project.scenes.map((s) => ({ shot: s.shot || null, media: s.media?.title || '' })) };
@@ -60,7 +60,7 @@ export async function perform(cfg, studio, task, project, say, onProject) {
   let p = project; const got = (x) => { p = x; onProject(x); };
   await track(studio, t, cfg.signal, async () => {
     let fell = ''; t.note = '';
-    const mine = { ...cfg, who: t.agent, fell: (why) => { fell = why; } };
+    const mine = { ...cfg, who: t.agent, lang: ['script', 'cover', 'pack'].includes(kind) ? (kind === 'script' ? task.lang : p?.lang) : '', fell: (why) => { fell = why; } };
     const run = (more) => STEPS[kind].run({ ...mine, ...more }, task, p, say, got);
     await run(); cfg.signal?.throwIfAborted();
     if (asked && kind === 'script' && !keyOf(cfg)) { t.note = 'No brain is connected, so I could not follow your note.'; say(t.agent, `${t.note} Connect one, or edit the lines yourself in the Video tab.`, 'done'); }
@@ -90,7 +90,7 @@ export async function perform(cfg, studio, task, project, say, onProject) {
 /** The checks on the phone, then a teammate's opinion when it is worth a call. A review that fails never blocks the work. */
 async function judge(cfg, kind, task, project, t, studio, say, review) {
   const author = t.agent;
-  const m = material(kind, task, project); let q = inspect(kind, m.check);
+  const m = material(kind, task, project); const lang = LANGS[kind === 'script' ? task.draft.lang : project?.lang]; if (lang && ['script', 'cover', 'pack'].includes(kind)) m.brief += `\n\nThe user chose this language: ${lang.name}. Reject the work if it is in another one.`; let q = inspect(kind, m.check);
   if (!review || !wantsReview(cfg, kind)) return q;
   const who = studio.reviewer(kind, author); if (!who) return q;
   say(who, `Reviewing ${AGENTS[author].name}'s work…`, 'work');

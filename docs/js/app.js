@@ -1,4 +1,4 @@
-import { AGENTS, CARTOON, editScript, mergeScenes, needsMedia, route, STEPS, visuals } from './agents.js';
+import { AGENTS, CARTOON, editScript, LANGS, mergeScenes, needsMedia, route, STEPS, visuals } from './agents.js';
 import { Board, factBox, qualityBox, versionText } from './board.js';
 import { perform, plan as planTasks, snapshot, taskFor, track } from './crew.js';
 import { checkFacts, inspect } from './quality.js';
@@ -13,7 +13,8 @@ import { PLACES, placeAsked } from './places.js';
 import { blenderPrompt, opuscarPrompt, shortsPrompt } from './bridge.js';
 import { ACTS, CAMERAS, CAST, cleanShot, direct, dress, EFFECTS, ensureShots, MOODS, SETS, SKIES } from './director.js';
 import { MODELS as MODELS_3D } from './models.js';
-import { creditsText, extractTopic, parseCommand, readSeconds } from './brain.js';
+import { cleanSign, ledSign, SIGN } from './sign.js';
+import { creditsText, extractTopic, langAsked, langSaid, parseCommand, readSeconds } from './brain.js';
 import { allowClaude, HOME, ready, saveAccountFile } from './account.js';
 import { CLAUDES, explain, keyOf, modelOf, PROVIDERS, testKey } from './ai.js';
 import { MODELS } from './claude.js';
@@ -140,6 +141,23 @@ function showChart(on) {
 }
 $('chart-toggle').onclick = () => { settings.chart = !settings.chart; saveSettings(settings); showChart(settings.chart); };
 office.notify = (text) => toast(text);
+/** The LED billboard: tap it, write a message, post it. It stays on this phone. */
+const signArt = ledSign(); $('sign-look').append(signArt.canvas); let signDraft = null; let signTimer = 0;
+const signColors = Object.keys(SIGN.colors).map((id) => { const b = el('button', { type: 'button', ariaLabel: id, onclick: () => { signDraft.color = id; showSign(); } }); b.dataset.color = id; b.style.background = SIGN.colors[id]; return b; });
+const signMoves = Object.entries(SIGN.moves).map(([id, name]) => { const b = el('button', { type: 'button', className: 'btn alt', textContent: name, onclick: () => { signDraft.move = id; showSign(); } }); b.dataset.move = id; return b; });
+$('sign-colors').append(...signColors); $('sign-moves').append(...signMoves);
+function showSign() {
+  signDraft.text = $('sign-text').value; const left = SIGN.most - [...signDraft.text.trim()].length;
+  $('sign-left').textContent = `${Math.max(0, left)} characters left`; for (const b of signColors) b.ariaPressed = String(b.dataset.color === signDraft.color); for (const b of signMoves) b.ariaPressed = String(b.dataset.move === signDraft.move);
+  signArt.draw(signDraft, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : performance.now() / 1000);
+}
+office.onSign = () => { signDraft = cleanSign(settings.sign); $('sign-text').value = signDraft.text; $('sign-clear').hidden = !signDraft.text; $('sign').showModal(); showSign(); clearInterval(signTimer); signTimer = setInterval(showSign, 90); };
+$('sign').addEventListener('close', () => clearInterval(signTimer)); $('sign').addEventListener('click', (e) => { if (e.target === $('sign')) $('sign').close(); });
+$('sign-text').oninput = showSign; $('sign-close').onclick = () => $('sign').close();
+function postSign(message) { settings.sign = cleanSign(message); const kept = saveSettings(settings); office.post(settings.sign); $('sign').close(); toast(!settings.sign.text ? 'The billboard is cleared.' : kept ? 'Posted on the LED billboard.' : "Posted, but this browser can't save it."); }
+$('sign-form').onsubmit = (e) => { e.preventDefault(); if (!$('sign-text').value.trim()) { $('sign-text').focus(); return; } postSign({ ...signDraft, text: $('sign-text').value }); };
+$('sign-clear').onclick = () => postSign(null);
+office.post(settings.sign);
 /** Landscape: the arrow hides the tabs and fills the whole screen. */
 function rail(off) { document.documentElement.classList.toggle('no-rail', off); $('rail').setAttribute('aria-expanded', !off); $('rail').setAttribute('aria-label', off ? 'Show the tabs' : 'Hide the tabs'); }
 $('rail').onclick = () => {
@@ -183,9 +201,10 @@ async function work(label, fn, onFail) {
 $('busy-stop').onclick = () => job?.abort();
 
 /** Tumatanggap ng utos (boses o type) at ibinabalik ang sasabihin ni Sachi. */
+const YES = /^(?:yes|yeah|oo|opo|sige|ok(?:ay)?|approved?|select|continue|go(?: ahead)?|proceed|ituloy(?: mo)?)[.! ]*$/i;
 async function command(text) {
   bubble('me', text);
-  if (!job) office.board.reset();
+  if (!job && !desk.task?.waiting) office.board.reset(); // ang sagot sa tanong ay hindi bagong trabaho
   if (job) {
     if (/^(tigil|itigil|stop|cancel|tama na|hinto|ihinto)/i.test(text)) { job.abort(); return 'Okay, stopping.'; }
     const r = 'The team is still working. Say stop to cancel.';
@@ -195,7 +214,11 @@ async function command(text) {
   if (place) { const r = goTo(place); bubble('sachi', r); return r; }
   // “Approve” sa boses o chat: sagot sa itinatanong ngayon
   const open = desk.task?.waiting && desk.list.find((a) => TASKS.includes(a.type));
-  if (open && /^(?:yes|yeah|oo|opo|sige|ok(?:ay)?|approved?|select|continue|go(?: ahead)?|proceed|ituloy(?: mo)?)[.! ]*$/i.test(text)) return (await VIEWS[open.type](open).buttons[0][1]('')) || '';
+  if (open?.type === 'language') {
+    const id = langSaid(text); if (id) return (await choseLang(id)) || '';
+    if (YES.test(text)) { const r = panel.view(open).ask; bubble('cloud', r); return r; }
+  }
+  if (open && YES.test(text)) return (await VIEWS[open.type](open).buttons[0][1]('')) || '';
   const plan = await work('Sachi: Thinking…', () => { say('sachi', 'Thinking…', 'work'); return route(cfg(), text, history.slice(-10), project, say); });
   return plan ? act(plan, text) : '';
 }
@@ -253,11 +276,11 @@ async function act(plan, text) {
       if (dressed && !keyOf(cfg())) { reply('Okay, Bruno changed the storyboard.'); await changed(); show('video'); return 'Done. Check the Video tab.'; }
       reply('Okay, Cloudy will fix it.');
       keepMine();
-      const note = topic || text; let t;
-      const out = await work('', (signal) => { t = taskFor(studio, { job: jobId(), topic: project.title }, 'script'); if (t.agent !== 'cloud') t.agent = 'cloud'; t.revisions += 1; return track(studio, t, signal, () => editScript(cfg(), project, note, say)); });
+      const note = topic || text; const lang = langAsked(text) || project.lang; let t;
+      const out = await work('', (signal) => { t = taskFor(studio, { job: jobId(), topic: project.title }, 'script'); if (t.agent !== 'cloud') t.agent = 'cloud'; t.revisions += 1; return track(studio, t, signal, () => editScript({ ...cfg(), lang }, project, note, say)); });
       if (!out) return '';
       studio.verdict(t, 'revision', note);
-      Object.assign(project, out, { pack: null });
+      Object.assign(project, out, { lang, pack: null });
       if (project.format === '2d') { ensureShots(project); dress(project, text); }
       const q = inspect('script', { draft: project, facts: project.facts, topic: project.title });
       Object.assign(t, { score: q.score, output: studio.keep('script', { job: project.id, by: 'cloud', note: `You asked: ${note}`, data: snapshot('script', null, project), quality: q }).id });
@@ -306,7 +329,7 @@ async function act(plan, text) {
 
 /* ---------- Mga alert: ang hinihintay ng bawat bot sa user ---------- */
 const NAMES = Object.fromEntries([...OWN, ...STYLES]);
-const TASKS = ['topic', 'script', 'style', 'assets', 'cover', 'failed', 'resume'];
+const TASKS = ['topic', 'language', 'script', 'style', 'assets', 'cover', 'failed', 'resume'];
 const needing = (alert) => `${AGENTS[alert.agent].name}: ${panel.view(alert).ask || panel.view(alert).need}`;
 function showAlerts() {
   const n = desk.list.length;
@@ -336,6 +359,8 @@ async function runTask() {
   const ended = await work('', async (signal) => {
     while (task.step) {
       const { step } = task;
+      // Laging tinatanong ni Cloudy ang wika bago sumulat, kahit tuloy-tuloy ang trabaho.
+      if (step === 'script' && !LANGS[task.lang]) { ask = { agent: 'cloud', type: 'language', tone: 'yellow', pick: langAsked(task.wish || '') }; task.waiting = true; return true; }
       const t = await perform(cfg(), studio, task, project, say, (p) => { project = p; changed(); });
       signal.throwIfAborted();
       if (step === 'cover') { project.cover = task.auto ? { ...project.covers[0] } : null; studio.version(t.output).data = snapshot('cover', task, project); }
@@ -367,7 +392,7 @@ async function makeVideo(topic, wish) {
   desk.resolve('title');
   const busy = desk.task ? desk.task.topic : desk.find('publish') && project?.title;
   if (busy && settings.askMe) return raise({ agent: 'sachi', type: 'swap', tone: 'yellow', topic, wish, old: busy });
-  await booted; dropAll();
+  await booted; if (desk.task?.waiting) office.board.reset(); dropAll();
   desk.task = { topic, wish, format: settings.format, step: 'research', note: '', brief: '' }; planTasks(studio, desk.task);
   return (await runTask()) || '';
 }
@@ -425,6 +450,9 @@ function chose(style, words = '') {
   const t = judged('style', 'approved', words || (style === old ? '' : `Chose the style ${NAMES[style]} over ${NAMES[old]}`));
   if (t && style !== old) t.output = studio.keep('style', { job: task.job, by: 'me', note: 'You chose the style.', data: { style } }).id;
 }
+const choseLang = (id) => { bubble('me', LANGS[id].name); desk.task.lang = id; return goOn('script'); };
+/** Sagot sa tanong na wika, sa chat, boses o direktang mensahe. */
+const langAnswer = (text) => (desk.task?.waiting && desk.find('language') ? langSaid(text) : '');
 /** Laman at mga pindutan ng bawat uri ng alert. Galing lahat sa totoong gawain at project. */
 const VIEWS = {
   title: () => ({ need: 'Needs a topic.', ask: 'Which topic should I research?', reply: 'Type the topic', buttons: [['Send topic', answer((t) => makeVideo(extractTopic(t) || t, t)), 'reply'], ['Never mind', () => desk.resolve('title')]] }),
@@ -432,9 +460,13 @@ const VIEWS = {
     need: `Needs topic confirmation. I researched “${f.title}”.`, ask: 'Is this the right topic?',
     body: el('div', { className: 'rows' }, el('div', { className: 'line found' }, el('small', { textContent: 'What I found' }), el('p', { textContent: f.text.replace(/\s+/g, ' ').slice(0, 320) + (f.text.length > 320 ? '…' : '') })), ...f.sources.map((s) => el('a', { className: 'line', href: s.url, target: '_blank', rel: 'noopener' }, el('span', { textContent: s.title }), el('span', { className: 'flag', textContent: 'Open' }))), factBox(f), checked('research')),
     reply: 'Or type a different topic', buttons: [['Approve', answer(() => { judged('research', 'approved'); return goOn(); }), 'main'], ['Reply', answer((t) => { task.topic = extractTopic(t) || t; const r = studio.last(task.job, 'research'); if (r) { r.revisions += 1; r.status = 'revision'; } for (const x of studio.tasks) if (x.job === task.job) x.title = task.topic; return goOn('research'); }), 'reply'], ['Reject', () => stopVideo('research'), 'sure']] }; },
+  language: (a) => ({
+    need: `The research on “${desk.task.topic}” is ready. I start writing once you choose.${a.pick ? ` Your request says ${LANGS[a.pick].name}.` : ''}`, ask: 'English, Tagalog or Taglish? Which one should I write the script in?',
+    body: keyOf(cfg()) ? '' : el('p', { className: 'hint', textContent: 'No brain is connected. I can only write in English until you connect one.' }),
+    buttons: [...Object.entries(LANGS).map(([id, l]) => [l.name, answer(() => choseLang(id)), id === a.pick ? 'main' : '']), ['Cancel video', () => stopVideo(), 'sure']] }),
   script: () => { const { task } = desk; return {
     need: `The script needs approval: “${task.draft.title}”, ${task.draft.scenes.length} scenes, ${task.draft.scenes.reduce((n, s) => n + s.seconds, 0)} seconds.`, ask: 'Should I proceed with this script?', body: el('div', {}, lines(task.draft.scenes), checked('script')),
-    reply: 'What should I change?', buttons: [['Approve', answer(() => { judged('script', 'approved'); return goOn(); }), 'main'], ['Revise', answer((t) => { task.note = t; judged('script', 'revision', t); return goOn('script'); }), 'reply'], ['Reject', () => stopVideo('script'), 'sure']] }; },
+    reply: 'What should I change?', buttons: [['Approve', answer(() => { judged('script', 'approved'); return goOn(); }), 'main'], ['Revise', answer((t) => { task.note = t; task.lang = langAsked(t) || task.lang; judged('script', 'revision', t); return goOn('script'); }), 'reply'], ['Reject', () => stopVideo('script'), 'sure']] }; },
   style: (a) => { const { task } = desk; return {
     need: 'Ready to animate.', ask: 'Which animation style should I use?',
     body: el('div', { className: 'rows', role: 'group', ariaLabel: 'Animation styles' }, ...CARTOON.map((id) => el('button', { className: 'line', type: 'button', ariaLabel: `${NAMES[id]}${id === task.style ? ' (my pick)' : ''}`, ariaPressed: String(id === a.pick), onclick: () => { a.pick = id; desk.save(); } }, el('span', { textContent: NAMES[id] }), id === a.pick ? el('span', { className: 'flag green', textContent: 'Selected ✓' }) : id === task.style ? el('span', { className: 'flag', textContent: 'My pick' }) : ''))),
@@ -461,7 +493,7 @@ async function tell(agent, text) {
   if (job) { toast('The team is still working. Tap Stop to cancel.'); return; }
   const open = desk.list.find((a) => a.agent === agent && VIEWS[a.type](a).buttons.some((b) => b[2] === 'reply'));
   if (open) { await VIEWS[open.type](open).buttons.find((b) => b[2] === 'reply')[1](text); return; }
-  if (agent === 'sachi') { await command(text); return; }
+  if (agent === 'sachi' || (agent === 'cloud' && langAnswer(text))) { await command(text); return; }
   bubble('me', text); office.board.reset(); office.chat(true);
   const plan = parseCommand(text); const topic = extractTopic(text) || text;
   const as = { nofie: { action: 'research', topic }, cloud: { action: 'edit_script', topic: text }, bruno: ['scene_media', 'edit_script'].includes(plan.action) ? plan : { action: 'find_media', topic }, oreo: { action: 'thumbnail', topic: text }, tofu: { action: 'captions', topic: text } }[agent];
@@ -490,7 +522,7 @@ function restore(v) {
   if (job) { toast('The team is still working. Tap Stop to cancel.'); return; }
   const data = structuredClone(v.data); const { task } = desk; const early = task && !task.built && task.job === v.job; let extra = '';
   if (v.kind === 'research') { if (early) task.facts = data; if (project?.id === v.job) Object.assign(project, { facts: data, sources: data.sources }); }
-  else if (v.kind === 'script') { if (early) task.draft = data; else { Object.assign(project, { title: data.title, scenes: mergeScenes(project.scenes, data.scenes).map((s, i) => ({ ...s, seconds: s.voice ? s.seconds : data.scenes[i].seconds })) }); extra = project.pack ? ' Check that the captions still fit.' : ''; } }
+  else if (v.kind === 'script') { if (early) task.draft = data; else { Object.assign(project, { title: data.title, lang: data.lang || project.lang, scenes: mergeScenes(project.scenes, data.scenes).map((s, i) => ({ ...s, seconds: s.voice ? s.seconds : data.scenes[i].seconds })) }); extra = project.pack ? ' Check that the captions still fit.' : ''; } }
   else if (v.kind === 'style') { if (early) task.style = data.style; else Object.assign(project, { style: data.style, look: 'auto' }); }
   else if (v.kind === 'video') project.scenes.forEach((s, i) => { const shot = data.scenes[i]?.shot; if (shot) s.shot = shot; });
   else if (v.kind === 'cover') Object.assign(project, { covers: data.covers, cover: data.cover || { ...data.covers[0] } });
@@ -828,7 +860,7 @@ async function play() {
 }
 player.onTick = tick;
 player.onEnd = pause;
-player.onScene = (i) => { const s = project.scenes[i]; if (settings.speak && !s.voice && s.narration) voice.speak(s.narration, 'en-US'); };
+player.onScene = (i) => { const s = project.scenes[i]; if (settings.speak && !s.voice && s.narration) voice.speak(s.narration, project.lang && project.lang !== 'en' ? 'fil-PH' : 'en-US'); };
 $('play').onclick = $('screen').onclick = play;
 $('seek').oninput = (e) => { pause(); const t = Number(e.target.value); player.draw(t); tick(t); };
 $('blank').onclick = () => { project = blankProject(undefined, settings.format); project.scenes.push(blankScene()); changed(); };

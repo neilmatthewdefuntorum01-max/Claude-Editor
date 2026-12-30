@@ -6,6 +6,7 @@ import PLAY from './games.json';
 import EAST from './places.json';
 import { footprint } from './walk.js';
 import { arcade, film, race, slides, whiteboard } from './screens.js';
+import { ledSign } from '../docs/js/sign.js';
 import { ROOMS, ROOM } from '../docs/js/office-map.js';
 
 const COLOR = { sachi: '#f2b632', nofie: '#4b86dc', cloud: '#8f5fd6', bruno: '#ee7343', oreo: '#e8629b', tofu: '#35a56c', owner: '#eef0f4' };
@@ -113,6 +114,14 @@ export async function openOffice(host, glb, ids) {
   const talk = hang(sheet(slides(), EAST.slides[2], EAST.slides[3], true), EAST.slides[0], EAST.slides[4], 0.175); talk.art.draw(null);
   const list1 = sheet(whiteboard(), 1.28, 0.9, true); list1.m.position.set(EAST.notes[0], 1.24, EAST.notes[1] + 0.006); place.add(list1.m); list1.art.draw([]);
   const movie = hang(sheet(film(), EAST.film[2], EAST.film[3]), EAST.film[0], EAST.film[4], EAST.film[1]); movie.art.draw(0, false);
+  // The LED billboard on a back corner, where nothing hides behind it. It has a screen on both sides.
+  const led = ledSign(); const ledMap = new THREE.CanvasTexture(led.canvas); ledMap.colorSpace = THREE.SRGBColorSpace; ledMap.anisotropy = 4;
+  const sign = new THREE.Group(); const head = new THREE.Group(); sign.add(head); place.add(sign); const signs = [];
+  const steel = new THREE.MeshStandardMaterial({ color: '#4b5262', roughness: 0.5, metalness: 0.5 }); const black = new THREE.MeshStandardMaterial({ color: '#14161c', roughness: 0.6 });
+  const bar = (geometry, material, x, y, z) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; (y > 3 ? head : sign).add(m); return m; };
+  const post = bar(new THREE.CylinderGeometry(0.17, 0.22, 3.8, 14).translate(0, 1.9, 0), steel, 0, 0, 0); bar(new THREE.CylinderGeometry(0.42, 0.5, 0.24, 18), steel, 0, 0.1, 0); bar(new THREE.BoxGeometry(5.4, 0.12, 0.5), steel, 0, 3.82, 0); bar(new THREE.BoxGeometry(6.9, 3.6, 0.3), black, 0, 5.7, 0);
+  for (const back of [0, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 3.3), new THREE.MeshBasicMaterial({ map: ledMap })); m.position.set(0, 5.7, back ? -0.156 : 0.156); m.rotation.y = back * Math.PI; head.add(m); signs.push(m); }
+  let signNext = 0; const stage = (wide) => { sign.position.set(wide ? 23.3 : 22.95, 0, wide ? 31.9 : -0.05); sign.rotation.y = wide ? -1.4 : -0.5; sign.scale.setScalar(wide ? 1.35 : 1.25); head.position.y = wide ? -2.5 : 0; post.scale.y = wide ? 0.34 : 1; };
   const tread = document.createElement('canvas'); tread.width = 8; tread.height = 64; const tg = tread.getContext('2d'); tg.fillStyle = '#20232b'; tg.fillRect(0, 0, 8, 64); tg.fillStyle = '#5b6270'; for (let i = 0; i < 4; i++) tg.fillRect(0, i * 16, 8, 3);
   const belts = EAST.belts.map(([x, z], i) => { const map = new THREE.CanvasTexture(tread); map.wrapT = THREE.RepeatWrapping; map.repeat.y = 2; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 1.72), new THREE.MeshStandardMaterial({ map, roughness: 0.9 })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.256, z + 0.02); m.receiveShadow = true; place.add(m); return { map, who: `gym${i + 1}` }; });
   const bag = new THREE.Group(); bag.add(part.bag); part.bag.position.set(0, 0, 0); bag.position.set(EAST.bag[0], 2.34, EAST.bag[1]); place.add(bag);
@@ -203,7 +212,7 @@ export async function openOffice(host, glb, ids) {
   let slow = 0; let ease = 0; let frame = 0;
   const lighten = (dt) => { slow = dt > 0.06 ? slow + 1 : Math.max(0, slow - 1); if (slow < 15 || ease > 1) return; slow = 0; ease += 1; if (ease === 1) { gl.setPixelRatio(1); size(); } };
   let across = null; // on a wide screen the island lies across it, with the city behind
-  const size = () => { const w = host.clientWidth; const h = host.clientHeight; if (w && h) { gl.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); const now = w > h; if (now !== across) { across = now; Object.assign(view, now ? { yaw: -Math.PI / 2 + 0.12, pitch: 0.86, zoom: 0.92 } : { yaw: -0.2, pitch: 0.92, zoom: 0.93 }, { x: 0, y: 0, spin: 0, goal: null }); } } };
+  const size = () => { const w = host.clientWidth; const h = host.clientHeight; if (w && h) { gl.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); const now = w > h; if (now !== across) { across = now; stage(now); Object.assign(view, now ? { yaw: -Math.PI / 2 + 0.16, pitch: 0.86, zoom: 0.92 } : { yaw: -0.2, pitch: 0.92, zoom: 0.93 }, { x: 0, y: 0, spin: 0, goal: null }); } } };
   new ResizeObserver(size).observe(host); size();
   const ray = new THREE.Raycaster(); const p = new THREE.Vector3(); const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -226,6 +235,10 @@ export async function openOffice(host, glb, ids) {
     look(x, z) { touched(); view.spin = 0; view.goal = [x - MAP[0] / 2, z - MAP[1] / 2, 0.33]; },
     slide(meeting) { talk.art.draw(meeting); talk.map.needsUpdate = true; },
     notes(lines) { list1.art.draw(lines); list1.map.needsUpdate = true; },
+    /** What the billboard says: { text, color, move }. */
+    sign: null, post(message) { this.sign = message; signNext = 0; },
+    /** True when a tap landed on the billboard. */
+    onSign(clientX, clientY) { const r = host.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2), camera); return ray.intersectObjects(signs).length > 0; },
     /** Where on the map a tap landed, in metres. */
     at(clientX, clientY) {
       const r = host.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2), camera);
@@ -235,12 +248,12 @@ export async function openOffice(host, glb, ids) {
       lighten(dt);
       if (!fingers.size) { view.yaw += view.spin * dt; view.spin *= Math.exp(-3 * dt); }
       if (view.goal) { const k = still ? 1 : 1 - Math.exp(-3.2 * dt); const [x, y, z] = view.goal; view.x += (x - view.x) * k; view.y += (y - view.y) * k; view.zoom += (z - view.zoom) * k; if (Math.abs(z - view.zoom) + Math.hypot(x - view.x, y - view.y) < 0.02) view.goal = null; }
-      const yaw = view.yaw + (view.touched || still ? 0 : Math.sin(t * 0.35) * 0.16);
+      const yaw = view.yaw + (view.touched || still ? 0 : Math.sin(t * 0.35) * (across ? 0.09 : 0.16));
       island.position.y = still ? 0 : Math.sin(t * 0.9) * 0.22; island.rotation.z = still ? 0 : Math.sin(t * 0.6) * 0.012; if (pov) { island.position.y = 0; island.rotation.z = 0; } under.material.opacity = 1 - island.position.y * 0.5;
       const half = Math.tan((FOV * Math.PI) / 360); const cp = Math.cos(view.pitch);
       // Stand just far enough back for the whole island, whichever side faces us
       const c = Math.abs(Math.cos(yaw)); const n = Math.abs(Math.sin(yaw)); const wide = HALF[0] * c + HALF[1] * n; const deep = HALF[0] * n + HALF[1] * c;
-      const d = (Math.max(wide / camera.aspect, deep * Math.sin(view.pitch) + 2.2) / half + deep * cp * 0.62) * view.zoom * (across && camera.aspect < 1.5 ? 1.12 : 1); const look = [view.x, -0.6 * Math.min(1, view.zoom) * cp, view.y];
+      const d = (Math.max(wide / camera.aspect, deep * Math.sin(view.pitch) + 2.2) / half + deep * cp * 0.62) * view.zoom * (across ? (camera.aspect < 1.5 ? 1.16 : 1.1) : 1); const look = [view.x, (across ? 2.4 * view.zoom : -0.6 * Math.min(1, view.zoom)) * cp, view.y];
       camera.position.set(look[0] + Math.sin(yaw) * cp * d, look[1] + Math.sin(view.pitch) * d, look[2] + Math.cos(yaw) * cp * d); camera.lookAt(...look);
       const wide2 = pov ? (camera.aspect < 1 ? 74 : 52) : FOV; if (camera.fov !== wide2) { camera.fov = wide2; camera.updateProjectionMatrix(); }
       if (pov) {
@@ -286,6 +299,7 @@ export async function openOffice(host, glb, ids) {
       for (const b of belts) b.map.offset.y += Math.min(dt || 0, 0.05) * 1.6 * at(b.who);
       bag.rotation.z += ((at('gym5') > 0.05 ? Math.sin(t * 6) * 0.13 - 0.05 : 0) - bag.rotation.z) * 0.3;
       if (t >= movie.next) { const seen = agents.some((a) => a.act === 'watch'); const shown = this.film?.(); movie.next = t + (shown || seen ? 0.09 : 1); movie.art.draw(still ? 0 : t, seen && !still, shown); movie.map.needsUpdate = true; }
+      if (t >= signNext) { signNext = still ? Infinity : t + (this.sign?.move === 'scroll' ? 0.07 : 0.34); led.draw(this.sign, still ? 0 : t); ledMap.needsUpdate = true; }
       if (this.rc) compete(this.rc, Math.min(dt || 0, 0.05)); else for (const c of cars) drive(c, !still && busy(c.driver) ? c.pace : 0, Math.min(dt || 0, 0.05));
       ball.visible = Boolean(shot); if (shot) ball.position.set(...shot);
       frame += 1; if (frame < 3 || (ease < 2 && frame % 2)) gl.shadowMap.needsUpdate = true; // every other frame is enough for shadows

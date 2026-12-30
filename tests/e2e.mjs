@@ -112,6 +112,7 @@ await page.click('.chat');
 await page.click('#mic');
 await page.waitForSelector('#talk.listening');
 await shot('2-usapan');
+await page.locator('#log').getByText('English, Tagalog or Taglish?').last().waitFor({ timeout: 30000 }); await page.waitForFunction(() => document.getElementById('busy').hidden && document.getElementById('talk').hidden); assert.ok((await page.evaluate(() => window.spoken)).some((s) => s.includes('Tagalog or Taglish'))); await page.evaluate(() => window.phrases.push('English')); await page.click('#mic'); // sinasagot din sa boses
 await page.waitForSelector('text=/“Bulkang Mayon” is done/', { timeout: 30000 });
 await page.waitForFunction(() => document.getElementById('talk').hidden, null, { timeout: 8000 });
 assert.ok((await page.evaluate(() => window.spoken)).some((s) => s.includes('is done')));
@@ -243,6 +244,7 @@ await page.selectOption('#set-ai', 'gemini');
 assert.equal(await page.inputValue('#set-key'), 'libre');
 await page.click('#settings .btn.wide');
 await page.fill('#say', 'video ng Mayon please'); await page.click('#send');
+await page.locator('#log').getByText('English, Tagalog or Taglish?').last().waitFor({ timeout: 30000 }); await page.waitForFunction(() => document.getElementById('busy').hidden && document.getElementById('talk').hidden); await page.fill('#say', 'Tagalog'); await page.click('#send');
 await page.waitForSelector('text=/“Mayon ni Gemini” is done/', { timeout: 40000 });
 assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.scene .pick span')].map((x) => x.textContent === 'The Moon')), [true, false, true], 'sinunod ang AI; ang maling lugar ay pinalitan');
 step('libreng provider: key test at buong video');

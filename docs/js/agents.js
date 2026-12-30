@@ -22,8 +22,14 @@ export const AGENTS = {
 export const FLOW = ['nofie', 'cloud', 'sachi', 'bruno', 'oreo', 'tofu'];
 
 const HOUSE = 'You are part of AI Office, a six-person team that makes short vertical videos. Write in clear, natural English, even when the user speaks Tagalog or Taglish, unless they ask for another language. Never make up facts, quotes or numbers.';
+/** The languages Cloudy offers before every new script. */
+export const LANGS = {
+  en: { name: 'English', rule: 'write in clear, natural spoken English.' },
+  tl: { name: 'Tagalog', rule: 'write in natural, everyday spoken Tagalog, not stiff textbook Filipino. Use English only for names and for things that have no common Tagalog word.' },
+  taglish: { name: 'Taglish', rule: 'write in natural Taglish, the way Filipinos talk every day: Tagalog sentences with common English words mixed in. Do not write whole paragraphs in only one of the two languages.' },
+};
 /** The shared house rules, plus what the user approved or asked for in the knowledge base. */
-const house = (cfg, id) => HOUSE + (cfg.guide?.(id) || '');
+const house = (cfg, id) => HOUSE + (LANGS[cfg.lang] ? ` The user chose ${LANGS[cfg.lang].name} for this video, and that overrides the English rule: ${LANGS[cfg.lang].rule} This covers the title, narration, on-screen captions, thumbnail words and post text. Keep search words, ids and hashtags as instructed.` : '') + (cfg.guide?.(id) || '');
 /** Who is speaking: normally the owner of the job, sometimes a teammate Sachi gave it to. */
 const being = (id, owner = id) => `You are ${AGENTS[id].name}, the ${AGENTS[id].role}${id === owner ? '' : `, covering for ${AGENTS[owner].name}`}.`;
 const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
@@ -115,8 +121,11 @@ async function script(cfg, topic, facts, say, note = '', from = 'The user') {
       messages: [{ role: 'user', content: `Topic: ${topic}\n\nNofie's research:\n${factText(facts)}${note ? `\n\n${from} sent the last draft back. Do this: ${note}` : ''}` }],
     });
     if (!data.scenes.length) throw new Error('The script came back empty.');
-    return { title: data.title, scenes: toScenes(data.scenes) };
-  }, () => ({ title: facts.title, scenes: offlineScript(facts.title, facts.text).map((s) => ({ ...s, query: facts.query })) }));
+    return { title: data.title, lang: cfg.lang, scenes: toScenes(data.scenes) };
+  }, () => {
+    if (LANGS[cfg.lang] && cfg.lang !== 'en') { const why = `I need a working brain to write in ${LANGS[cfg.lang].name}, so this draft uses the research as it is, in English.`; say('cloud', why, 'done'); cfg.fell?.(why); }
+    return { title: facts.title, lang: 'en', scenes: offlineScript(facts.title, facts.text).map((s) => ({ ...s, query: facts.query })) };
+  });
   const marks = checkFacts(out.scenes, facts, topic); out.scenes.forEach((s, i) => { s.check = marks[i]; });
   say('cloud', `The script is done: “${out.title}”, ${out.scenes.length} scenes.`, 'done');
   return out;
@@ -139,7 +148,7 @@ export async function editScript(cfg, project, note, say) {
   const old = project.scenes.map(({ narration, caption, query }) => ({ narration, caption, query }));
   const { data } = await ask(cfg, {
     schema: SCENES, signal: cfg.signal,
-    system: `${house(cfg, 'cloud')} You are Cloudy, the Scriptwriter. Change the script as instructed. ${SCRIPT_RULES} Keep the query of a scene exactly the same when its visual doesn't need to change.`,
+    system: `${house(cfg, 'cloud')} You are Cloudy, the Scriptwriter. Change the script as instructed. ${LANGS[cfg.lang] ? '' : 'Keep the language it is written in, unless the instruction asks for another. '}${SCRIPT_RULES} Keep the query of a scene exactly the same when its visual doesn't need to change.`,
     messages: [{ role: 'user', content: `Script: ${JSON.stringify({ title: project.title, scenes: old })}\n\nInstruction: ${note}` }],
   });
   if (!data.scenes.length) throw new Error('The new script came back empty. Nothing was changed.');
@@ -285,7 +294,7 @@ export const STEPS = {
     let p = project;
     if (!task.built) {
       p = {
-        id: task.job, facts: task.facts, title: task.draft.title, wish: [modelsIn(task.wish).length ? task.wish : '', task.brief].filter(Boolean).join('; '), format: task.format, ratio: '9:16', look: task.format === '2d' ? 'auto' : 'natural', sources: task.facts.sources, music: null, musicVolume: 0.25, pack: null, style: task.style || 'caption-news',
+        id: task.job, facts: task.facts, lang: task.draft.lang || task.lang, title: task.draft.title, wish: [modelsIn(task.wish).length ? task.wish : '', task.brief].filter(Boolean).join('; '), format: task.format, ratio: '9:16', look: task.format === '2d' ? 'auto' : 'natural', sources: task.facts.sources, music: null, musicVolume: 0.25, pack: null, style: task.style || 'caption-news',
         scenes: task.draft.scenes.map((s) => ({ ...s, media: null, voice: null, trim: 0 })),
       };
       if (p.format === '2d') await storyboard(cfg, p, say);

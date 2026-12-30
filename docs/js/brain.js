@@ -65,6 +65,18 @@ export function parseCommand(text) {
   return { action: 'make_video', topic: extractTopic(text), scene: 0 };
 }
 
+const LANG_WORDS = [['taglish', /\btag-?lish\b/i], ['tl', /\b(?:tagalog|filipino|pilipino)\b/i], ['en', /\b(?:english|ingles)\b/i]];
+/** The one language named in a short answer: “Tagalog po”, “Taglish na lang”. */
+export function langSaid(text) {
+  const hits = LANG_WORDS.filter(([, re]) => re.test(text));
+  return hits.length === 1 && text.trim().split(/\s+/).length <= 6 ? hits[0][0] : '';
+}
+/** A language asked for inside a longer request: “… in Tagalog”. “Filipino heroes” is not one. */
+export function langAsked(text) {
+  const m = text.match(/(?:\b(?:in|to|into|sa|gawing|gamit ang|wikang)\s+|^\W*)(tag-?lish|tagalog|filipino|pilipino|english|ingles)(?=\W*$|\s*[.,;!?]|\s+(?:po|please|lang|na|naman|version|script|only|language)\b)/i);
+  return m ? langSaid(m[1]) : '';
+}
+
 export function sentences(text) {
   return text
     .replace(/^=+.*=+$/gm, ' ')
