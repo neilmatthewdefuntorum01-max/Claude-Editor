@@ -18,7 +18,7 @@ export function analyse(project, studio, kinds) {
     seconds > 65 && `The video is ${seconds} seconds. Cut a scene to get closer to 60.`, seconds < 30 && `The video is ${seconds} seconds. One more fact would give it more to say.`,
     pace > 190 && `The narration runs at ${pace} words a minute. Shorten the longest line, or give it more seconds.`,
     project.facts?.text && backed < scenes.length && `${scenes.length - backed} scene${scenes.length - backed === 1 ? ' is' : 's are'} not confirmed by the research. Ask Cooper to correct ${scenes.length - backed === 1 ? 'it' : 'them'}.`,
-    spoken > voices && `${spoken - voices} scene${spoken - voices === 1 ? ' has' : 's have'} no recorded voice, so the exported file has no narration there. Record it, or ask Bitong for the ElevenLabs voice.`,
+    spoken > voices && `${spoken - voices} scene${spoken - voices === 1 ? ' has' : 's have'} no recorded voice, so the exported file has no narration there. Ask Bitong for the ElevenLabs voices, or record your own.`,
     weak && `Weakest point: ${kinds[weak.kind].label.toLowerCase()}, ${weak.about.toLowerCase()} ${weak.score}/100. ${weak.text}.`,
   ].filter(Boolean);
   return {

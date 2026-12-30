@@ -4,9 +4,12 @@ import { Chart } from './chart.js';
 import { avatar } from './characters.js';
 import { ROOMS, ROOM } from './office-map.js';
 import { FUN } from './play.js';
-import { EDGES as EAST, NODES as EASTERN, PLACES, SPOTS, TALK, placeOf } from './places.js';
+import { BOX, CHEERS, newYear, PARTY, PARTY_EDGES } from './party.js';
+import { EDGES as EAST, NODES as EASTERN, PLACES, SPOTS as REGULAR, TALK, placeOf } from './places.js';
 
-const SPEED = { stroll: 1, walk: 2.6, run: 8 }; // metres a second
+const SPOTS = { ...REGULAR, ...PARTY };
+
+const SPEED = { stroll: 1, walk: 2.6, run: 8, party: 5 }; // metres a second
 const NET = 7.2;
 
 /* ---------- Walkable map, in metres from the back left corner of the island ---------- */
@@ -16,20 +19,20 @@ const NODES = {
   court1: [4.2, 12.4], court2: [10.2, 12.4], court3: [3.1, 13.9], court4: [11.3, 13.9],
   gardenR: [13.4, 16.93], gardenL: [1, 16.93], walk: [7.3, 16.93], lane: [8.7, 17.1], stand1: [9.75, 17.3], stand2: [11.2, 17.3], garden1: [6.4, 17.45], garden2: [2.9, 17.0],
   plaza: [8.7, 20.4], plazaC: [7.2, 20.4], mid: [7.2, 24.6], cross: [7.2, 28.5], lounge: [4.6, 24.9], ps1: [2.4, 24.3], ps2: [4.0, 24.3], hall3: [9.1, 24.6], hall4: [11.9, 24.6], arc1: [9.0, 23.35], arc2: [10.45, 23.35], arc3: [11.9, 23.35], arc4: [13.35, 23.35],
-  rc1: [5.0, 28.75], sideR: [13.4, 28.5], endR: [13.4, 34.7], north0: [4.1, -1], north1: [8.9, -1], north2: [13.7, -1], north3: [19.9, -1], rc2: [8.9, 34.6], ...EASTERN,
+  rc1: [5.0, 28.75], sideR: [13.4, 28.5], endR: [13.4, 34.7], north0: [4.1, -1], north1: [8.9, -1], north2: [13.7, -1], north3: [19.9, -1], rc2: [8.9, 34.6], ...EASTERN, ...Object.fromEntries(Object.entries(PARTY).map(([id, s]) => [id, s.at])),
 };
 const EDGES = [
   ['station1', 'hall0'], ['hall0', 'hall1'], ['hall1', 'hall2'], ['tofuSide', 'gate'], ['gate', 'station2'], ['gate', 'pathR'], ['pathR', 'pathL'], ['pathL', 'cornerL'],
   ['pathL', 'court1'], ['pathL', 'court3'], ['pathR', 'court2'], ['pathR', 'court4'],
   ['gate', 'gardenR'], ['cornerL', 'gardenL'], ['gardenR', 'stand2'], ['stand2', 'stand1'], ['stand1', 'lane'], ['lane', 'walk'], ['walk', 'garden1'], ['garden1', 'garden2'], ['garden2', 'gardenL'],
   ['lane', 'plaza'], ['plaza', 'plazaC'], ['plazaC', 'mid'], ['mid', 'cross'], ['mid', 'lounge'], ['lounge', 'ps1'], ['lounge', 'ps2'], ['mid', 'hall3'], ['hall3', 'hall4'], ['hall3', 'arc1'], ['hall3', 'arc2'], ['hall4', 'arc3'], ['hall4', 'arc4'],
-  ['cross', 'rc1'], ['cross', 'sideR'], ['sideR', 'endR'], ['endR', 'rc2'], ['north0', 'north1'], ['north1', 'north2'], ['north2', 'av0'], ['av0', 'north3'], ...EAST,
+  ['cross', 'rc1'], ['cross', 'sideR'], ['sideR', 'endR'], ['endR', 'rc2'], ['north0', 'north1'], ['north1', 'north2'], ['north2', 'av0'], ['av0', 'north3'], ...EAST, ...PARTY_EDGES,
 ];
 /** Where a break can be spent besides the court, and what each spot looks at. */
 const REST = {
   station1: [0, 4.8], station2: [14.4, 12.1], stand1: [9.75, 15], stand2: [11.2, 15], garden1: [7.3, 18.6], garden2: [3.9, 18.4],
   ps1: [2.7, 22], ps2: [3.7, 22], arc1: [9.0, 21.6], arc2: [10.45, 21.6], arc3: [11.9, 21.6], arc4: [13.35, 21.6], rc1: [6.2, 31.65], rc2: [8.0, 31.65],
-  ...Object.fromEntries(Object.entries(SPOTS).filter(([id]) => placeOf(id) !== 'meet').map(([id, s]) => [id, s.look])), // meetings are for when Sachi calls one
+  ...Object.fromEntries(Object.entries(REGULAR).filter(([id]) => placeOf(id) !== 'meet').map(([id, s]) => [id, s.look])), // meetings are for when Sachi calls one
 };
 const GAMES = { ps: 'Playing PlayStation', arc: 'Playing at the arcade', rc: 'Racing RC cars' };
 const SHORT = { Working: 'Working', 'At the desk': 'At desk', 'Running to the desk': 'To desk', 'Playing PlayStation': 'PlayStation', 'Playing at the arcade': 'Arcade', 'Racing RC cars': 'RC race', 'Playing pickleball': 'Pickleball', 'Watering the garden': 'Garden', 'Having coffee': 'Coffee', 'Calling a meeting': 'Leading' }; // on the small name tag
@@ -108,9 +111,10 @@ export class Office {
 
   async open() {
     try {
-      const [{ openOffice }, glb] = await Promise.all([import('../vendor/office3d.js'), fetch('art/office.glb').then((r) => { if (!r.ok) throw new Error(`office.glb: ${r.status}`); return r.arrayBuffer(); })]);
-      this.scene = await openOffice(this.host, glb, Object.keys(AGENTS));
-      this.scene.film = () => this.film?.(); if (this.board2) this.scene.notes(this.board2); this.scene.post(this.message);
+      const file = (name) => fetch(`art/${name}.glb`).then((r) => { if (!r.ok) throw new Error(`${name}.glb: ${r.status}`); return r.arrayBuffer(); });
+      const [{ openOffice }, glb, circuit] = await Promise.all([import('../vendor/office3d.js'), file('office'), file('race-track').catch((e) => { console.warn(e); return null; })]);
+      this.scene = await openOffice(this.host, glb, Object.keys(AGENTS), circuit);
+      this.scene.film = () => this.film?.(); if (this.board2) this.scene.notes(this.board2); this.post(this.message); this.scene.festive(this.party || this.season());
       this.host.classList.add('ready'); this.onReady?.();
     } catch (e) { console.warn('3D office:', e); this.host.classList.add('flat'); } // no WebGL: the team stands in a row
   }
@@ -251,8 +255,30 @@ export class Office {
     if (a && !this.talk && !this.meeting && this.t > (this.met[a.id] || 0)) { this.met[a.id] = this.t + 45; this.speak(a.id, !a.bang.hidden ? 'Boss, I need your answer.' : a.state === 'work' ? "I'm on it, boss!" : 'Hi, boss!', 2.6); this.talk.to = o; }
   }
 
+  /* ---------- New Year ---------- */
+  /** The year being welcomed when the theme is on and it is the season, else 0. */
+  season() { return this.themed ? newYear() : 0; }
+  /** Turns the theme on or off: the lights, the greeting on the billboard and the show at every other break. */
+  theme(on) { this.themed = on; if (!on) this.fireworks(false); this.scene?.festive(this.party || this.season()); this.post(this.message); }
+  /** Starts the show with everyone who is free: one lights the rockets, the others watch. Returns how many come. */
+  fireworks(on, seconds = 55) {
+    if (!on) { if (this.party) { this.party = 0; this.nextBreak = Math.min(this.nextBreak, 0.4); this.scene?.festive(this.season()); this.onParty?.(false); } return 0; }
+    const free = this.agents.filter((a) => a.state === 'idle' && a !== this.fun?.mate).sort(() => Math.random() - 0.5); if (!free.length) return 0;
+    this.meeting = null; this.hold = false; this.party = seconds; this.nextBreak = seconds; this.fuse = 1; this.scene?.festive(true); this.onParty?.(true);
+    free.forEach((a, i) => { a.hurry = false; this.go(a, `ny${i}`); }); return free.length;
+  }
+  /** Rockets only go up while somebody stands at the box to light them. */
+  celebrate(dt) {
+    if (!this.party) return; const here = this.agents.filter((a) => a.state === 'idle' && this.headed(a) in PARTY);
+    if ((this.party -= dt) <= 0 || !here.length) { this.fireworks(false); return; }
+    let lighter = here.find((a) => this.headed(a) === 'ny0'); if (!lighter) { lighter = here[0]; this.go(lighter, 'ny0'); } // called to work: another one takes the torch
+    if (lighter.path.length || lighter.at !== 'ny0' ) return; if (this.still.matches) { this.scene?.rocket(true); return; } // reduced motion: one quiet burst that stands still
+    if ((this.fuse -= dt) <= 0) { this.fuse = 0.9 + Math.random() * 1.5; lighter.swing = 1; this.scene?.rocket(); }
+    const crowd = here.filter((a) => a !== lighter && !a.path.length); if (!this.talk && crowd.length && (this.quiet = (this.quiet ?? 2) - dt) <= 0) { this.quiet = 2 + Math.random() * 2; this.speak(crowd[Math.floor(Math.random() * crowd.length)].id, CHEERS[Math.floor(Math.random() * CHEERS.length)], 2.2); }
+  }
+
   /** Puts a message on the LED billboard: { text, color, move }. */
-  post(message) { this.message = message; this.scene?.post(message); }
+  post(message) { this.message = message; const y = !message?.text && this.season(); this.scene?.post(y ? { text: `Happy New Year ${y}!`, color: 'yellow', move: 'still' } : message); }
 
   /** The team chart in place of the 3D office. */
   chart(on) { if (on) this.walk(false); this.host.classList.toggle('charted', on); if (on) this.board.wire(); }
@@ -260,10 +286,10 @@ export class Office {
   /** The round button that lists the places. */
   menu(onPlace) {
     const button = this.host.querySelector('.send'); const list = this.host.querySelector('.places');
-    const open = (on) => { list.hidden = !on; button.setAttribute('aria-expanded', on); };
-    list.innerHTML = Object.entries(PLACES).map(([id, p]) => `<button type="button" data-place="${id}">${p.go}</button>`).join('') + '<button type="button" data-sign>LED billboard</button>';
+    const open = (on) => { if (on) list.querySelector('[data-party]').textContent = this.party ? 'Stop the fireworks' : 'New Year fireworks'; list.hidden = !on; button.setAttribute('aria-expanded', on); };
+    list.innerHTML = Object.entries(PLACES).map(([id, p]) => `<button type="button" data-place="${id}">${p.go}</button>`).join('') + '<button type="button" data-party>New Year fireworks</button><button type="button" data-sign>LED billboard</button>';
     button.addEventListener('click', (e) => { e.stopPropagation(); open(list.hidden); });
-    list.addEventListener('click', (e) => { e.stopPropagation(); if (e.target.closest('[data-sign]')) { open(false); button.focus(); this.onSign?.(); return; } const id = e.target.closest('[data-place]')?.dataset.place; if (id) { open(false); button.focus(); onPlace(id); } });
+    list.addEventListener('click', (e) => { e.stopPropagation(); if (e.target.closest('[data-party]')) { open(false); button.focus(); this.onFireworks?.(!this.party); return; } if (e.target.closest('[data-sign]')) { open(false); button.focus(); this.onSign?.(); return; } const id = e.target.closest('[data-place]')?.dataset.place; if (id) { open(false); button.focus(); onPlace(id); } });
     for (const n of [button, list]) for (const type of ['pointerdown', 'wheel']) n.addEventListener(type, (e) => e.stopPropagation());
     this.host.addEventListener('pointerdown', () => open(false));
   }
@@ -278,7 +304,7 @@ export class Office {
   send(place) {
     const free = this.agents.filter((a) => a.state === 'idle').sort((a, b) => (b.id === 'sachi') - (a.id === 'sachi'));
     if (!free.length) return 0;
-    this.meeting = null; this.hold = false; this.nextBreak = 60;
+    this.fireworks(false); this.meeting = null; this.hold = false; this.nextBreak = 60;
     const spots = Object.keys(PLACES[place].spots).filter((s) => s !== this.fun?.spot); free.slice(0, spots.length).forEach((a, i) => { a.hurry = false; this.go(a, spots[i]); });
     if (place !== 'meet') { const rest = free.slice(spots.length); const plan = breakPlan(rest.map((a) => a.id), Math.random, this.fun?.spot, place); for (const a of rest) { a.hurry = false; this.go(a, plan[a.id]); } } // the place is full
     const [x0, y0, x1, y1] = PLACES[place].area; this.scene?.look((x0 + x1) / 2, (y0 + y1) / 2);
@@ -317,12 +343,12 @@ export class Office {
 
   /** Isang pitik: takbo lahat sa sariling desk, at doon muna hanggang magpahinga o may matapos na trabaho. */
   gather() {
-    this.hold = true; this.meeting = null;
+    this.fireworks(false); this.hold = true; this.meeting = null;
     for (const a of this.agents) if (a.state === 'idle') { a.hurry = true; if (a.at !== a.id || a.path.length) this.go(a, a.id); }
   }
 
   /** Dalawang pitik: pahinga ang lahat ng walang ginagawa. */
-  rest() { this.hold = false; this.meeting = null; this.nextBreak = 0; }
+  rest() { this.fireworks(false); this.hold = false; this.meeting = null; this.nextBreak = 0; }
 
   where(id) { const now = this.doing(this.agents.find((x) => x.id === id)); return now[0].toLowerCase() + now.slice(1).replace('playstation', 'PlayStation'); }
 
@@ -331,6 +357,7 @@ export class Office {
     if (a.path.length && !(SPOTS[a.at]?.loop && SPOTS[a.path.at(-1)]?.loop)) {
       if (a.state === 'work') return 'Running to the desk';
       const to = a.path.at(-1); const place = placeOf(to);
+      if (to in PARTY) return to === 'ny0' ? 'Bringing the fireworks' : 'Going to the fireworks';
       return place ? `Going to the ${PLACES[place].name.toLowerCase()}` : to === a.id ? 'Going to the desk' : to.startsWith('court') ? 'Going to play pickleball' : gameAt(to) ? 'Going to the game zone' : 'Taking a walk';
     }
     if (a.at === a.id) return a.state === 'work' ? 'Working' : 'At the desk';
@@ -353,7 +380,7 @@ export class Office {
     this.t = (this.t || 0) + dt;
     for (const a of this.agents) {
       if (a.leave && !a.path.length && (a.leave -= dt) <= 0) { a.leave = 0; a.state = 'idle'; this.hold = false; this.nextBreak = Math.min(this.nextBreak, 0.3); }
-      let left = SPEED[a.state === 'work' || a.hurry ? 'run' : a.at in SPOTS && SPOTS[a.path.at(-1)]?.loop ? 'stroll' : 'walk'] * dt;
+      let left = SPEED[a.state === 'work' || a.hurry ? 'run' : a.path.at(-1) in PARTY ? 'party' : a.at in SPOTS && SPOTS[a.path.at(-1)]?.loop ? 'stroll' : 'walk'] * dt;
       while (left > 0 && a.path.length) {
         const [tx, ty, th = 0] = NODES[a.path[0]];
         const d = Math.hypot(tx - a.x, ty - a.y);
@@ -364,7 +391,7 @@ export class Office {
       a.since = a.path.length ? 0 : (a.since || 0) + dt;
       if (a.since > 4 && a.state === 'idle' && !a.hurry && SPOTS[a.at]?.loop && !this.still.matches && !this.agents.some((b) => b !== a && (b.path.at(-1) || b.at) === SPOTS[a.at].loop)) this.go(a, SPOTS[a.at].loop); // round the garden again
     }
-    if (!this.hold && !this.meeting && (this.nextBreak -= dt) <= 0) {
+    if (!this.hold && !this.meeting && (this.nextBreak -= dt) <= 0 && !(this.season() && (this.turns = (this.turns || 0) + 1) % 2 && !this.fun && this.agents.filter((a) => a.state === 'idle').length > 2 && this.fireworks(true))) {
       for (const a of this.agents) a.hurry = false;
       this.nextBreak = 44 + Math.random() * 12; // long enough to reach the race track and enjoy it
       const { fun } = this; const plan = breakPlan(this.agents.filter((a) => a.state === 'idle' && a !== fun?.mate && !(fun?.f.kind === 'court' && this.headed(a).startsWith('court'))).map((a) => a.id), Math.random, fun?.spot);
@@ -373,6 +400,7 @@ export class Office {
     if (this.walking) this.stride(dt);
     this.play(dt);
     this.confer(dt);
+    this.celebrate(dt);
     this.chatter(dt);
     this.draw();
   }
@@ -410,7 +438,7 @@ export class Office {
   /** Two who meet greet each other; two in the same place turn and chat. */
   chatter(dt) {
     if (this.talk && (this.talk.left -= dt) <= 0) { const { back } = this.talk; this.talk = null; this.host.querySelector('.said').hidden = true; if (back) { this.speak(...back); return; } this.quiet = 3 + Math.random() * 4; }
-    if (this.talk || this.meeting || (this.quiet = (this.quiet ?? 6) - dt) > 0) return;
+    if (this.talk || this.meeting || this.party || (this.quiet = (this.quiet ?? 6) - dt) > 0) return;
     const free = this.agents.filter((a) => a.state === 'idle' && !a.hurry && a.at !== a.id);
     const pairs = free.flatMap((a, i) => free.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => Math.hypot(a.x - b.x, a.y - b.y) < 3.6 && !a.path.length === !b.path.length);
     this.quiet = 1;
@@ -438,13 +466,13 @@ export class Office {
       if (!moving) { const look = spot?.look || REST[a.at]; a.face = a.court ? (a.x < NET ? Math.PI / 2 : -Math.PI / 2) : look && a.at !== a.id ? Math.atan2(look[0] - a.x, look[1] - a.y) : 0; }
       if (this.talk && !moving && !['watch', 'run', 'lift', 'ball', 'sit', 'lead'].includes(a.act) && !a.court && !a.game) { const other = this.talk.to === a ? this.talk.a : this.talk.a === a ? this.talk.to : null; if (other) a.face = Math.atan2(other.x - a.x, other.y - a.y); }
       if (this.beside === a && !moving && a.state === 'idle' && !a.act && !a.court && !a.game) a.face = Math.atan2(this.owner.x - a.x, this.owner.y - a.y); // looks at the boss
-      const beat = { run: [11, 0.1], lift: [2, 0.02], box: [6, 0.05], ball: [4, 0.22], curl: [3, 0.03] }[a.act];
+      const beat = { run: [11, 0.1], lift: [2, 0.02], box: [6, 0.05], ball: [4, 0.22], curl: [3, 0.03], cheer: [4.6, 0.5] }[a.act];
       a.lift = still ? 0 : a.typing ? Math.abs(Math.sin(t * 9 + i)) * 0.05 : beat ? Math.abs(Math.sin(t * beat[0] + i)) * beat[1] : a.court || a.game ? Math.abs(Math.sin(t * 5 + i)) * 0.06 : 0;
       a.lean = moving ? (rush ? 0.24 : 0.13) : a.act === 'run' ? 0.17 : 0;
       a.mood = a.act === 'lift' || a.act === 'run' || a.act === 'box' ? 'busy' : a.court || a.cafe || a.garden || a.game || a.act ? 'happy' : moving && rush ? 'busy' : 'calm';
       const now = this.doing(a); if (now !== a.now) { a.now = now; a.note.textContent = (!moving && spot?.tag) || SHORT[now] || 'Walking'; a.tag.setAttribute('aria-label', `${AGENTS[a.id].name}, ${AGENTS[a.id].role}: ${now}`); this.board.now(a.id, now); }
       for (const c of ['court', 'garden', 'typing']) a.tag.classList.toggle(c, a[c]);
-      a.tag.classList.toggle('coffee', a.cafe);
+      a.tag.classList.toggle('coffee', a.cafe); a.tag.classList.toggle('crowd', a.act === 'cheer'); // ten name tags side by side would hide the show
     }
     if (!this.host.classList.contains('charted')) this.scene?.draw(this.shown ? [...this.agents, this.owner] : this.agents, this.shot, t, this.dt, still);
     if (this.scene) { for (const a of this.agents) for (const n of [a.tag, a.bang]) n.classList.toggle('unseen', Boolean(a.unseen)); this.owner.tag.hidden = !this.shown || Boolean(this.owner.unseen); this.host.querySelector('.said').classList.toggle('unseen', Boolean(this.talk?.a.unseen)); }

@@ -67,7 +67,9 @@
       </div>
       <div class="chips"><label class="btn alt">Use my music<input id="music" type="file" accept="audio/*" hidden></label><button id="music-off" class="btn alt" hidden>Remove music</button><button id="fill" class="btn alt">Fill missing visuals</button><button id="srt" class="btn alt">Save subtitles (.srt)</button></div>
       <div id="eleven" class="card stack">
-        <h3>ElevenLabs voice</h3>
+        <h3>ElevenLabs voices by Bitong</h3>
+        <label id="eleven-mode-box" hidden>Who speaks<select id="eleven-mode"><option value="cast">A voice for each character</option><option value="one">One narrator</option></select></label>
+        <div id="eleven-cast" class="opts"></div>
         <label id="eleven-voice-box" hidden>Narrator<select id="eleven-voice"></select></label>
         <button id="eleven-go" class="btn wide">Connect ElevenLabs</button>
         <p id="eleven-msg" class="hint" role="status"></p>
@@ -198,6 +200,7 @@
     <p class="hint">Cloudy always asks which language to write in, even when this is off.</p>
     <label>Teammate reviews<select id="set-reviews"><option value="smart">Smart: script and captions</option><option value="full">Full: every output (more AI calls)</option><option value="rules">App checks only (no extra AI calls)</option></select></label>
     <p class="hint">The app checks every output for free. A teammate's review needs a connected brain and one small call each.</p>
+    <label class="check"><input id="set-party" type="checkbox">New Year theme: fireworks and lights, December 26 to January 6</label>
     <label class="check"><input id="set-snaps" type="checkbox">Finger snaps: once to start work, twice for a break</label>
     <p class="hint">Uses the microphone while the app is open. Sound is checked on this phone and never recorded or sent.</p>
     <label class="check"><input id="set-speak" type="checkbox">Reply out loud</label>

@@ -55,6 +55,7 @@ export function parseCommand(text) {
   if (has(t, /\bi?-?(?:export|download|save)\b/)) return { action: 'export', topic: '', scene: 0 };
   if (has(t, /blender|opuscar|three\.?js/) || (has(t, /animated shorts|\b3d\b/) && !has(t, /\babout\b|tungkol/))) return { action: 'studio', topic: '', scene: 0 };
   const plain2 = !has(t, /\babout\b|tungkol/);
+  if (plain2 && !has(t, /\bvideo\b/) && has(t, /^(?:please |paki)?(?:make|add|give|create|use|change|gawa\w*|gawan|lagyan|ilagay|palitan)\b.*\b(?:voices?|boses|voice ?overs?|elevenlabs)\b/)) return { action: 'voices', topic: text, scene: 0 };
   if (plain2 && has(t, /^(?:please |paki)?(?:check|verify|suriin|i-?check)\b.*\bfacts?\b|fact.?check/)) return { action: 'facts', topic: '', scene: 0 };
   if (plain2 && has(t, /^(?:please |paki)?(?:add|put|remove|change|make|use|turn|no|walang|lagyan|palitan|tanggal\w*|alis\w*|lakasan|hinaan)\b.*\b(?:music|musika|sound ?effects?|sfx|volume)\b/)) return { action: 'sound', topic: text, scene: 0 };
   if (plain2 && has(t, /^(?:please |paki)?(?:add|put|remove|change|use|make|no|walang|lagyan|palitan|tanggal\w*|alis\w*)\b.*\b(?:transitions?|zoom|video effects?)\b/)) return { action: 'edit', topic: text, scene: 0 };

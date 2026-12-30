@@ -1,5 +1,6 @@
 // Casper's edit: how scenes change, how the camera moves, how long lines stay, and the subtitle file.
 import { shortCaption } from './brain.js';
+import { heard, turnsOf } from './dialogue.js';
 
 export const CUTS = { fade: 'Fade', cut: 'Straight cut', slide: 'Slide', flash: 'Flash' };
 export const FX = { none: 'None', push: 'Zoom in', pull: 'Zoom out', shake: 'Impact' };
@@ -50,12 +51,16 @@ export function motion(fx, local, seconds) {
 
 const stamp = (t) => { const ms = Math.round(t * 1000); const two = (n) => String(n).padStart(2, '0'); return `${two(Math.floor(ms / 3600000))}:${two(Math.floor(ms / 60000) % 60)}:${two(Math.floor(ms / 1000) % 60)},${String(ms % 1000).padStart(3, '0')}`; };
 /** Subtitles as an .srt file, timed like the words in the video. YouTube and Facebook accept it. */
-export function subtitles({ scenes }) {
-  const out = []; let from = 0;
-  for (const s of scenes) {
-    const words = s.narration.trim().split(/\s+/).filter(Boolean); const size = Math.max(1, Math.ceil(words.length / Math.ceil(words.length / 8)));
+export function subtitles(project) {
+  const out = []; let start = 0;
+  for (const scene of project.scenes) {
+    const turns = turnsOf(project, scene); const marks = heard(project, scene, turns); // the real timing once Bitong's voices are in
+    const parts = marks ? turns.map((t, i) => [t.text, marks[i][0], marks[i][1]]) : [[scene.narration, 0, scene.seconds]];
+    for (const [said, at, end] of parts) {
+    const from = start + at; const s = { seconds: end - at }; const words = said.trim().split(/\s+/).filter(Boolean); const size = Math.max(1, Math.ceil(words.length / Math.ceil(words.length / 8)));
     for (let i = 0; i < words.length; i += size) out.push([from + (s.seconds * i) / words.length, from + (s.seconds * Math.min(words.length, i + size)) / words.length, words.slice(i, i + size).join(' ')]);
-    from += s.seconds;
+    }
+    start += scene.seconds;
   }
   return out.map(([a, b, text], i) => `${i + 1}\n${stamp(a)} --> ${stamp(b)}\n${text}\n`).join('\n');
 }

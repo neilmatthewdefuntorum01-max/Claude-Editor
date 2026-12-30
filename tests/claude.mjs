@@ -28,6 +28,7 @@ await ctx.addInitScript(() => {
     const text = /Approve or reject/.test(p) ? { approved: false, note: 'Start with a stronger hook.' }
       : /Correct each listed line/.test(p) ? { lines: [{ scene: 1, narration: 'Line 1 about the jeepney.', caption: 'Jeepney 1' }] }
       : /Plan the thumbnail/.test(p) ? { options: [{ scene: 2, headline: 'King of the road' }, { scene: 1, headline: 'Born from war' }, { scene: 9, headline: 'Still here' }] }
+      : /the Bot Manager/.test(p) && /Give each character a different voice/.test(p) ? { reply: 'Bitong is on it.', action: 'voices', topic: '', scene: 0 }
       : /the Bot Manager/.test(p) ? { reply: 'On it!', action: 'make_video', topic: 'Jeepney', scene: 0 }
       : /Research Specialist/.test(p) ? 'Jeepneys began as rebuilt army jeeps.'
       : /Scriptwriter/.test(p) ? { title: 'The Jeepney', scenes: [1, 2].map((n) => ({ narration: `Line ${n} about the jeepney.`, caption: `Jeepney ${n}`, query: 'jeepney' })) }
@@ -44,7 +45,8 @@ await ctx.addInitScript(() => {
   tools.mcp = { callTool: async (server, tool, input) => {
     window.tools.push({ server, tool, input });
     if (window.mcpFail) throw window.mcpFail;
-    const payload = tool === 'creative_list_voices' ? { voices: [{ voice_id: 'v1', name: 'George <b>' }, { voice_id: 'v2', name: 'Luna' }] }
+    const payload = tool === 'creative_list_voices' && input.gender ? { voices: [1, 2].map((n) => ({ voice_id: `${input.gender}-${input.age}-${n}`, name: `${input.gender} ${input.age} ${n}`, labels: { language: input.languages[0] } })) }
+      : tool === 'creative_list_voices' ? { voices: [{ voice_id: 'v1', name: 'George <b>' }, { voice_id: 'v2', name: 'Luna' }] }
       : tool === 'creative_generate_speech' ? (input.estimate_only ? { flow_id: 'f1', estimate: { credits: 41.5 } } : { flow_id: input.flow_id, results: [{ success: true, session_id: `s${++made}` }] })
       : tool === 'creative_get_flow_run_status' ? { all_completed: true, has_failures: false, generations: [{ id: `g-${input.session_ids[0]}` }] }
       : input.inputs ? (() => { const w = input.inputs.map((_, i) => wav(1.2 + i)); bin = w.join(''); return { status: 'done', exit_code: 0, session_id: 'box', stdout: `${w.map((x) => x.length).join('\n')}\n`, stderr: '' }; })()
@@ -101,7 +103,7 @@ try {
   const paid = () => page.evaluate(() => window.tools.filter((t) => t.tool === 'creative_generate_speech' && !t.input.estimate_only).length);
   const go = page.locator('#eleven-go');
   assert.equal(await page.locator('#eleven-voice option').first().textContent(), 'George <b>');
-  await page.selectOption('#eleven-voice', 'v2'); assert.equal(await go.textContent(), 'Voice 2 scenes: check the price');
+  await page.selectOption('#eleven-mode', 'one'); await page.selectOption('#eleven-voice', 'v2'); assert.equal(await go.textContent(), 'Voice 2 scenes: check the price');
   await go.click(); await page.getByText('Make the voice (about 42 credits)').waitFor(); assert.equal(await paid(), 0, 'libre ang presyo');
   await page.locator('#eleven').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${root}out/c-voice.png` });
   await page.evaluate(() => { window.cutShort = true; }); await go.click(); await page.locator('#eleven-msg', { hasText: "didn't arrive whole" }).waitFor(); await page.waitForFunction(() => document.getElementById('busy').hidden);
@@ -113,6 +115,19 @@ try {
   await page.locator('textarea').first().fill('A new line.'); await page.locator('textarea').first().blur(); await page.getByText('Voice 1 scene: check the price').waitFor();
   await page.locator('textarea').first().fill('Line 1 about the jeepney.'); await page.locator('textarea').first().blur(); await page.getByText('Every scene has a voice').waitFor();
   await page.screenshot({ path: `${root}out/c-video.png` });
+  // Dalawang tauhan, dalawang boses: si Bitong ang pipili, at ang narinig na boses ang sinusunod ng bidyo
+  await page.selectOption('#eleven-mode', 'cast'); await page.locator('textarea').first().fill('Is this the jeepney? Yes, it is.'); await page.locator('textarea').first().blur();
+  await page.locator('.scene details').first().evaluate((d) => { d.open = true; }); await page.getByLabel('Character 2').first().selectOption('lola');
+  await page.waitForFunction(() => document.querySelectorAll('#eleven-cast select').length === 2);
+  assert.deepEqual(await page.locator('#eleven-cast label').evaluateAll((l) => l.map((x) => x.firstChild.textContent)), ['Father with a cap', 'Grandmother']);
+  const before = await paid(); await page.evaluate(() => { window.tools = []; }); await go.click(); await page.getByText('Make the voices (about 83 credits)').waitFor(); assert.equal(await paid(), 0, 'libre ang pagpili at presyo');
+  const chosen = await page.locator('#eleven-cast select').evaluateAll((l) => l.map((x) => x.value)); assert.deepEqual(chosen, ['male-middle_aged-1', 'female-old-1']);
+  await page.locator('#eleven').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${root}out/c-cast.png` });
+  await go.click(); await page.getByText('Every scene has a voice').waitFor(); assert.equal(await paid(), 3);
+  assert.deepEqual(await page.evaluate(() => window.tools.filter((t) => t.tool === 'creative_generate_speech' && !t.input.estimate_only).map((t) => [t.input.prompt, t.input.voice_id])), [['Is this the jeepney?', chosen[0]], ['Yes, it is.', chosen[1]], ['Line 2 about the jeepney.', chosen[0]]]);
+  assert.equal(await page.locator('.scene .acts input[type=number]').first().inputValue(), '4', '1.2 + hinga + 2.2 segundo'); assert.ok(before >= 2);
+  await page.getByLabel(/“Yes, it is.” is said by/).selectOption('tatay'); await page.getByText('Voice 1 scene: check the price').waitFor(); assert.match(await page.locator('#eleven-msg').textContent(), /No line yet: Grandmother/);
+  await page.getByLabel(/“Yes, it is.” is said by/).selectOption('lola'); await page.getByText('Every scene has a voice').waitFor();
   // Thumbnail ni Oreo at oras ng post ni Tofu
   await page.click('.tabs [data-v=publish]'); await page.locator('#cover-pic canvas').waitFor(); await page.getByText('Friday, 7 PM.').waitFor();
   assert.equal(await page.inputValue('#cover-text'), 'King of the road'); assert.equal(await page.inputValue('#cover-scene'), '1');
@@ -122,6 +137,11 @@ try {
   await page.click('.tabs [data-v=office]'); await page.click('#chart-toggle'); assert.equal(await page.locator('.card-bot:visible').count(), 10); assert.equal(await page.locator('.links path').count(), 12);
   assert.deepEqual(await page.locator('.flow li.ok').allTextContents(), ['Nofie', 'Cloudy', 'Bitong', 'Bruno', 'Oreo', 'Casper', 'Cooper', 'Tofu', 'Fluppy']);
   await page.click('[data-bot=tofu]'); assert.match(await page.inputValue('#say'), /captions/); await page.click('#chart-toggle'); await page.click('.tabs [data-v=video]');
+  // Utos sa chat: si Bitong ang nagtatanong, may mga pangalan, boses at presyo, at walang bayad bago ang pindot
+  await page.selectOption('#eleven-cast label:first-child select', 'v1'); await page.evaluate(() => { window.tools = []; }); await page.evaluate(() => { document.getElementById('say').value = 'Give each character a different voice'; document.getElementById('composer').requestSubmit(); });
+  const card = page.locator('#panel [data-type=voices]'); await card.waitFor(); await page.waitForFunction(() => document.getElementById('busy').hidden); assert.match(await card.textContent(), /about 42 of your ElevenLabs credits[\s\S]*2 characters speak[\s\S]*Father with a capGeorge <b>[\s\S]*Grandmotherfemale old 1/); assert.equal(await paid(), 0);
+  await page.screenshot({ path: `${root}out/c-bitong.png` }); await card.getByRole('button', { name: 'Make the voices' }).click(); await page.waitForFunction(() => document.getElementById('busy').hidden && !document.querySelector('#panel [data-type=voices]')); assert.equal(await paid(), 2, 'ang dati nang bayad ay hindi na binayaran');
+  await page.evaluate(() => document.getElementById('panel').close());
   await page.click('#export'); await page.locator('#save-file').click({ timeout: 45000 });
   await page.waitForFunction(() => window.saved.length === 1);
   const [name, size] = (await page.evaluate(() => window.saved))[0]; assert.match(name, /^The-Jeepney\.(mp4|webm)$/); assert.ok(size > 20000);

@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const part = process.argv[2]; // a = arcade, PlayStation at RC; b = pickleball, gym at sinehan; wala = pareho
+const part = process.argv[2]; // a = arcade at PlayStation; b = pickleball, gym at sinehan; c = RC; wala = lahat
 const root = new URL('../', import.meta.url).pathname; const types = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
 const server = createServer(async (q, r) => { const p = q.url.slice(1).split('?')[0] || 'index.html'; try { const b = await readFile(`${root}docs/${p}`); r.setHeader('content-type', types[p.split('.').pop()] || 'application/octet-stream'); r.end(b); } catch { r.statusCode = 404; r.end(); } }).listen(0);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -24,19 +24,21 @@ try {
   // Arrow: tago ang mga tab, sagad ang opisina, at naaalala pagbukas ulit
   await page.click('#rail'); await page.waitForTimeout(400); assert.equal(await page.isVisible('.tabs'), false); assert.ok((await page.locator('.floor').boundingBox()).width >= 843); await shot('full'); await page.reload(); await page.waitForSelector('.floor.ready'); assert.equal(await page.isVisible('.tabs'), false); await page.click('#rail'); assert.equal(await page.isVisible('.tabs'), true); await page.click('#rail');
   await page.evaluate(() => document.fullscreenElement && document.exitFullscreen()); await page.click('#pov-toggle');
-  if (part !== 'b') {
+  if (!part || part === 'a') {
   // Arcade: totoong pindot at keyboard
   await go('arc2', 'Play Alien'); assert.equal(await page.isVisible('.chat'), false); const h = await page.locator('.hit').boundingBox(); await page.mouse.move(h.x + 50, h.y + 50); await page.mouse.down(); await page.keyboard.down('ArrowRight'); await page.waitForFunction(() => window.OFF.fun.game.me > 60 && window.OFF.fun.game.shots.length > 0); await page.keyboard.up('ArrowRight');
   await page.waitForFunction(() => window.OFF.fun.game.score > 0); await shot('alien'); await page.mouse.up(); await fast(20); await over(); assert.match(await hud(), /points · (New best|Best)/); await fast(1); await page.waitForTimeout(900); await page.click('.hit'); await page.waitForFunction(() => !window.OFF.fun.game.over && window.OFF.fun.game.score === 0); await stop();
   await go('arc3', 'Play Punch'); await page.waitForFunction(() => window.OFF.fun.game.phase === 'wind'); await shot('punch'); await page.keyboard.press('Escape'); assert.equal(await page.isVisible('.stick'), true, 'Escape: tigil ang laro, hindi ang POV'); await go('arc1', 'Play Race'); await stop();
   // PlayStation: pumupunta ang bot at kasabay sa laro
   await fast(3); await go('ps1', 'Play PlayStation'); assert.match(await hud(), /is coming/); await page.waitForFunction(() => window.OFF.ready()); await fast(1); await page.waitForTimeout(1500); assert.match(await hud(), /You \d+ m · (Sachi|Nofie|Cloudy|Bruno|Oreo|Tofu) \d+ m/); await shot('ps'); await stop();
+  }
+  if (!part || part === 'c') {
   // RC: panalo ang marunong magpreno; sadsad ang laging nakadiin
   await resize({ width: 560, height: 240 }); await fast(4); await go('rc1', 'Race RC cars'); await page.waitForFunction(() => window.OFF.fun.game.rc.go); await page.evaluate(() => { window.OFF.fun.game.rc.laps = [1.5, 1.5]; }); await pilot('window.spins = Math.max(window.spins || 0, g.rc.spun); return { held: true };'); await page.waitForFunction(() => window.spins > 0); await over(); const lazy = await page.evaluate(() => window.OFF.fun.game.won); assert.equal(lazy, false, 'laging gas = talo');
-  await stop(); await pilot('const u = window.U = g.rc.laps[g.rc.mine]; const a = Math.PI / 2 - 0.35 + (u % 1) * Math.PI * 2 + 0.42; return { held: Math.abs(Math.cos(a)) < 0.84 && Math.abs(Math.cos(a - 0.42)) < 0.84 };'); await go('rc1', 'Race RC cars'); await fast(1); await page.waitForFunction(() => window.OFF.fun.game.rc.laps[0] > 0.3); await resize({ width: 844, height: 390 }); await page.waitForTimeout(400); await shot('rc'); await resize({ width: 560, height: 240 }); await page.evaluate(() => { const { laps } = window.OFF.fun.game.rc; laps[0] += 1; laps[1] += 1; }); await fast(4); await over(); console.log('rc', await hud()); assert.match(await hud(), /You win!/); await stop();
+  await stop(); await pilot('const p = 0.2245 + g.rc.laps[g.rc.mine]; const bend = (x) => { const f = (x % 0.5) * 2; return f < 0.27 || f > 0.73; }; return { held: !bend(p) && !bend(p + 0.05) };'); await go('rc1', 'Race RC cars'); await fast(1); await page.waitForFunction(() => window.OFF.fun.game.rc.laps[0] > 0.3); await resize({ width: 844, height: 390 }); await page.waitForTimeout(400); await shot('rc'); await resize({ width: 560, height: 240 }); await page.evaluate(() => { const { laps } = window.OFF.fun.game.rc; laps[0] += 1; laps[1] += 1; }); await fast(4); await over(); console.log('rc', await hud()); assert.match(await hud(), /You win!/); await stop();
   await resize({ width: 844, height: 390 });
   }
-  if (part !== 'a') {
+  if (!part || part === 'b') {
   // Pickleball: may bot sa kabila; hanggang 7
   await pilot('return { tap: g.rally && g.rally.to === g.me && g.rally.k > 0.86 };'); await go('court1', 'Play pickleball'); await page.waitForFunction(() => window.OFF.fun.game.rally?.k > 0.3 && window.OFF.fun.game.rally.to === window.OFF.owner); await fast(1); await page.waitForTimeout(120); await shot('court'); await fast(20); await over(); assert.match(await hud(), /You win 7 to \d/); await stop();
   // May bagong trabaho ang kalaro: tigil ang laro

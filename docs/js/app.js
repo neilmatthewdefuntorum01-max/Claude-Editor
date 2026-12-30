@@ -5,13 +5,14 @@ import { checkFacts, inspect } from './quality.js';
 import { KINDS, Studio } from './studio.js';
 import { CUTS, FX, planEdit, subtitles } from './cuts.js';
 import { Desk } from './desk.js';
-import { reportRows } from './report.js';
+import { analyse, reportRows } from './report.js';
 import { TRACKS } from './sound.js';
 import { Panel } from './panel.js';
 import { finishFor } from './finish.js';
 import { OWN, STYLES } from './styles.js';
 import { avatar } from './characters.js';
 import { Office } from './office.js';
+import { partyAsked } from './party.js';
 import { PLACES, placeAsked } from './places.js';
 import { blenderPrompt, opuscarPrompt, shortsPrompt } from './bridge.js';
 import { ACTS, CAMERAS, CAST, cleanShot, direct, dress, EFFECTS, ensureShots, MOODS, SETS, SKIES } from './director.js';
@@ -21,7 +22,8 @@ import { creditsText, extractTopic, langAsked, langSaid, parseCommand, readSecon
 import { allowClaude, HOME, ready, saveAccountFile } from './account.js';
 import { CLAUDES, explain, keyOf, modelOf, PROVIDERS, testKey } from './ai.js';
 import { MODELS } from './claude.js';
-import { audioSeconds, Player, toon } from './editor.js';
+import { audioSeconds, joinTurns, Player, toon } from './editor.js';
+import { castVoices, giveLines, keyOfLines, linesOf, madeOf, nameOf, NARRATOR, paidLines, quiet, sentencesOf, speakers, talking as inTurns, tongue, wanted } from './dialogue.js';
 import { download, PLATFORMS, searchMedia } from './media.js';
 import { ACCOUNTS, api, ConnectError, newKey, postVideo } from './connect.js';
 import { clearLog, readLog, setGrafana } from './log.js';
@@ -164,7 +166,14 @@ $('sign-text').oninput = showSign; $('sign-close').onclick = () => $('sign').clo
 function postSign(message) { settings.sign = cleanSign(message); const kept = saveSettings(settings); office.post(settings.sign); $('sign').close(); toast(!settings.sign.text ? 'The billboard is cleared.' : kept ? 'Posted on the LED billboard.' : "Posted, but this browser can't save it."); }
 $('sign-form').onsubmit = (e) => { e.preventDefault(); if (!$('sign-text').value.trim()) { $('sign-text').focus(); return; } postSign({ ...signDraft, text: $('sign-text').value }); };
 $('sign-clear').onclick = () => postSign(null);
-office.post(settings.sign);
+office.post(settings.sign); office.theme(settings.newYear);
+/** Isang bot ang nagsisindi; ang iba ay nanonood at tumatalon. */
+function celebrate(on) {
+  if (!on) { office.fireworks(false); return 'The fireworks are over. Happy New Year!'; }
+  if ($('v-office').hidden) show('office'); if (office.host.classList.contains('charted')) $('chart-toggle').click();
+  return office.fireworks(true) ? 'Happy New Year! Everyone, to the fireworks!' : 'Everyone is working. The fireworks can start when somebody is free.';
+}
+office.onFireworks = (on) => toast(celebrate(on));
 /** Landscape: the arrow hides the tabs and fills the whole screen. */
 function rail(off) { document.documentElement.classList.toggle('no-rail', off); $('rail').setAttribute('aria-expanded', !off); $('rail').setAttribute('aria-label', off ? 'Show the tabs' : 'Hide the tabs'); }
 $('rail').onclick = () => {
@@ -217,6 +226,7 @@ async function command(text) {
     const r = 'The team is still working. Say stop to cancel.';
     bubble('sachi', r); return r;
   }
+  const party = partyAsked(text); if (party) { const r = celebrate(party === 'on'); bubble('sachi', r); return r; }
   const place = placeAsked(text);
   if (place) { const r = goTo(place); bubble('sachi', r); return r; }
   // “Approve” sa boses o chat: sagot sa itinatanong ngayon
@@ -239,7 +249,7 @@ async function act(plan, text) {
     return r;
   };
   const reply2 = (r) => { plan.reply = ''; return reply(r); };
-  const NEEDS_PROJECT = ['scene_media', 'edit_script', 'publish', 'captions', 'thumbnail', 'studio', 'preview', 'export', 'style', 'sound', 'edit', 'facts', 'report'];
+  const NEEDS_PROJECT = ['scene_media', 'edit_script', 'publish', 'captions', 'thumbnail', 'studio', 'preview', 'export', 'style', 'voices', 'sound', 'edit', 'facts', 'report'];
   if (NEEDS_PROJECT.includes(action) && !project?.scenes.length) return reply2("We don't have a video yet. Give me a topic first.");
 
   switch (action) {
@@ -311,6 +321,11 @@ async function act(plan, text) {
       reply("Okay, Tofu's on it.");
       await makePack(topic);
       return 'Captions and hashtags are ready.';
+    case 'voices': {
+      if (!settings.elevenVoices.length) { show(HOME ? 'video' : 'connect'); return 'Connect ElevenLabs first, so Bitong can give each character a voice.'; }
+      if (!unvoiced().length) { await show('video'); return 'Every scene already has a voice. To change one, choose another voice in the Video tab.'; }
+      await offerVoices(); if (desk.find('voices')) panel.open('bitong'); return '';
+    }
     case 'sound':
       reply("Okay, Bitong's on it.");
       if (project.music && !/effects?|sfx/i.test(text)) project.music = null; // a new track replaces the uploaded one
@@ -407,6 +422,7 @@ async function runTask() {
     : `“${project.title}” is done! See it in the Video tab. The thumbnail and captions are in Publish. You can edit everything before exporting.`;
   const scores = Object.keys(STEPS).map((k) => studio.last(task.job, k)?.score).filter((n) => Number.isFinite(n)); const low = Object.keys(STEPS).filter((k) => { const v = studio.version(studio.last(task.job, k)?.output); return v?.quality && !v.quality.pass; });
   say('sachi', scores.length ? `${r} Average quality: ${Math.round(scores.reduce((a, b) => a + b) / scores.length)}/100.${low.length ? ` Please check: ${low.map((k) => KINDS[k].label.toLowerCase()).join(', ')}.` : ''}` : r);
+  await offerVoices();
   raise({ agent: 'tofu', type: 'publish', tone: 'green', approved: false, due: false });
   return r;
 }
@@ -507,6 +523,12 @@ const VIEWS = {
       need: `The research doesn't confirm ${bad.length} line${many ? 's' : ''}.`, ask: brain ? `Should I correct ${many ? 'them' : 'it'}?` : `Keep ${many ? 'them' : 'it'}, or fix ${many ? 'them' : 'it'} in the Video tab and check again?`,
       body: el('ol', { className: 'rows' }, ...bad.filter((n) => project.scenes[n - 1]).map((n) => { const s = project.scenes[n - 1]; return el('li', { className: 'line' }, el('span', {}, `Scene ${n}: ${s.narration}`, el('small', { className: 'doubt', textContent: s.check?.why || '' }))); })),
       buttons: [...(brain ? [fix, keep] : [keep]), ['Check again', answer(() => (mine ? goOn('facts') : checkAgain()))]] }; },
+  voices: () => { const n = unpaid().length; const who = speakers(project); const ready = !n || price?.key === priceKey(); const many = who.length > 1; const later = ['Not now', () => { desk.resolve('voices'); toast('Okay. The voices are in the Video tab when you need them.'); }]; const run = answer(async () => { await $('eleven-go').onclick(); return ''; });
+    return {
+      need: voiceTrouble || (many ? `${who.length} characters speak in “${project.title}”. I chose a different ElevenLabs voice for each.` : `“${project.title}” still needs its voice.`),
+      ask: !ready ? 'Should I check the price? That is free.' : n ? `Should I make the voice${many ? 's' : ''}? It uses about ${price.credits} of your ElevenLabs credits.` : 'The voices are already paid for. Should I add them?',
+      body: el('ol', { className: 'rows' }, ...who.map((w) => el('li', { className: 'line' }, el('span', { textContent: nameOf(w) }), el('span', { className: 'flag', textContent: voiceName(w === NARRATOR ? settings.elevenVoice : project.voices?.[w]) || 'Not chosen' })))),
+      buttons: [[!ready ? 'Check the price' : n ? `Make the voice${many ? 's' : ''}` : 'Add the voices', run, 'main'], ['Change the voices', () => { panel.close(); show('video'); $('eleven').scrollIntoView({ block: 'center' }); }], later] }; },
   publish: (a) => { const at = project.pack.at; const waits = a.approved && !a.due && at && new Date(at) > new Date(); return {
     need: a.due ? `It is time to post “${project.title}”.` : waits ? `Scheduled for ${nice(at)}. Keep the app open and I will call you then.` : a.approved ? 'Approved, but not posted yet.' : 'The post is ready for publishing.', ask: waits ? '' : a.approved ? 'Should I post it now?' : 'Do you approve this post?',
     body: el('div', {}, postEditor(a), checked('pack')), reply: 'What should I rewrite?',
@@ -524,7 +546,7 @@ async function tell(agent, text) {
   if (agent === 'sachi' || (agent === 'cloud' && langAnswer(text))) { await command(text); return; }
   bubble('me', text); office.board.reset(); office.chat(true);
   const plan = parseCommand(text); const topic = extractTopic(text) || text;
-  const as = { nofie: { action: 'research', topic }, cloud: { action: 'edit_script', topic: text }, bruno: ['scene_media', 'edit_script'].includes(plan.action) ? plan : { action: 'find_media', topic }, oreo: { action: 'thumbnail', topic: text }, tofu: { action: 'captions', topic: text }, bitong: { action: 'sound', topic: text }, casper: { action: 'edit', topic: text }, cooper: { action: 'facts', topic: '' }, fluppy: { action: 'report', topic: '' } }[agent];
+  const as = { nofie: { action: 'research', topic }, cloud: { action: 'edit_script', topic: text }, bruno: ['scene_media', 'edit_script'].includes(plan.action) ? plan : { action: 'find_media', topic }, oreo: { action: 'thumbnail', topic: text }, tofu: { action: 'captions', topic: text }, bitong: { action: /voice|boses|elevenlabs|narrat|character|tauhan/i.test(text) ? 'voices' : 'sound', topic: text }, casper: { action: 'edit', topic: text }, cooper: { action: 'facts', topic: '' }, fluppy: { action: 'report', topic: '' } }[agent];
   await act({ reply: '', scene: 0, ...as }, text);
 }
 const panel = new Panel($('panel'), desk, { view: (a) => VIEWS[a.type](a), tell, busy: () => Boolean(job) });
@@ -755,7 +777,7 @@ function render() {
   $('music-vol').value = project.musicVolume; $('music-off').hidden = !project.music;
   $('music-pick').replaceChildren(...[...(project.music ? [['own', 'My file']] : []), ['', 'No music'], ...Object.entries(TRACKS).map(([k, v]) => [k, v.name])].map(([value, textContent]) => el('option', { value, textContent }))); $('music-pick').value = project.music ? 'own' : project.sound?.music || ''; $('sfx').value = project.sound?.sfx ? '1' : '';
   const flat = project.format === '2d';
-  if (flat) ensureShots(project);
+  if (flat) { ensureShots(project); giveLines(project); }
   $('fill').hidden = !project.scenes.some((s) => needsMedia(project, s)); showEleven();
   $('scenes').replaceChildren(...project.scenes.map((s, i) => {
     const choose = () => { show('media'); setPick(i); if (s.query) { $('media-q').value = s.query; findMedia(s.query); } };
@@ -765,7 +787,7 @@ function render() {
     if (!flat) pic.append(s.media ? el('span', { textContent: s.media.kind === 'video' ? 'Video' : 'Image' }) : 'Choose a visual');
     const edit = (key) => (e) => { s[key] = e.target.value; save(); player.draw(player.startOf(i) + 0.5); };
     const cap = el('input', { value: s.caption, placeholder: flat ? 'Short label at the top (up to 5 words)' : 'On-screen caption', ariaLabel: `Caption for scene ${i + 1}`, oninput: edit('caption') });
-    const nar = el('textarea', { value: s.narration, placeholder: 'What the narrator says', ariaLabel: `Narration for scene ${i + 1}`, oninput: edit('narration'), onchange: () => { if (!s.voice && s.narration) { s.seconds = readSeconds(s.narration); changed(); } else showEleven(); } });
+    const nar = el('textarea', { value: s.narration, placeholder: inTurns(project) ? 'What the characters say' : 'What the narrator says', ariaLabel: `Narration for scene ${i + 1}`, oninput: edit('narration'), onchange: () => { if (!s.voice && s.narration) { s.seconds = readSeconds(s.narration); changed(); } else showEleven(); } });
     const secs = el('input', { type: 'number', min: 1, max: 60, step: 0.5, value: s.seconds, onchange: (e) => { s.seconds = Math.min(60, Math.max(1, Number(e.target.value) || 4)); changed(); } });
     const rec = el('button', { className: `btn ${recording?.scene === s ? 'rec' : 'alt'}`, textContent: recording?.scene === s ? 'Finish' : s.voice ? 'Voice: redo' : 'Record voice', onclick: () => toggleRecord(s) });
     const acts = el('div', { className: 'acts' }, el('label', {}, 'Seconds', secs), rec);
@@ -803,70 +825,105 @@ function shotEditor(s, i) {
     el('summary', { textContent: 'Storyboard' }),
     el('div', { className: 'who' }, pick('Place', SETS, shot.set, (v) => { shot.set = v; }), pick('Sky', SKIES, shot.sky, (v) => { shot.sky = v; }), pick('3D model', { none: 'None', ...MODELS_3D }, shot.vehicle, (v) => { shot.vehicle = v; }),
       pick('Camera', CAMERAS, shot.camera, (v) => { shot.camera = v; }), pick('Effect', EFFECTS, shot.effect, (v) => { shot.effect = v; }), el('label', { className: 'check' }, board, 'Show a picture')),
-    ...people);
+    ...people,
+    inTurns(project) && s.narration.trim() ? el('div', { className: 'stack' }, ...sentencesOf(s.narration).map((line, k) => pick(`“${line}” is said by`, { ...Object.fromEntries(shot.cast.map((c) => [c.who, CAST[c.who]])), [NARRATOR]: 'Narrator' }, shot.says?.[k], (v) => { shot.says[k] = v; }))) : '');
   return box;
 }
 
 async function setVoice(scene, blob) { const d = await audioSeconds(blob); scene.voice = blob; scene.seconds = Math.max(1, Math.ceil((d + 0.3) * 2) / 2); }
 
-/* Boses ng ElevenLabs. Presyo muna, saka ang bayad na paggawa; may tala ang bawat linya para hindi magbayad nang dalawang beses. */
+/* Boses ng ElevenLabs, trabaho ni Bitong: iba-ibang boses sa bawat tauhan. Presyo muna, saka ang bayad na paggawa; may tala ang bawat linya para hindi magbayad nang dalawang beses. */
 let price = null; // {key, credits, flow}
 let voiceTrouble = '';
-const spoken = (s) => s.eleven?.text === s.narration.trim() && s.eleven.voice === settings.elevenVoice;
+const linesIn = (s) => linesOf(project, s, settings.elevenVoice);
+const paidFor = (s, l) => paidLines(s).find((x) => x.text === l.text && x.voice === l.voice);
+const spoken = (s) => madeOf(s) === keyOfLines(linesIn(s));
 const unvoiced = () => project.scenes.filter((s) => s.narration.trim() && (!s.voice || (s.eleven && !spoken(s))));
-const priceKey = () => JSON.stringify([settings.elevenVoice, ...unvoiced().filter((s) => !spoken(s)).map((s) => s.narration.trim())]);
+const unpaid = () => unvoiced().flatMap((s) => linesIn(s).filter((l) => !paidFor(s, l)));
+const priceKey = () => keyOfLines(unpaid());
+const voiceName = (id) => settings.elevenVoices.find(([v]) => v === id)?.[1] || '';
 function showEleven() {
   if (!project) return;
-  const on = settings.elevenVoices.length > 0; const n = on ? unvoiced().length : 0;
-  $('eleven-voice-box').hidden = !on;
+  const on = settings.elevenVoices.length > 0; const n = on ? unvoiced().length : 0; const cast = inTurns(project); const who = speakers(project); const people = who.filter((w) => w !== NARRATOR);
+  const pick = (value, set, label) => { const sel = el('select', { ariaLabel: `Voice of ${label}`, onchange: () => { voiceTrouble = ''; set(sel.value); } }, ...(value ? [] : [el('option', { value: '', textContent: 'Bitong picks' })]), ...settings.elevenVoices.map(([id, name]) => el('option', { value: id, textContent: name }))); sel.value = value; return sel; };
+  $('eleven-mode-box').hidden = !on || project.format !== '2d'; $('eleven-mode').value = cast ? 'cast' : 'one';
+  $('eleven-voice-box').hidden = !on || (cast && !who.includes(NARRATOR));
   if ($('eleven-voice').options.length !== settings.elevenVoices.length) $('eleven-voice').replaceChildren(...settings.elevenVoices.map(([value, textContent]) => el('option', { value, textContent })));
   $('eleven-voice').value = settings.elevenVoice;
-  const paid = on && unvoiced().some((s) => !spoken(s)); const ready = paid && price?.key === priceKey();
+  $('eleven-cast').replaceChildren(...(on ? people : []).map((w) => el('label', {}, nameOf(w), pick(project.voices?.[w] || '', (v) => { project.voices = { ...project.voices, [w]: v }; save(); showEleven(); }, nameOf(w)))));
+  const paid = on && unpaid().length > 0; const ready = paid && price?.key === priceKey(); const silent = quiet(project).map(nameOf);
   $('eleven-go').disabled = on && !n;
-  $('eleven-go').textContent = !on ? 'Connect ElevenLabs' : !n ? 'Every scene has a voice' : !paid ? 'Add the finished voice' : ready ? `Make the voice (about ${price.credits} credits)` : `Voice ${n} scene${n > 1 ? 's' : ''}: check the price`;
-  $('eleven-msg').textContent = voiceTrouble || (!on ? 'Real narration for your video, from your own ElevenLabs account. Sign in with Google; no API key.' : !n ? '' : !paid ? 'Already paid for. No new credits for the voice.' : ready ? 'Uses the credits in your ElevenLabs account. Tap to start.' : 'Checking the price is free.');
+  $('eleven-go').textContent = !on ? 'Connect ElevenLabs' : !n ? 'Every scene has a voice' : !paid ? 'Add the finished voice' : ready ? `Make the voice${people.length > 1 ? 's' : ''} (about ${price.credits} credits)` : `Voice ${n} scene${n > 1 ? 's' : ''}: check the price`;
+  $('eleven-msg').textContent = [voiceTrouble || (!on ? 'Real voices for your video, from your own ElevenLabs account: a different one for each character. Sign in with Google; no API key.' : !n ? '' : !paid ? 'Already paid for. No new credits for the voice.' : ready ? 'Uses the credits in your ElevenLabs account. Tap to start.' : 'Checking the price is free.'),
+    on && silent.length ? `No line yet: ${silent.join(', ')}. Add a sentence, or choose who says what under Storyboard.` : ''].filter(Boolean).join(' ');
 }
 async function connectEleven() {
   if (!HOME && !settings.elevenAuth) { await signIn('voice'); return; }
-  settings.elevenVoices = await eleven.voices();
+  settings.elevenVoices = await eleven.voices(); settings.elevenSought = [];
   if (!settings.elevenVoices.some(([id]) => id === settings.elevenVoice)) settings.elevenVoice = settings.elevenVoices[0][0];
   saveSettings(settings); showEleven();
 }
+/** Hinahanap ni Bitong ang bagay na boses sa bawat tauhan, saka tinatanong ang presyo. Libre ang dalawa. */
+async function castAndPrice() {
+  const p = project; if (p.format === '2d') ensureShots(p); const lang = tongue(p);
+  for (const [gender, age] of wanted(p, settings.elevenVoices)) {
+    const sought = `${lang} ${gender} ${age}`; if (settings.elevenSought.includes(sought)) continue;
+    const more = await eleven.findVoices(lang, gender, age); const had = new Set(settings.elevenVoices.map(([id]) => id));
+    settings.elevenVoices = [...settings.elevenVoices.map((v) => (v[2] ? v : more.find(([id]) => id === v[0]) || v)), ...more.filter(([id]) => !had.has(id))]; settings.elevenSought.push(sought); saveSettings(settings);
+  }
+  const shared = castVoices(p, settings.elevenVoices, settings.elevenVoice); if (shared) toast(`ElevenLabs has too few voices here, so ${shared} character${shared > 1 ? 's share' : ' shares'} one.`);
+  save(); const lines = unpaid(); price = lines.length ? { key: keyOfLines(lines), ...await eleven.quote(lines) } : null;
+}
 $('eleven-voice').onchange = () => { voiceTrouble = ''; settings.elevenVoice = $('eleven-voice').value; saveSettings(settings); showEleven(); };
+$('eleven-mode').onchange = () => { voiceTrouble = ''; project.voiceMode = $('eleven-mode').value; changed(); };
 $('eleven-go').onclick = async () => {
   if (job || recording) { toast('Finish the current work first.'); return; }
   voiceTrouble = ''; const fail = (why) => { voiceTrouble = why; toast(why); showEleven(); };
   if (!HOME && !settings.elevenAuth) { await signIn('voice').catch((e) => fail(e.message)); return; }
   if (!settings.elevenVoices.length) { await work('Waiting for your ElevenLabs permission…', connectEleven, fail); return; }
-  const p = project; const v = settings.elevenVoice; const list = unvoiced(); const key = priceKey();
-  const paid = list.filter((s) => !spoken(s));
-  if (paid.length && price?.key !== key) {
-    await work('Checking the price…', async () => { price = { key, ...await eleven.quote(paid.map((s) => s.narration.trim()), v) }; }, fail);
-    showEleven(); return;
-  }
+  const p = project; const lost = speakers(p).some((w) => w !== NARRATOR && !voiceName(p.voices?.[w]));
+  if (lost || (unpaid().length && price?.key !== priceKey())) { await work('Bitong: Choosing the voices and checking the price…', castAndPrice, fail); showEleven(); desk.save(); return; }
+  if (p.format === '2d') p.voiceMode ||= inTurns(p) ? 'cast' : 'one';
+  const list = unvoiced(); const jobs = list.map((s) => ({ s, lines: linesIn(s) })); const total = jobs.reduce((n, j) => n + j.lines.length, 0);
   pause();
-  await work('Bitong: Making the ElevenLabs voice…', logged('voice', async () => {
+  await work(`Bitong: Making the ElevenLabs voice${speakers(p).length > 1 ? 's' : ''}…`, logged('voice', async () => {
     const { signal } = job;
-    say('bitong', 'Making the voice…', 'work');
-    let flow = list.find(spoken)?.eleven.flow || price?.flow;
-    for (const [i, s] of list.entries()) {
-      if (!spoken(s)) {
-        const text = s.narration.trim();
-        s.eleven = { text, voice: v, ...await eleven.speakLine(text, v, flow, signal) }; flow ||= s.eleven.flow;
+    say('bitong', speakers(p).length > 1 ? `Making ${speakers(p).length} voices…` : 'Making the voice…', 'work');
+    let flow = list.flatMap(paidLines)[0]?.flow || price?.flow; let done = 0;
+    for (const { s, lines } of jobs) for (const l of lines) {
+      if (!paidFor(s, l)) {
+        const made = { text: l.text, voice: l.voice, ...await eleven.speakLine(l.text, l.voice, flow, signal) }; flow ||= made.flow;
+        s.eleven = { ...s.eleven, made: madeOf(s), lines: [...paidLines(s), made] };
         await saveProject(p).catch(() => {}); // bayad na ito: tandaan kahit magsara ang page
       }
-      $('busy-bar').value = 0.3 * (i + 1) / list.length;
+      done += 1; $('busy-bar').value = 0.3 * done / total;
     }
-    for (const s of list) if (!s.eleven.id) try { s.eleven.id = await eleven.lineReady(s.eleven, signal); } catch (e) { if (e.failed) s.eleven = null; throw e; }
+    const all = jobs.flatMap(({ s, lines }) => lines.map((l) => ({ s, line: paidFor(s, l) })));
+    for (const { s, line } of all) if (!line.id) try { line.id = await eleven.lineReady(line, signal); } catch (e) { if (e.failed) s.eleven = { ...s.eleven, made: madeOf(s), lines: paidLines(s).filter((x) => x !== line) }; throw e; }
     $('busy-bar').value = 0.4;
-    const blobs = await eleven.fetchLines(flow, list.map((s) => s.eleven.id), signal, (x) => { $('busy-bar').value = 0.4 + 0.6 * x; });
-    for (const [i, s] of list.entries()) await setVoice(s, blobs[i]);
-    studio.keep('script', { job: p.id, by: 'bitong', note: 'Timed to the narrator voice.', data: snapshot('script', null, p) });
-    toast('The ElevenLabs voice is in your video.');
+    const audio = new Map(); const flows = [...new Set(all.map(({ line }) => line.flow))]; let got = 0;
+    for (const f of flows) {
+      const part = all.filter(({ line }) => line.flow === f).map(({ line }) => line); const base = got;
+      (await eleven.fetchLines(f, part.map((l) => l.id), signal, (x) => { $('busy-bar').value = 0.4 + (0.6 * (base + x * part.length)) / all.length; })).forEach((b, i) => audio.set(part[i], b)); got += part.length;
+    }
+    for (const { s, lines } of jobs) {
+      const parts = lines.map((l) => audio.get(paidFor(s, l))); const { blob, marks } = parts.length > 1 ? await joinTurns(parts) : { blob: parts[0], marks: null };
+      await setVoice(s, blob); s.eleven = { made: keyOfLines(lines), marks, lines: paidLines(s) };
+    }
+    studio.keep('script', { job: p.id, by: 'bitong', note: 'Timed to the voices.', data: snapshot('script', null, p) });
+    if (p.report) p.report = analyse(p, studio, KINDS); // Fluppy's numbers follow the new length
+    const voiced = speakers(p); say('bitong', voiced.length > 1 ? `The voices are in: ${voiced.map((w) => `${nameOf(w)} (${voiceName(w === NARRATOR ? settings.elevenVoice : p.voices[w])})`).join(', ')}.` : 'The voice is in your video.', 'done');
+    desk.resolve('voices'); toast(`The ElevenLabs voice${voiced.length > 1 ? 's are' : ' is'} in your video.`);
   }), fail);
   price = null;
   if (project === p) await changed(); else saveProject(project).catch(() => {});
 };
+/** Si Bitong ang nag-aalok: pinili na ang boses ng bawat tauhan at may presyo na. Walang bawas hangga't hindi pumapayag ang user. */
+async function offerVoices() {
+  if (!settings.elevenVoices.length || !project?.scenes.length || !unvoiced().length) return '';
+  voiceTrouble = ''; await work('Bitong: Choosing the voices and checking the price…', castAndPrice, (why) => { voiceTrouble = why; });
+  showEleven(); return unvoiced().length ? raise({ agent: 'bitong', type: 'voices', tone: 'green' }) : '';
+}
 
 async function toggleRecord(scene) {
   if (recording) {
@@ -1041,13 +1098,13 @@ $('open-settings').onclick = () => {
   draft = structuredClone(settings);
   if (!HOME) showProvider();
   $('set-pexels').value = settings.pexelsKey;
-  $('set-lang').value = settings.voiceLang; $('set-snaps').checked = settings.snaps; $('set-ask').checked = settings.askMe; $('set-reviews').value = settings.reviews; $('set-speak').checked = settings.speak; $('set-hands').checked = settings.handsFree; $('set-grafana').checked = settings.grafana;
+  $('set-lang').value = settings.voiceLang; $('set-snaps').checked = settings.snaps; $('set-party').checked = settings.newYear; $('set-ask').checked = settings.askMe; $('set-reviews').value = settings.reviews; $('set-speak').checked = settings.speak; $('set-hands').checked = settings.handsFree; $('set-grafana').checked = settings.grafana;
   renderLog();
   $('settings').showModal();
 };
 $('settings').onsubmit = () => {
   if (!HOME) keepDraft();
-  Object.assign(settings, draft, { pexelsKey: $('set-pexels').value.trim(), voiceLang: $('set-lang').value, snaps: $('set-snaps').checked, askMe: $('set-ask').checked, reviews: $('set-reviews').value, speak: $('set-speak').checked, handsFree: $('set-hands').checked, grafana: $('set-grafana').checked });
+  Object.assign(settings, draft, { pexelsKey: $('set-pexels').value.trim(), voiceLang: $('set-lang').value, snaps: $('set-snaps').checked, newYear: $('set-party').checked, askMe: $('set-ask').checked, reviews: $('set-reviews').value, speak: $('set-speak').checked, handsFree: $('set-hands').checked, grafana: $('set-grafana').checked });
   setGrafana(settings.grafana);
   noEar = false; minding();
   toast(saveSettings(settings) ? 'Saved.' : "This browser can't save settings; they last while the app is open.");
@@ -1190,7 +1247,7 @@ function showSignIn() {
   const on = Boolean(mind()); const heard = Boolean(settings.elevenAuth);
   $('brain-in').hidden = on; $('brain-out').hidden = $('brain-model-box').hidden = !on; $('voice-in').hidden = heard; $('voice-out').hidden = !heard;
   $('brain-note').textContent = !on ? 'Your ten workers think through OpenRouter. Free models cost nothing; Claude models use OpenRouter credits.' : CLAUDES.includes(modelOf(settings)) ? 'Connected. Claude uses the credits in your OpenRouter account.' : 'Connected. This model is free, about 50 calls a day.';
-  $('voice-note').textContent = heard ? 'Connected. Choose the narrator in the Video tab.' : 'Real narration for your videos. Uses the credits in your ElevenLabs account; you see the price first.';
+  $('voice-note').textContent = heard ? 'Connected. Bitong gives every character a voice in the Video tab.' : 'Real voices for your videos, a different one for each character. Uses the credits in your ElevenLabs account; you see the price first.';
   if (!on) return;
   const ids = [...new Set([modelOf(settings), ...(settings.brains.length ? settings.brains : CLAUDES)])]; const claudes = ids.filter((id) => CLAUDES.includes(id));
   const name = (id) => id.split('/').pop().replace(':free', '').replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());

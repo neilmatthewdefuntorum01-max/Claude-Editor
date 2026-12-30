@@ -47,13 +47,13 @@ export function cameraAt(shot, heads, t, seconds, aspect) {
   const max = INSIDE.includes(shot.set) ? 5.3 : 40; const D = Math.min(d, max);
   return { at, az, pos: [at[0] + Math.sin(az) * D, Math.max(0.35, at[1] + D * 0.035), at[2] + Math.cos(az) * D] };
 }
-const people = (shot, t) => {
+const people = (shot, t, speaker) => {
   const n = shot.cast.length; const f = Math.round(t * 30);
   return shot.cast.map((c, i) => {
     const [x, z] = SPOTS[n][i]; const other = SPOTS[n][i ? 0 : 1];
     // Ang nagsasalita ay nagpapalit-palit ng kilos; ang iba ay tuloy-tuloy sa sarili nilang kilos.
     const acts = c.act === 'talk' ? [[0, 'talk', c.mood], [75, 'present', c.mood], [135, 'talk', c.mood]] : [[0, 'idle', c.mood], [5 + i * 5, c.act, c.mood]];
-    return { who: c.who, p: [x, 0, z], ...seq(f, acts), talk: c.act === 'talk' || (i === 0 && ['present', 'point', 'wave'].includes(c.act)), view: 'front', seed: i * 3.7 + c.who.length, sweat: c.act === 'tired' || c.mood === 'worried', gaze: i === 0 && ['talk', 'wave', 'present'].includes(c.act) || !other ? 'cam' : [other[0], 1, other[1]] };
+    return { who: c.who, p: [x, 0, z], ...seq(f, acts), talk: speaker !== undefined ? c.who === speaker : c.act === 'talk' || (i === 0 && ['present', 'point', 'wave'].includes(c.act)), view: 'front', seed: i * 3.7 + c.who.length, sweat: c.act === 'tired' || c.mood === 'worried', gaze: i === 0 && ['talk', 'wave', 'present'].includes(c.act) || !other ? 'cam' : [other[0], 1, other[1]] };
   });
 };
 
@@ -95,7 +95,7 @@ function make() {
   const stage = new THREE.Group(); const actors = new THREE.Group(); scene.add(stage, actors);
   const nodes = [new Map(), new Map()]; const v = new THREE.Vector3(); const tint = new THREE.Color(); const aim = new THREE.Vector3(); let ink = null;
 
-  function pose(shot, t, seconds, aspect, picture) {
+  function pose(shot, t, seconds, aspect, picture, speaker) {
     const spots = SPOTS[shot.cast.length]; const heads = shot.cast.map((c, i) => headOf(c, spots[i]));
     const cam = cameraAt(picture ? shot : { ...shot, board: false }, heads, t, seconds, aspect);
     const mode = INSIDE.includes(shot.set) && shot.sky !== 'night' ? 'inside' : shot.set === 'space' ? 'night' : shot.sky; const L = LIGHT[mode]; for (const m of shiny) m.envMapIntensity = SHINE[mode];
@@ -103,15 +103,15 @@ function make() {
     setCharTint(tint.set(L.tint)); v.set(...cam.pos); camera.position.copy(v); camera.aspect = aspect; camera.updateProjectionMatrix(); camera.lookAt(...cam.at);
     const yaw = Math.atan2(v.x, v.z);
     render(stage, nodes[0], [<World shot={shot} t={t} yaw={yaw} head={heads[0]} picture={picture} />]);
-    render(actors, nodes[1], people(shot, t).map((c, i) => <Character key={i + c.who} c={c} f={Math.round(t * 30)} cam={v} vel={null} />));
+    render(actors, nodes[1], people(shot, t, speaker).map((c, i) => <Character key={i + c.who} c={c} f={Math.round(t * 30)} cam={v} vel={null} />));
     return cam;
   }
   return {
     gl, scene, stage, actors, camera, pose, cameraAt, FOV,
     /** Iginuguhit ang shot at ibinabalik ang canvas. */
-    draw(shot, { t, seconds, w, h, picture = null, look = null }) {
+    draw(shot, { t, seconds, w, h, picture = null, look = null, speaker }) {
       const size = gl.getSize(new THREE.Vector2()); if (size.x !== w || size.y !== h) gl.setSize(w, h, false);
-      stage.visible = actors.visible = true; const cam = pose(shot, t, seconds, w / h, picture);
+      stage.visible = actors.visible = true; const cam = pose(shot, t, seconds, w / h, picture, speaker);
       if (look?.blur) camera.rotateZ(cam.az * -0.12); // bahagyang tagilid, gaya ng mga cartoon short
       gl.render(scene, camera);
       if (look) (ink ||= makeInk(gl, scene, stage, actors, camera))({ ...look, focus: v.set(...cam.pos).distanceTo(aim.set(...cam.at)), models: [...LOADED.values()] });

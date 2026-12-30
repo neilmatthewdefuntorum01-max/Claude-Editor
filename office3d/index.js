@@ -5,7 +5,9 @@ import LIT from './lights.json';
 import PLAY from './games.json';
 import EAST from './places.json';
 import { footprint } from './walk.js';
+import { fireworks } from './fireworks.js';
 import { arcade, film, race, slides, whiteboard } from './screens.js';
+import { BOX } from '../docs/js/party.js';
 import { ledSign } from '../docs/js/sign.js';
 import { ROOMS, ROOM } from '../docs/js/office-map.js';
 
@@ -32,6 +34,15 @@ function lamps() {
   return list;
 }
 
+/** Paints whatever lies flat on the ground in the colour of its area. Tiles, planks and rugs stay visible as lighter and darker shades; grass stays grass. */
+const FLOOR_PAINT = `#include <emissivemap_fragment>
+        if (inverseTransformDirection(normal, viewMatrix).y > 0.9 && (diffuseColor.g < diffuseColor.r * 1.06 || diffuseColor.b > diffuseColor.g * 0.62)) {
+          vec4 paint = texture2D(floorPlan, vec2((vFloor.x + 1.5) / ACROSS_X, 1.0 - (vFloor.z - TOP_Z + 1.5) / ACROSS_Z));
+          float flat0 = step(0.03, vFloor.y) * step(vFloor.y, 0.105); float deck = step(1.19, vFloor.y) * step(vFloor.y, 1.245) * step(17.0, vFloor.x) * step(14.0, vFloor.z) * step(vFloor.z, 20.0); float tier = step(0.27, vFloor.y) * step(vFloor.y, 0.42) * step(15.8, vFloor.x) * step(21.2, vFloor.z) * step(vFloor.z, 27.9);
+          float on = step(0.5, paint.a) * max(flat0, max(deck, tier)); float shade = 0.72 + 0.42 * smoothstep(0.0, 0.75, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, paint.rgb * shade, on); totalEmissiveRadiance += paint.rgb * shade * 0.26 * on;
+        }`;
+
 const EDGE = 1.5; const ACROSS = [MAP[0] + EDGE * 2, MAP[1] + EDGE * 2];
 /** The light of all the lamps, painted once as a plan of the island. One look-up per pixel, however many lamps there are. */
 function lightPlan(list) {
@@ -46,6 +57,18 @@ function lightPlan(list) {
   return new THREE.CanvasTexture(c);
 }
 
+/** The colour of every floor: each room and area has its own, and the paths between them are gray. The ball court and the race track keep theirs. */
+const FLOORS = { path: '#7f8591', sachi: '#ffc917', nofie: '#3b86ff', cloud: '#a259ff', bruno: '#ff8a1f', oreo: '#ff4f64', tofu: '#22c274', bitong: '#12c4cb', casper: '#38b6ff', cooper: '#7467ff', fluppy: '#8be04e', meet: '#2f9bff', cafe: '#ffb01f', film: '#e8365f', gym: '#19cdb4', ps: '#3d6dff', arcade: '#b445ff', roof: '#ffa63d' };
+function floorPlan() {
+  const k = 20; const c = document.createElement('canvas'); c.width = ACROSS[0] * k; c.height = ACROSS[1] * k; const g = c.getContext('2d'); g.scale(k, k); g.translate(EDGE, EDGE - TOP);
+  const fill = (id, x0, z0, x1, z1) => { g.fillStyle = FLOORS[id]; g.fillRect(x0, z0, x1 - x0, z1 - z0); };
+  fill('path', -EDGE, TOP - EDGE, MAP[0] + EDGE, MAP[1] + TOP + EDGE);
+  for (const [id, [x, z]] of Object.entries(ROOMS)) fill(id, x, z, x + ROOM[0], z + ROOM[1]);
+  for (const [id, zone] of [...Object.entries(EAST.zones), ['ps', PLAY.zones.ps], ['arcade', PLAY.zones.arcade]]) fill(id, ...zone);
+  for (const [x0, z0, x1, z1] of [[2, 10.95, 12.4, 15], [0, 17.43, 8, 19.6], [9.4, 17.43, 14.4, 19.6], PLAY.zones.rc]) g.clearRect(x0, z0, x1 - x0, z1 - z0);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; return map;
+}
+
 const glow = (size, stops) => { const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'); const r = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2); for (const [at, color] of stops) r.addColorStop(at, color); g.fillStyle = r; g.fillRect(0, 0, size, size); return new THREE.CanvasTexture(c); };
 
 function sky() {
@@ -55,16 +78,16 @@ function sky() {
   return new THREE.Points(g, new THREE.PointsMaterial({ size: 2.2 * Math.min(2, devicePixelRatio || 1), sizeAttenuation: false, map: glow(32, [[0, '#fff'], [0.4, '#fff'], [1, 'rgba(255,255,255,0)']]), vertexColors: true, transparent: true, depthWrite: false }));
 }
 
-export async function openOffice(host, glb, ids) {
+export async function openOffice(host, glb, ids, circuit = null) {
   const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
-  const { scene: kit } = await new GLTFLoader().parseAsync(glb, '');
+  const [{ scene: kit }, track] = await Promise.all([new GLTFLoader().parseAsync(glb, ''), circuit && new GLTFLoader().parseAsync(circuit, '').then((d) => d.scene, () => null)]);
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.shadowMap.autoUpdate = false; gl.setPixelRatio(Math.min(2, devicePixelRatio || 1));
   const canvas = gl.domElement; canvas.tabIndex = 0; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'The office in 3D. Drag or use the arrow keys to turn it, pinch to zoom.');
   host.prepend(canvas);
 
   const world = new THREE.Scene(); const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 260);
   const island = new THREE.Group(); world.add(island);
-  world.add(new THREE.HemisphereLight('#93a8ee', '#3a3558', 0.8));
+  const hemi = new THREE.HemisphereLight('#93a8ee', '#3a3558', 0.8); world.add(hemi);
   const sun = new THREE.DirectionalLight('#a9bdff', 0.95); sun.position.set(-9.6, 20.4, 12); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -23, right: 23, top: 24, bottom: -24, near: 1, far: 70 }); island.add(sun, sun.target); // the light turns with nothing: only the camera moves
   const under = shade(); under.scale.set(30, 47, 1); under.position.y = -8.4; world.add(under);
@@ -127,23 +150,33 @@ export async function openOffice(host, glb, ids) {
   const bag = new THREE.Group(); bag.add(part.bag); part.bag.position.set(0, 0, 0); bag.position.set(EAST.bag[0], 2.34, EAST.bag[1]); place.add(bag);
   const T = PLAY.track;
   const cars = ['#ff4a35', '#37c6ff'].map((c, i) => {
-    const o = part.rc.clone(); const g = new THREE.Group(); g.add(o); g.scale.setScalar(1.35); o.traverse((n) => { if (n.isMesh && n.material.name === 'skin') { n.material = n.material.clone(); n.material.color.set(c); } }); place.add(g);
-    return { g, u: Math.PI / 2 - 0.35 - i * 0.35, v: 0, side: i ? 0.28 : -0.28, driver: `rc${i + 1}`, pace: i ? 3.1 : 3.35 };
+    const o = part.rc.clone(); const g = new THREE.Group(); g.add(o); g.scale.setScalar(1.02); o.traverse((n) => { if (n.isMesh && n.material.name === 'skin') { n.material = n.material.clone(); n.material.color.set(c); } }); place.add(g);
+    return { g, u: Math.PI / 2 - 0.16 - i * 0.16, v: 0, side: i ? 0.21 : -0.21, driver: `rc${i + 1}`, pace: i ? 3.1 : 3.35 };
   });
-  /** Height above the road: the ramp, then a jump off its top. */
-  const hop = (x, back) => { const d = Math.abs(x - T.x); return back && d < T.run ? T.ramp * 0.6 * (1 - d / T.run) : 0; };
+  // The race track: two straights and two banked bends. u goes once around, 0 to 2π, clockwise from the right-hand end
+  if (track) { track.position.set(T.x, 0, T.z); place.add(track); track.traverse((o) => { if (o.isMesh) { o.castShadow = o.material.name !== 'Emission'; o.receiveShadow = true; } }); }
+  const bank = Math.atan2(T.rise, T.out - T.in); const BEND = Math.PI * T.mid; const LAP = 4 * T.half + 2 * BEND;
+  const check = document.createElement('canvas'); check.width = 24; check.height = 64; const cg = check.getContext('2d'); for (let i = 0; i < 24; i++) { cg.fillStyle = (i % 3 + Math.floor(i / 3)) % 2 ? '#f4f4f4' : '#16171a'; cg.fillRect((i % 3) * 8, Math.floor(i / 3) * 8, 8, 8); }
+  const finish = new THREE.Mesh(new THREE.PlaneGeometry(0.34, T.out - T.in), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(check), roughness: 0.8 })); finish.material.map.colorSpace = THREE.SRGBColorSpace; finish.rotation.x = -Math.PI / 2 - bank; finish.position.set(T.x, 0.06 + T.rise / 2, T.z + T.mid); finish.receiveShadow = true; place.add(finish);
+  /** Where a lane is at u: position, heading, and whether it is a bend. */
+  const lane = (u, side) => {
+    const r = T.mid + side; let d = ((((u / (Math.PI * 2)) % 1) + 1) % 1) * LAP; // metres from the middle of the right-hand bend
+    const turn = (x, a) => ({ x: T.x + x + r * Math.cos(a), z: T.z + r * Math.sin(a), face: Math.atan2(-Math.sin(a), Math.cos(a)), bend: true });
+    if (d < BEND / 2) return turn(T.half, d / T.mid); d -= BEND / 2;
+    if (d < 2 * T.half) return { x: T.x + T.half - d, z: T.z + r, face: -Math.PI / 2, bend: false }; d -= 2 * T.half;
+    if (d < BEND) return turn(-T.half, Math.PI / 2 + d / T.mid); d -= BEND;
+    if (d < 2 * T.half) return { x: T.x - T.half + d, z: T.z - r, face: Math.PI / 2, bend: false };
+    return turn(T.half, Math.PI * 1.5 + (d - 2 * T.half) / T.mid);
+  };
   const drive = (car, pace, dt) => {
-    car.v += (pace - car.v) * (1 - Math.exp(-2.2 * dt)); const a = T.a + car.side; const b = T.b + car.side;
-    const s = Math.sin(car.u); const c = Math.cos(car.u); car.u += (car.v * dt) / Math.hypot(a * s, b * c);
-    const x = T.x + a * c; const z = T.z + b * s; const y = hop(x, s < 0); const dx = -a * s; const dz = b * c; const l = Math.hypot(dx, dz);
-    car.air = Math.max(y, (car.air ?? y) - dt * 0.55); car.g.position.set(x, 0.055 + car.air, z); car.g.rotation.set(0, Math.atan2(dx, dz), 0, 'YXZ');
-    car.g.rotation.x = -Math.atan2(hop(x + (dx / l) * 0.12, s < 0) - hop(x - (dx / l) * 0.12, s < 0), 0.24);
+    car.v += (pace - car.v) * (1 - Math.exp(-2.2 * dt)); const l = lane(car.u, car.side); car.u += ((car.v * dt * (l.bend ? T.mid / (T.mid + car.side) : 1)) / LAP) * Math.PI * 2;
+    const at = lane(car.u, car.side); car.g.position.set(at.x, 0.06 + ((T.mid + car.side - T.in) / (T.out - T.in)) * T.rise, at.z); car.g.rotation.set(0, at.face, bank, 'YXZ');
   };
 
   /** A race with the owner: r.gas drives their car; too fast in a bend and it spins. */
   const compete = (r, dt) => cars.forEach((c, i) => {
-    if (!r.lined) { c.u = Math.PI / 2 - 0.35; c.v = 0; if (i) r.lined = true; }
-    const mine = i === r.mine; const from = c.u; if (mine && r.spun > 0) { r.spun -= dt; c.v = 0; } else if (mine && r.go && c.v > 3.9 && Math.abs(Math.cos(c.u)) > 0.84) { r.spun = 1.2; c.v = 0; }
+    if (!r.lined) { c.u = Math.PI / 2 - 0.16; c.v = 0; if (i) r.lined = true; }
+    const mine = i === r.mine; const from = c.u; if (mine && r.spun > 0) { r.spun -= dt; c.v = 0; } else if (mine && r.go && c.v > 4.1 && lane(c.u, c.side).bend) { r.spun = 1.2; c.v = 0; }
     drive(c, !r.go || (mine && r.spun > 0) ? 0 : mine ? (r.gas ? 5.6 : 1.8) : c.pace - 0.35, dt); r.laps[i] += (c.u - from) / (Math.PI * 2); if (mine && r.spun > 0) c.g.rotation.y += r.spun * 10;
   });
   const front = new THREE.Vector3();
@@ -156,13 +189,13 @@ export async function openOffice(host, glb, ids) {
   };
 
   // Night: lamp heads that glow, beams under the street lights, and the light they throw on everything
-  const list = lamps(); const glows = [...PLAY.glow.map((g) => [g[0], g[2], g[3], g[4], g[1]]), ...EAST.glow].map(([x, z, reach, c, y = 1.5]) => ({ x, y, z, reach, power: 0.9, tint: c.split(',').map(Number) })); const night = { plan: { value: lightPlan([...list, ...glows]) }, bob: { value: 0 } };
+  const list = lamps(); const glows = [...PLAY.glow.map((g) => [g[0], g[2], g[3], g[4], g[1]]), ...EAST.glow].map(([x, z, reach, c, y = 1.5]) => ({ x, y, z, reach, power: 0.9, tint: c.split(',').map(Number) })); const night = { plan: { value: lightPlan([...list, ...glows]) }, bob: { value: 0 }, floors: { value: floorPlan() }, home: { value: new THREE.Matrix4() } };
   place.traverse((o) => {
     if (!o.isMesh || !o.material.isMeshStandardMaterial) return;
     o.material.onBeforeCompile = (s) => {
-      s.uniforms.lampPlan = night.plan; s.uniforms.lampBob = night.bob;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLamp;').replace('#include <project_vertex>', '#include <project_vertex>\nvLamp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLamp; uniform sampler2D lampPlan; uniform float lampBob;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      s.uniforms.lampPlan = night.plan; s.uniforms.lampBob = night.bob; s.uniforms.floorPlan = night.floors; s.uniforms.floorHome = night.home;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLamp; varying vec3 vFloor; uniform mat4 floorHome;').replace('#include <project_vertex>', '#include <project_vertex>\nvLamp = (modelMatrix * vec4(transformed, 1.0)).xyz; vFloor = (floorHome * vec4(vLamp, 1.0)).xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLamp; uniform sampler2D lampPlan; uniform float lampBob; varying vec3 vFloor; uniform sampler2D floorPlan;').replace('#include <emissivemap_fragment>', FLOOR_PAINT.replace('ACROSS_X', ACROSS[0].toFixed(2)).replace('ACROSS_Z', ACROSS[1].toFixed(2)).replace('TOP_Z', `(${TOP.toFixed(2)})`)).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         vec2 lampAt = (vLamp.xz + vec2(${(ACROSS[0] / 2).toFixed(2)}, ${(ACROSS[1] / 2).toFixed(2)})) / vec2(${ACROSS[0].toFixed(2)}, ${ACROSS[1].toFixed(2)});
         float lampUp = vLamp.y - lampBob;
         float lampFace = 0.62 + 0.38 * inverseTransformDirection(normal, viewMatrix).y;
@@ -181,6 +214,7 @@ export async function openOffice(host, glb, ids) {
     place.add(new THREE.Points(g, new THREE.PointsMaterial({ size, map: halo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
   }
   place.add(bulbs, beams);
+  const show = fireworks(place, halo, BOX, [[1.4, 3.1, 27.75], [5, 3.1, 27.75], [9, 3.1, 27.75], [13.6, 3.1, 27.75]]);
 
   // Looking around
   const view = { yaw: -0.2, pitch: 0.92, zoom: 0.89, spin: 0, x: 0, y: 0, touched: false };
@@ -237,6 +271,8 @@ export async function openOffice(host, glb, ids) {
     notes(lines) { list1.art.draw(lines); list1.map.needsUpdate = true; },
     /** What the billboard says: { text, color, move }. */
     sign: null, post(message) { this.sign = message; signNext = 0; },
+    /** New Year: the lights and the launch box, and one rocket. */
+    festive(on) { show.show(Boolean(on)); }, rocket() { show.launch(); },
     /** True when a tap landed on the billboard. */
     onSign(clientX, clientY) { const r = host.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2), camera); return ray.intersectObjects(signs).length > 0; },
     /** Where on the map a tap landed, in metres. */
@@ -266,7 +302,7 @@ export async function openOffice(host, glb, ids) {
         place.localToWorld(eye); camera.position.copy(eye); camera.lookAt(eye.add(aim));
       }
       if (pov && this.close) closeUp(this.close);
-      camera.updateMatrixWorld(); stars.position.copy(camera.position); night.bob.value = island.position.y;
+      camera.updateMatrixWorld(); place.updateWorldMatrix(true, false); night.home.value.copy(place.matrixWorld).invert(); stars.position.copy(camera.position); night.bob.value = island.position.y;
       // Seen from behind, the tall walls sink so you still see inside
       const up = pov || Math.cos(yaw) > -0.12 ? 1 : 0.05; walls.scale.y += (up - walls.scale.y) * (still ? 1 : 1 - Math.exp(-9 * dt)); walls.position.y = FLOOR * (1 - walls.scale.y);
       island.updateMatrixWorld();
@@ -278,14 +314,14 @@ export async function openOffice(host, glb, ids) {
         const shut = a.mood === 'calm' && !still && (t + a.x) % 4.4 < 0.13;
         for (const [m, o] of Object.entries(b.moods)) o.visible = m === (shut ? 'shut' : a.mood);
         const beat = a.beat ?? (still ? 0 : t + a.phase); const bite = a.act === 'eat' || a.act === 'drink' || a.act === 'vend' ? Math.max(0, Math.sin(beat * 1.5)) ** 3 : 0;
-        const both = ['curl', 'box', 'ball', 'run', 'lead'].includes(a.act); b.left.visible = both;
+        const both = ['curl', 'box', 'ball', 'run', 'lead', 'cheer'].includes(a.act); b.left.visible = both;
         const has = { snack: a.act === 'eat' || (a.act === 'pick' && a.since > 2), soda: a.act === 'drink' || (a.act === 'vend' && a.since > 2), popcorn: a.act === 'watch', barbell: a.act === 'lift' };
         for (const [n, on] of Object.entries(has)) b.held[n].visible = on;
         for (const n of ['weight', 'glove']) for (const o of b.pairs[n]) o.visible = a.act === (n === 'weight' ? 'curl' : 'box');
         b.held.barbell.position.y = 0.95 + (Math.sin(beat * 2) + 1) * 0.42; b.held.popcorn.position.y = 0.55 + Math.max(0, Math.sin(beat * 1.1)) ** 6 * 0.1;
-        b.arm.visible = both || has.snack || has.soda || a.act === 'vend' || a.act === 'pick' || a.act === 'gaze' || a.court || a.cafe || a.garden || a.game === 'arc'; b.pad.visible = a.game === 'ps'; b.remote.visible = a.game === 'rc'; b.can.visible = a.garden; b.can.rotation.x = 0.35 + Math.sin(t * 2.2) * 0.3; b.paddle.visible = a.court; b.cup.visible = a.cafe; b.arm.rotation.x = a.court ? -1.25 - Math.sin(a.swing * Math.PI) * 1.5 : a.game === 'arc' && !still ? -1.35 + Math.sin(t * 14) * 0.12 : -1.25;
+        b.arm.visible = both || has.snack || has.soda || a.act === 'vend' || a.act === 'pick' || a.act === 'gaze' || a.act === 'light' || a.court || a.cafe || a.garden || a.game === 'arc'; b.pad.visible = a.game === 'ps'; b.remote.visible = a.game === 'rc'; b.can.visible = a.garden; b.can.rotation.x = 0.35 + Math.sin(t * 2.2) * 0.3; b.paddle.visible = a.court; b.cup.visible = a.cafe; b.arm.rotation.x = a.court ? -1.25 - Math.sin(a.swing * Math.PI) * 1.5 : a.game === 'arc' && !still ? -1.35 + Math.sin(t * 14) * 0.12 : -1.25;
         if (a.act) {
-          const [r1, l1] = { run: [Math.sin(beat * 11) * 0.9 - 0.4, -Math.sin(beat * 11) * 0.9 - 0.4], curl: [-1 - Math.sin(beat * 3) * 0.95, -1 + Math.sin(beat * 3) * 0.95], box: [-1.5 + Math.max(0, Math.sin(beat * 6)) * 0.55, -1.5 + Math.max(0, -Math.sin(beat * 6)) * 0.55], ball: [-2.7 + Math.sin(beat * 4) * 0.4, -2.7 - Math.sin(beat * 4) * 0.4], lead: [-1.75 + Math.sin(beat * 1.7) * 0.35, -0.5], gaze: [-2.3, 0] }[a.act] || [-1.3 - bite * 0.75, 0];
+          const [r1, l1] = { run: [Math.sin(beat * 11) * 0.9 - 0.4, -Math.sin(beat * 11) * 0.9 - 0.4], curl: [-1 - Math.sin(beat * 3) * 0.95, -1 + Math.sin(beat * 3) * 0.95], box: [-1.5 + Math.max(0, Math.sin(beat * 6)) * 0.55, -1.5 + Math.max(0, -Math.sin(beat * 6)) * 0.55], ball: [-2.7 + Math.sin(beat * 4) * 0.4, -2.7 - Math.sin(beat * 4) * 0.4], lead: [-1.75 + Math.sin(beat * 1.7) * 0.35, -0.5], gaze: [-2.3, 0], light: [-1.15 - Math.sin(a.swing * Math.PI) * 0.5, 0], cheer: [-2.75 + Math.sin(beat * 9) * 0.25, -2.75 - Math.sin(beat * 9) * 0.25] }[a.act] || [-1.3 - bite * 0.75, 0];
           b.arm.rotation.x = r1; b.left.rotation.x = l1;
         }
         b.arm.rotation.z = bite * -0.5; b.arm.position.z = a.act === 'box' && !still ? 0.12 + Math.max(0, Math.sin(beat * 6)) * 0.3 : 0.12; b.left.position.z = a.act === 'box' && !still ? 0.12 + Math.max(0, -Math.sin(beat * 6)) * 0.3 : 0.12;
@@ -301,6 +337,8 @@ export async function openOffice(host, glb, ids) {
       if (t >= movie.next) { const seen = agents.some((a) => a.act === 'watch'); const shown = this.film?.(); movie.next = t + (shown || seen ? 0.09 : 1); movie.art.draw(still ? 0 : t, seen && !still, shown); movie.map.needsUpdate = true; }
       if (t >= signNext) { signNext = still ? Infinity : t + (this.sign?.move === 'scroll' ? 0.07 : 0.34); led.draw(this.sign, still ? 0 : t); ledMap.needsUpdate = true; }
       if (this.rc) compete(this.rc, Math.min(dt || 0, 0.05)); else for (const c of cars) drive(c, !still && busy(c.driver) ? c.pace : 0, Math.min(dt || 0, 0.05));
+      const lit = agents.find((a) => a.act === 'light'); // the torch burns in the hand of whoever lights the rockets
+      hemi.intensity = 0.8 + 0.5 * show.step(Math.min(dt || 0, 0.06), t, lit && [lit.x + Math.sin(lit.face) * 0.62, 1.05 + lit.lift, lit.y + Math.cos(lit.face) * 0.62], still);
       ball.visible = Boolean(shot); if (shot) ball.position.set(...shot);
       frame += 1; if (frame < 3 || (ease < 2 && frame % 2)) gl.shadowMap.needsUpdate = true; // every other frame is enough for shadows
       gl.render(world, camera);

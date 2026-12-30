@@ -1,7 +1,8 @@
 // Video engine: iginuguhit ang mga scene sa canvas, pinaghahalo ang tunog, at nire-record sa MP4/WebM.
 import { totalSeconds } from './brain.js';
 import { FADE, motion } from './cuts.js';
-import { isKeyWord, labelOf, wordsAt } from './director.js';
+import { saidAt, talking, turnAt } from './dialogue.js';
+import { isKeyWord, labelOf } from './director.js';
 import { cut, FINISH, finish } from './finish.js';
 import { MODELS } from './models.js';
 import { cell, pixelText } from './pixel.js';
@@ -139,8 +140,9 @@ export class Player {
     const { g, skin } = this; let q = this.quality;
     const { width: W, height: H } = this.canvas;
     if (skin.pixel) q = Math.min(1, 2 / cell(W, H)); // doble lang ng grid: mas mabilis pa
+    const turn = this.project && talking(this.project) ? turnAt(this.project, scene, local) : null; const speaker = turn ? (local >= turn.from && local < turn.to ? turn.who : '') : undefined; // only the one who speaks moves their lips
     if (skin.fps) local = Math.floor(local * skin.fps + 1e-6) / skin.fps;
-    if (this.toon && scene.shot) { g.drawImage(this.toon.draw(scene.shot, { look: skin.look, t: Math.max(0, local), seconds: scene.seconds, w: Math.round(W * q), h: Math.round(H * q), picture: this.picture(scene) }), 0, 0, W, H); return; }
+    if (this.toon && scene.shot) { g.drawImage(this.toon.draw(scene.shot, { speaker, look: skin.look, t: Math.max(0, local), seconds: scene.seconds, w: Math.round(W * q), h: Math.round(H * q), picture: this.picture(scene) }), 0, 0, W, H); return; }
     g.fillStyle = '#5b2a86'; g.fillRect(0, 0, W, H);
   }
 
@@ -151,7 +153,7 @@ export class Player {
     const u = Math.min(W, H);
     if (this.skin.pixel) {
       const label = labelOf(scene.caption); if (label && (i === 0 || local < 2.4)) pixelText(g, W, H, label.split(' ').map((t) => ({ t, color: '#ffc93c' })), H * (H > W ? 0.12 : 0.1), { size: 1, most: 2, box: '#17101f' });
-      const said = wordsAt(scene.narration, local, scene.seconds); if (said) pixelText(g, W, H, said.split(' ').map((t, n) => ({ t, color: isKeyWord(t, n) ? '#ffc93c' : '#ffffff' })), H * (H > W ? 0.73 : 0.82), { size: 3, most: 2 });
+      const said = saidAt(this.project, scene, local); if (said) pixelText(g, W, H, said.split(' ').map((t, n) => ({ t, color: isKeyWord(t, n) ? '#ffc93c' : '#ffffff' })), H * (H > W ? 0.73 : 0.82), { size: 3, most: 2 });
       return;
     }
     g.save();
@@ -166,7 +168,7 @@ export class Player {
       g.fillStyle = 'rgba(22,16,34,.92)'; g.beginPath(); g.roundRect((W - w) / 2, y - size, w, size * 2, size * 0.4); g.fill();
       g.fillStyle = '#ffd84a'; g.textAlign = 'center'; g.fillText(label.toUpperCase(), W / 2, y + size * 0.06);
     }
-    const text = wordsAt(scene.narration, local, scene.seconds);
+    const text = saidAt(this.project, scene, local);
     if (text) {
       let size = u * 0.082;
       const font = () => { g.font = `900 ${size}px Montserrat, Roboto, system-ui, sans-serif`; };
@@ -368,6 +370,17 @@ export class Player {
       lock?.release();
     }
   }
+}
+
+/** Joins the turns of a scene into one recording, with a short breath between them. Returns { blob, marks: [[from, to]] }. */
+export async function joinTurns(blobs, rate = 24000, breath = 0.18) {
+  const ac = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, rate); const parts = [];
+  for (const b of blobs) parts.push((await ac.decodeAudioData(await b.arrayBuffer())).getChannelData(0));
+  const gap = Math.round(breath * rate); const size = parts.reduce((n, p) => n + p.length, gap * (parts.length - 1)); const v = new DataView(new ArrayBuffer(44 + size * 2)); const marks = []; let at = 0;
+  [[0, 'RIFF'], [8, 'WAVE'], [12, 'fmt '], [36, 'data']].forEach(([o, t]) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0))));
+  v.setUint32(4, 36 + size * 2, true); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); v.setUint32(40, size * 2, true);
+  for (const p of parts) { marks.push([at / rate, (at + p.length) / rate]); for (let i = 0; i < p.length; i++) v.setInt16(44 + (at + i) * 2, Math.max(-1, Math.min(1, p[i])) * 32767, true); at += p.length + gap; }
+  return { blob: new Blob([v], { type: 'audio/wav' }), marks };
 }
 
 export async function audioSeconds(blob) {

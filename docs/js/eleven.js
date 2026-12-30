@@ -90,20 +90,31 @@ const wait = (ms, signal) => new Promise((ok, no) => {
   signal?.addEventListener('abort', stop, { once: true });
 });
 
+const rows = (d, asked = {}) => (d?.voices || []).filter((v) => v.voice_id && v.name).map((v) => [String(v.voice_id), String(v.name), v.labels?.gender || asked.gender || '', String(v.labels?.age || asked.age || '').replace('-', '_'), v.labels?.language || '']);
+/** Libre: mga boses na bagay sa isang uri ng tauhan. Hindi laging may label ang boses, kaya ang hinanap ang sinusunod. */
+export async function findVoices(language, gender, age) {
+  const asked = { gender, age }; const d = await call('creative_list_voices', { languages: [language], gender, age, page_size: 8 });
+  return rows(d, asked).map((v) => [v[0], v[1], v[2], v[3], v[4] || language]);
+}
+
 /** Libre. Ang unang tawag ang nagpapalabas ng permission at sign-in ng ElevenLabs. */
 export async function voices() {
   const d = await call('creative_list_voices', { languages: ['en'], use_cases: ['narrative_story'], page_size: 40 });
-  const list = (d?.voices || []).filter((v) => v.voice_id && v.name).map((v) => [String(v.voice_id), String(v.name)]);
+  const list = rows(d);
   if (!list.length) throw new VoiceError('ElevenLabs returned no voices. Try again.');
   return list;
 }
 
-/** Presyo lang; walang ginagawang boses at walang bawas. */
-export async function quote(lines, voice) {
-  const d = await call('creative_generate_speech', { prompt: lines.join('\n'), model_id: MODEL, voice_id: voice, generations_count: 1, estimate_only: true });
-  const credits = d?.estimate?.credits;
-  if (typeof credits !== 'number') throw new VoiceError("ElevenLabs didn't return a price. Try again.");
-  return { credits: Math.ceil(credits), flow: d.flow_id };
+/** Presyo lang; walang ginagawang boses at walang bawas. Hiwalay ang tanong sa bawat boses, dahil puwedeng magkaiba ang presyo. */
+export async function quote(lines) {
+  let credits = 0; let flow = '';
+  for (const voice of new Set(lines.map((l) => l.voice))) {
+    const d = await call('creative_generate_speech', { prompt: lines.filter((l) => l.voice === voice).map((l) => l.text).join('\n'), model_id: MODEL, voice_id: voice, generations_count: 1, estimate_only: true, ...(flow && { flow_id: flow }) });
+    const part = d?.estimate?.credits;
+    if (typeof part !== 'number') throw new VoiceError("ElevenLabs didn't return a price. Try again.");
+    credits += part; flow ||= d.flow_id || '';
+  }
+  return { credits: Math.ceil(credits), flow };
 }
 
 /** Isang bayad na linya. Hindi inuulit nang kusa: may bawas ang bawat tawag. */

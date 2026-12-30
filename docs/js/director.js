@@ -31,6 +31,7 @@ export function cleanShot(raw, base) {
   return {
     set: pick(SETS, raw?.set, base.set), sky: pick(SKIES, raw?.sky, base.sky), cast: cast.length ? cast : base.cast, vehicle: raw?.vehicle === 'none' ? 'none' : pick(MODELS, raw?.vehicle, pick(MODELS, base.vehicle, 'none')),
     effect: pick(EFFECTS, raw?.effect, base.effect), camera: pick(CAMERAS, raw?.camera, base.camera), board: typeof raw?.board === 'boolean' ? raw.board : base.board,
+    ...(Array.isArray(raw?.says) && { says: raw.says.slice(0, 40).map((w) => (w === 'narrator' || pick(CAST, w) ? w : '')) }), // who says each sentence
   };
 }
 

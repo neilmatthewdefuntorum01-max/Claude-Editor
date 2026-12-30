@@ -6,6 +6,7 @@ import { ACTS, CAMERAS, CAST, cleanShot, direct, EFFECTS, MOODS, SETS, SKIES } f
 import { articleImages, download, searchMedia, wikiFacts } from './media.js';
 import { finishFor } from './finish.js';
 import { MODELS, modelsIn } from './models.js';
+import { giveLines } from './dialogue.js';
 import { applyEdit, editFrom, planEdit } from './cuts.js';
 import { checkFacts, factText, readFacts } from './quality.js';
 import { analyse } from './report.js';
@@ -47,7 +48,7 @@ const SCENES = obj({
 });
 const ROUTE = obj({
   reply: str,
-  action: { type: 'string', enum: ['chat', 'make_video', 'research', 'find_media', 'edit_script', 'scene_media', 'publish', 'thumbnail', 'preview', 'export', 'studio', 'sound', 'edit', 'facts', 'report', 'stop'] },
+  action: { type: 'string', enum: ['chat', 'make_video', 'research', 'find_media', 'edit_script', 'scene_media', 'publish', 'thumbnail', 'preview', 'export', 'studio', 'voices', 'sound', 'edit', 'facts', 'report', 'stop'] },
   topic: str,
   scene: { type: 'integer' },
 });
@@ -57,7 +58,7 @@ const COVER = obj({ options: { type: 'array', items: obj({ scene: { type: 'integ
 const oneOf = (map, ...more) => ({ type: 'string', enum: [...Object.keys(map), ...more] });
 const boardSchema = () => obj({ shots: { type: 'array', items: obj({
   set: oneOf(SETS), sky: oneOf(SKIES), cast: { type: 'array', items: obj({ who: oneOf(CAST), act: oneOf(ACTS), mood: oneOf(MOODS) }) },
-  vehicle: oneOf(MODELS, 'none'), effect: oneOf(EFFECTS), camera: oneOf(CAMERAS), board: { type: 'boolean' },
+  vehicle: oneOf(MODELS, 'none'), effect: oneOf(EFFECTS), camera: oneOf(CAMERAS), board: { type: 'boolean' }, says: { type: 'array', items: oneOf(CAST) },
 }) } });
 export const CARTOON = ['cartoon-3d-short', 'pinoy-short', 'pixel-rpg', 'midcentury-toon', 'rubber-hose', 'cel-anime-80s', 'scifi-toon', 'crayon-book', 'paper-popup'];
 const styleSchema = (ids) => obj({ style: { type: 'string', enum: ids } });
@@ -76,14 +77,14 @@ async function smart(cfg, say, agent, withAI, free) {
 /** Sachi: iniintindi ang sinabi ng user. */
 export async function route(cfg, text, history, project, say) {
   const free = () => ({ reply: '', ...parseCommand(text) });
-  if (['stop', 'style'].includes(parseCommand(text).action)) return free();
+  if (['stop', 'style', 'voices'].includes(parseCommand(text).action)) return free();
   return smart(cfg, say, 'sachi', async () => {
     const state = project ? `Open project: “${project.title}”. Scenes: ${project.scenes.map((s, i) => `${i + 1}. ${s.caption}`).join(' | ')}` : 'No project yet.';
     const { data } = await ask(cfg, {
       effort: 'low', schema: ROUTE, signal: cfg.signal,
       system: `${house(cfg, 'sachi')} You are Sachi, the Bot Manager. Your "reply" is read aloud, so keep it to one or two short sentences with no markdown.
 Choose the "action":
-make_video: they gave a topic or title for a new video. research: they only want information. find_media: they only want images or videos. edit_script: change the current script, or add or remove a vehicle (put the instruction in topic). scene_media: replace one scene's visual (scene = number, topic = the replacement). publish: captions, hashtags, when to post, or posting. thumbnail: design or change the video's thumbnail. sound: music, sound effects or volume (put the request in topic). edit: transitions, zoom effects or pacing (put the request in topic). facts: check the facts of the open video. report: a report on the open video. preview: play the video. export: save the video. studio: Blender, Three.js, Pinoy Animated Shorts or Lemo-Opuscar. stop: cancel the current work. chat: anything else, answered in reply.
+make_video: they gave a topic or title for a new video. research: they only want information. find_media: they only want images or videos. edit_script: change the current script, or add or remove a vehicle (put the instruction in topic). scene_media: replace one scene's visual (scene = number, topic = the replacement). publish: captions, hashtags, when to post, or posting. thumbnail: design or change the video's thumbnail. voices: make the ElevenLabs voices of the characters or narrator. sound: music, sound effects or volume (put the request in topic). edit: transitions, zoom effects or pacing (put the request in topic). facts: check the facts of the open video. report: a report on the open video. preview: play the video. export: save the video. studio: Blender, Three.js, Pinoy Animated Shorts or Lemo-Opuscar. stop: cancel the current work. chat: anything else, answered in reply.
 "topic" is the clean subject without the command verb. "scene" is 0 if none was mentioned. Messages come from speech-to-text, so correct obvious mishearings. ${state}${cfg.past ? ` Earlier videos: ${cfg.past}` : ''}`,
       messages: [...history, { role: 'user', content: text }],
     });
@@ -117,6 +118,7 @@ export async function research(cfg, topic, say) {
 }
 
 const SCRIPT_RULES = 'Write 6 to 8 scenes, 40 to 60 seconds in total. The first scene is an immediate hook; the last is the payoff and a short call to action. "narration": 1 or 2 spoken sentences. "caption": up to 8 words shown on screen. "query": 2 to 4 English words to search for stock photos or videos, a concrete thing or place a camera can see.';
+const TURNS = ' The characters on screen say the narration, taking turns, each with their own voice. So write every scene as 2 or 3 short sentences that different people can say to each other, such as a question and its answer or a fact and a reaction. Write only what they say: no names or labels in front.';
 const toScenes = (list) => list.map((s) => ({ ...s, seconds: readSeconds(s.narration) }));
 
 async function script(cfg, topic, facts, say, note = '', from = 'The user') {
@@ -124,7 +126,7 @@ async function script(cfg, topic, facts, say, note = '', from = 'The user') {
   const out = await smart(cfg, say, 'cloud', async () => {
     const { data } = await ask(cfg, {
       schema: SCENES, signal: cfg.signal,
-      system: `${house(cfg, 'cloud')} You are Cloudy, the Scriptwriter. ${SCRIPT_RULES} Use only the facts in the research. Word a fact marked [UNCERTAIN] as uncertain, and leave out facts marked [UNVERIFIED].`,
+      system: `${house(cfg, 'cloud')} You are Cloudy, the Scriptwriter. ${SCRIPT_RULES}${cfg.turns ? TURNS : ''} Use only the facts in the research. Word a fact marked [UNCERTAIN] as uncertain, and leave out facts marked [UNVERIFIED].`,
       messages: [{ role: 'user', content: `Topic: ${topic}\n\nNofie's research:\n${factText(facts)}${note ? `\n\n${from} sent the last draft back. Do this: ${note}` : ''}` }],
     });
     if (!data.scenes.length) throw new Error('The script came back empty.');
@@ -194,13 +196,13 @@ export async function storyboard(cfg, project, say) {
       schema: boardSchema(), loose: true, signal: cfg.signal,
       system: `${house(cfg, 'bruno')} You are Bruno, the Video Production Director. Storyboard an animated short: flat 2D cartoon characters in a colourful 3D world. Return exactly one shot per scene, in order.
 Pick what the narration actually shows. Keep one main character, listed first in cast, through the whole story; use 1 to 3 characters per shot, never the same one twice. Change the place or sky when the story moves. Act and mood must fit the words.
-set: ${names(SETS)}. sky: ${names(SKIES)}. who: ${names(CAST)}. act: ${names(ACTS)}. mood: ${names(MOODS)}. vehicle (a 3D model beside the characters; use one only when the title or that scene's narration calls for it, otherwise none): ${names(MODELS)}, none. effect: ${names(EFFECTS)}. camera: ${names(CAMERAS)}. board: true only when a real photo of the subject helps, in at most half of the scenes.`,
+set: ${names(SETS)}. sky: ${names(SKIES)}. who: ${names(CAST)}. act: ${names(ACTS)}. mood: ${names(MOODS)}. vehicle (a 3D model beside the characters; use one only when the title or that scene's narration calls for it, otherwise none): ${names(MODELS)}, none. effect: ${names(EFFECTS)}. camera: ${names(CAMERAS)}. board: true only when a real photo of the subject helps, in at most half of the scenes. says: who says each sentence of that scene's narration, in order, one entry for each sentence, only characters in that shot. Give every character something to say.`,
       messages: [{ role: 'user', content: `${title}${project.wish ? `\nThe user asked: ${project.wish}` : ''}\n${scenes.map((s, i) => `${i + 1}. ${s.narration}`).join('\n')}` }],
     });
     if (!Array.isArray(data?.shots) || !data.shots.length) throw new Error('The storyboard came back empty.');
     return data.shots;
   }, () => plan);
-  scenes.forEach((s, i) => { s.shot = cleanShot(shots[i], plan[i]); });
+  scenes.forEach((s, i) => { s.shot = cleanShot(shots[i], plan[i]); }); giveLines(project);
   // Kapag ang user mismo ang humingi ng sasakyan, dapat lumabas ito kahit nakaligtaan ng AI.
   for (const id of modelsIn(`${project.wish || ''}; ${title}`)) {
     if (!scenes.some((s) => s.shot.vehicle === id)) scenes.forEach((s, i) => { if (plan[i].vehicle === id && s.shot.vehicle === 'none') s.shot.vehicle = id; });
@@ -314,7 +316,7 @@ async function verify(cfg, project, fix, say) {
       messages: [{ role: 'user', content: `Research:\n${factText(facts)}\n\nLines to correct:\n${wrong().map((n) => `Scene ${n}: ${scenes[n - 1].narration} | caption: ${scenes[n - 1].caption} | problem: ${scenes[n - 1].check.why}`).join('\n')}` }],
     })); } catch (e) { if (cfg.signal?.aborted) throw e; say('cooper', `I couldn't correct the lines, so they stay as they are. ${await explain(e)}`, 'done'); } // a failed correction never stops the video
     const asked = wrong();
-    for (const l of data?.lines || []) { const s = asked.includes(l.scene) && scenes[l.scene - 1]; if (!s || !l.narration?.trim() || l.narration.trim() === s.narration) continue; Object.assign(s, { narration: l.narration.trim(), caption: l.caption?.trim() || s.caption, voice: null, eleven: null, seconds: readSeconds(l.narration) }); fixed += 1; }
+    for (const l of data?.lines || []) { const s = asked.includes(l.scene) && scenes[l.scene - 1]; if (!s || !l.narration?.trim() || l.narration.trim() === s.narration) continue; Object.assign(s, { narration: l.narration.trim(), caption: l.caption?.trim() || s.caption, voice: null, seconds: readSeconds(l.narration) }); fixed += 1; }
     mark();
   }
   const bad = wrong();
@@ -326,7 +328,7 @@ async function verify(cfg, project, fix, say) {
 export const STEPS = {
   research: { next: 'script', async run(cfg, task, _, say) { task.facts = await research(cfg, task.topic, say); } },
   script: { next: 'sound', async run(cfg, task, _, say) {
-    task.draft = await script(cfg, task.topic, task.facts, say, task.note, task.from);
+    task.draft = await script({ ...cfg, turns: task.format === '2d' }, task.topic, task.facts, say, task.note, task.from);
     task.note = '';
   } },
   sound: { next: 'style', async run(cfg, task, project, say, onProject) {

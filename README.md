@@ -7,7 +7,7 @@ A phone app with ten AI agents in a living office. Say a title or topic and they
 | **Sachi** | Bot Manager. Listens, directs the team, checks the script and shows everything that waits for you |
 | **Nofie** | Research Specialist. Facts with sources |
 | **Cloudy** | Scriptwriter. Script, captions and scene lengths |
-| **Bitong** | Audio Sound Engineer. Music, sound effects and the narrator's voice |
+| **Bitong** | Audio Sound Engineer. Music, sound effects and the ElevenLabs voices: a different one for every character |
 | **Bruno** | Video Production Director. Storyboards and animates 2D shorts with Three.js, with Blender-made models and Lemo-Opuscar styles, and finds pictures and clips |
 | **Oreo** | Creative Designer. Three thumbnails to choose from |
 | **Casper** | Video Editor. Effects, transitions, pacing, subtitles and the export |
@@ -23,6 +23,8 @@ Tap **Team chart** to see who does what and who is working. The work goes Nofie 
 - **Report** (`docs/js/report.js`): length, pace, opening line, facts, quality and work time, compared with your other videos on that phone. Views and likes are not connected, so they are never shown.
 
 Tap **POV** to walk around the office yourself. You are an eleventh robot, white with a top hat, that only you control: use the round pad (or W A S D) to walk and drag to look around. Walls and furniture stop you, and you can climb to the rooftop. Stand beside a bot and tap **Talk to** to open its panel. **See my bot** shows you from behind. The app never gives this robot any work. Walkable ground is read from the 3D model itself (`office3d/walk.js`).
+
+**New Year fireworks.** From December 26 to January 6 the bots hold a show on their breaks: one lights the rockets while the others watch and jump. Any time of the year, tap **New Year fireworks** in the round place button or tell Sachi “fireworks”. Working bots stay at their desks. The show has no sound. Turn the season off in **Settings**.
 
 **LED billboard.** Tap the big screen on the corner of the island, or **LED billboard** in the round place button, and write up to 80 characters. Pick a color and Still, Moving or Blinking, then tap **Post**. The message stays on that phone; it is never posted online.
 
@@ -116,7 +118,7 @@ Videos are animated shorts by default: flat 2D characters in a 3D world, with wo
 The **Connect** tab has two buttons. Each opens the service's own sign-in page, where you choose Google and your Gmail, and then you come straight back to AI Office.
 
 - **Team brain:** [OpenRouter](https://openrouter.ai). Free models cost nothing. Claude models are in the same list and use OpenRouter credits; a Claude Pro or Max plan can't be used, because Anthropic doesn't let other apps sign in with one.
-- **Narrator voice:** [ElevenLabs](https://elevenlabs.io). In the Video tab, pick a narrator, check the price (free), then tap again to make the voice. It uses your ElevenLabs credits.
+- **Character voices:** [ElevenLabs](https://elevenlabs.io). In an animation the characters share the script, sentence by sentence, and Bitong gives each one a different voice that fits their age and gender (Filipino voices for Tagalog and Taglish). Captions, subtitles and lips follow whoever is speaking. After a video is finished he asks once, with the price; nothing is paid before you tap **Make the voices**, and a line you already paid for is never paid for again. Change a voice in the Video tab, or who says a sentence under **Storyboard**. You can also say “give each character a different voice”. **One narrator** is still there, and footage videos always use it.
 
 Both use OAuth with PKCE (`docs/js/signin.js`). They return to `/signin` on the website, which hands the Android app its answer through `aioffice://signin`, so the Worker must be deployed for sign-in to work. The keys stay on the phone; **Disconnect** removes them.
 
@@ -190,6 +192,7 @@ Add `--engine eevee` on a computer with a GPU. Effects such as confetti, and mod
 ## Credits
 
 - 3D office furniture: POLYGON Office by Synty Studios, merged into `docs/art/office.glb` for this app. The pack itself is not in this repo; whoever publishes the app needs their own Synty licence. The robots are original.
+- RC track: [Race Track](https://sketchfab.com/3d-models/race-track-6464b56cc3624b4dbf2845cd9c61ae29) by ReliefRain, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), fitted to the RC corner with a wider road and smaller textures (`tools/models/race-track.py`).
 - Character rig and village set (`toon/kit/`): the `pinoy-animated-shorts` skill, built on the "animated-shorts-kit". Its files state no licence.
 - 3D models in `docs/models/`, from Sketchfab under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cleaned up, reduced and recoloured: [Jeepney](https://sketchfab.com/3d-models/jeepney-0b8bcde5df19458da9fa5606989b1e7d) by Maclin Macalindong, [Yamaha R1M](https://sketchfab.com/3d-models/yamaha-r1m-cc5e33e96a6241afa88ec00cd6867b80) by shindedhirendra780, [Auto mezzanine deck trailer](https://sketchfab.com/3d-models/auto-mezzanine-deck-trailer-6ca42681c69845caabe58ddda39ab348) by 3D (scratchi), [Honda click 110](https://sketchfab.com/3d-models/honda-click-110-64dc76a417b44033ac9b43e3ed4f41fc) by tkkjee, [motorcycle](https://sketchfab.com/3d-models/motorcycle-d3077af5fcf8464c884c6c1d611ff69b) by Chenchanchong, [Low Poly Autorickshaw](https://sketchfab.com/3d-models/low-poly-autorickshaw-aka-tuktuk-c7c87455ad014b3f9fc8c9fb2d164a61) by Nirmal.Justin, [Generic Sedan Car](https://sketchfab.com/3d-models/generic-sedan-car-58c33766470d46e7b2aed542650494e5) by Márcio Meireles, [Flatbed Trailer Truck](https://sketchfab.com/3d-models/flatbed-trailer-truck-866df18f7d3c462ca520d09b99535f79) by doty_aecom, [Toyota AE86](https://sketchfab.com/3d-models/toyota-ae86-da84f6e22f20486a91b7a012556d80f6) by metalmorag. The app adds the credit to the publishing pack when a video uses one.
 - [Roboto](https://github.com/googlefonts/roboto-classic), SIL Open Font License 1.1 (`docs/fonts/LICENSE.txt`).
@@ -211,7 +214,8 @@ npm run test:office # the 3D office: turning, taps, and no WebGL
 node tests/places.mjs # meeting room, cafeteria, rooftop, cinema and gym
 node tests/signin.mjs # Google sign-in that returns to the app, with mock services
 node tests/pov.mjs    # walking around as the owner, and the landscape layout
-node tests/play.mjs   # playing with the bots in POV, and full screen (add a or b for one half)
+node tests/play.mjs   # playing with the bots in POV, and full screen (add a, b or c for one part)
+node tests/fireworks.mjs   # the New Year show and the RC track
 node tests/sign.mjs   # the LED billboard: tap, write, post, saved
 node tests/board.mjs  # production board: tasks, reviews, knowledge, versions
 node tests/claude.mjs # claude.ai edition, with a mock account

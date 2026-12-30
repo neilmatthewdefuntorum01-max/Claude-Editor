@@ -62,36 +62,14 @@ def games():
     for x in (zx0+.3,zx1-.3): bx(x-.05,21.35,x+.05,21.45,.03,3.5,blk)
     bx(zx0+.2,21.36,zx1-.2,21.44,2.95,3.52,blk,.02); words('GAME ZONE',(zx0+zx1)/2,21.445,3.235,.52,pink); [bx(zx0+.3,21.44,zx1-.3,21.46,h,h+.03,cyan) for h in (3.0,3.45)]
     P('TableFootball_01',10.3,26.1,F_,90,1.0); P('VendingMachine_01',13.85,24.9,F_,-90,1.0); P('Chair_BeanBag_04',12.6,26.9,F_,-30,1.0); P('Plant_04',13.9,27.2,F_)
-    # RC track
-    T=GAME['track']; X,Z,A,B_,HW=T['x'],T['z'],T['a'],T['b'],T['half']
-    def ring(a0,b0,a1,b1,h,ms,n=96):
-        for j,m in enumerate(ms):
-            vs=[];fs=[]
-            for k in range(n):
-                if k%len(ms)!=j: continue
-                i0=len(vs)
-                for t in (k,k+1):
-                    u=2*math.pi*t/n; vs+=[(X+a*math.cos(u),-(Z+b*math.sin(u)),y) for a,b,y in ((a0,b0,.04),(a0,b0,h),(a1,b1,h),(a1,b1,.04))]
-                fs+=[(i0+1,i0+5,i0+6,i0+2),(i0,i0+4,i0+5,i0+1),(i0+2,i0+6,i0+7,i0+3)]
-            me=bpy.data.meshes.new('ring'); me.from_pydata(vs,[],fs); me.materials.append(m); o=bpy.data.objects.new('ring',me); S.collection.objects.link(o)
-            bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=.001); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
-            if o.data.polygons[0].normal.z<0: o.data.flip_normals()
-    redk=mat('kerbr','#e8412f'); whk=mat('kerbw','#f4f4f4')
-    ring(A-HW,B_-HW,A+HW,B_+HW,.055,[mat('road','#24262c')]); ring(A+HW,B_+HW,A+HW+.09,B_+HW+.09,.13,[redk,whk]); ring(A-HW-.08,B_-HW-.08,A-HW,B_-HW,.11,[redk,whk]); ring(.01,.01,A-HW-.08,B_-HW-.08,.07,[mat('infield','#5fae57')])
-    ring(A-.012,B_-.012,A+.012,B_+.012,.06,[whk,mat('road','#24262c')])
-    r=T['ramp']; prism([(0,.05),(2*HW-.12,.05),(2*HW-.12,.051),(0,.051)],X,X+.01,Z-B_-HW+.06,whk)
-    for s in (-1,1): # the ramp: up one side, down the other, at the back of the oval
-        vs=[(X+s*.05,-(Z-B_-HW+.05),.055+r*.6),(X+s*.05,-(Z-B_+HW-.05),.055+r*.6),(X+s*T['run'],-(Z-B_+HW-.05),.055),(X+s*T['run'],-(Z-B_-HW+.05),.055),(X+s*.05,-(Z-B_-HW+.05),.05),(X+s*.05,-(Z-B_+HW-.05),.05)]
-        me=bpy.data.meshes.new('ramp'); me.from_pydata(vs,[],[(0,1,2,3),(4,5,1,0),(1,5,2),(0,3,4),(4,3,2,5)]); me.materials.append(mat('ramp','#ffb81c')); o=bpy.data.objects.new('ramp',me); S.collection.objects.link(o)
-        bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
-    sq=2*HW/8
-    for i_ in range(3):
-        for j_ in range(8): bx(X+i_*sq,Z+B_-HW+j_*sq,X+(i_+1)*sq,Z+B_-HW+(j_+1)*sq,.055,.06,whk if (i_+j_)%2 else blk)
+    # RC track: only the ground here; the track itself is docs/art/race-track.glb (tools/models/race-track.py)
+    T=GAME['track']; X,Z,L_,R0,R1=T['x'],T['z'],T['half'],T['in'],T['out']; pts=[(X+s*L_+R0*math.sin(s*a*math.pi/32)*1.0,-(Z-R0*math.cos(a*math.pi/32))) for s,rg in ((1,range(33)),(-1,range(32,-1,-1))) for a in rg]
+    me=bpy.data.meshes.new('infield'); me.from_pydata([(x,y,.05) for x,y in pts],[],[tuple(range(len(pts)))]); me.materials.append(mat('infield','#5fae57')); o=bpy.data.objects.new('infield',me); S.collection.objects.link(o)
+    if o.data.polygons[0].normal.z<0: o.data.flip_normals()
     for x,z in ((2.35,29.65),(12.05,29.65),(2.35,33.65),(12.05,33.65)):
         for h in range(3): cyl(x,-z,.12+h*.15,.19,.15,mat('tire2','#1c1d20',.8),'Z',14,.02)
-    for x in (3.5,10.9): cyl(x,-33.68,.24,.13,.4,mat('btnr','#e8412f',.4),'Z',12,0,r2=.03); cyl(x,-33.68,.05,.19,.03,blk,'Z',12,0)
     P('Benchseat_01',1.0,30.6,.05,90,.8); P('Benchseat_01',1.0,32.7,.05,90,.8); P('Benchseat_01',13.4,31.65,.05,-90,.8)
-    ax0,ax1=5.4,9.0 # start gate behind the ramp
-    for x in (ax0,ax1): bx(x-.05,29.42,x+.05,29.52,.03,2.2,blk)
-    bx(ax0-.1,29.43,ax1+.1,29.51,1.72,2.24,blk,.02); words('RC RACE',X,29.515,1.98,.42,cyan)
-    words('RC RACE',X,Z,.075,.62,whk,0,0)
+    ax0,ax1=5.4,9.0 # the sign behind the track
+    for x in (ax0,ax1): bx(x-.05,29.18,x+.05,29.28,.03,2.2,blk)
+    bx(ax0-.1,29.19,ax1+.1,29.27,1.72,2.24,blk,.02); words('RC RACE',X,29.275,1.98,.42,cyan)
+    words('RC RACE',X,Z,.07,.62,wh,0,0)
