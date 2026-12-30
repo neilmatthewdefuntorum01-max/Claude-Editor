@@ -32,7 +32,7 @@ export class SnapDetector {
       if (o.k < this.hops(120)) return 0;
       this.on = null; this.quiet = 0;
       const yes = o.at <= this.hops(25) && o.peak > loud && o.peak / o.all > 0.5 && o.tail / o.tails < o.peak * 0.12;
-      if (yes) this.wait = this.hops(500);
+      if (yes) this.wait = this.hops(60); // maikli, para marinig ang kasunod na pitik
       return yes ? 1 : 0;
     }
     if (hi > loud && this.quiet >= this.hops(40) && !this.wait) this.on = { k: 0, peak: hi, all, at: 0, tail: 0, tails: 0 };
@@ -41,6 +41,12 @@ export class SnapDetector {
     this.floor += (Math.min(hi, 0.05) - this.floor) * 0.01;
     return 0;
   }
+}
+
+/** Binibilang ang magkakasunod na pitik at sinasabi ang bilang kapag tumahimik na. */
+export function countSnaps(done, gap = 700) {
+  let n = 0; let timer;
+  return () => { n++; clearTimeout(timer); timer = setTimeout(() => { const k = n; n = 0; done(k); }, gap); };
 }
 
 /** @returns {Promise<{stop: () => void}>} Hihingi ng pahintulot sa mic kung wala pa. */

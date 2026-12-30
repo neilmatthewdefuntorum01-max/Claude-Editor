@@ -66,7 +66,7 @@ That edition makes 2D animations and can search the web for facts, but can't dow
 
 ## Finger snaps
 
-The app asks for the microphone when it opens. Snap your fingers and everyone runs to their desk. Sound is checked on the phone and never recorded or sent. Turn it off in Settings.
+The app asks for the microphone when it opens. Snap once and everyone goes to their desk; if a topic is typed in the box, work on it starts. Snap twice, less than about half a second apart, and everyone who isn't working takes a break. Sound is checked on the phone and never recorded or sent. Turn it off in Settings.
 
 ## API keys (optional, in the app's Settings)
 

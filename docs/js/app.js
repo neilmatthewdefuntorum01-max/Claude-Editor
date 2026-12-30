@@ -13,7 +13,7 @@ import { download, PLATFORMS, searchMedia } from './media.js';
 import { ACCOUNTS, api, ConnectError, postVideo } from './connect.js';
 import { clearLog, readLog, setGrafana } from './log.js';
 import { loadProject, loadSettings, saveProject, saveSettings } from './store.js';
-import { listenForSnaps } from './snap.js';
+import { countSnaps, listenForSnaps } from './snap.js';
 import * as voice from './voice.js';
 
 const $ = (id) => document.getElementById(id);
@@ -243,7 +243,17 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('talk').hidden
 /* ---------- Pitik ng daliri ---------- */
 let ear = null; // ang nakabukas na mic, o ang pangakong bubuksan ito
 let noEar = false; // tinanggihan ang mic: huwag nang magtanong ulit hangga't hindi binubuksan muli ang app
-function onSnap() { if (!$('v-office').hidden) toast('Everyone to your desks!'); office.gather(); }
+/** Isa: balik sa desk, at simulan ang naka-type na gawain. Dalawa: pahinga. */
+const onSnap = countSnaps((n) => {
+  const here = !$('v-office').hidden;
+  if (n > 1) { office.rest(); if (here) toast(job ? 'Break time! Anyone still working finishes first.' : 'Break time!'); return; }
+  office.gather();
+  if (!here || job) return;
+  const text = $('say').value.trim();
+  const ready = text && !Object.values(AGENTS).some((a) => a.starter === `${text} `); // hindi pa buo ang simulang galing sa pagpindot ng robot
+  toast(ready ? 'Everyone to your desks! Starting the task.' : 'Everyone to your desks!');
+  if (ready) $('composer').requestSubmit();
+});
 /** Bukas lang ang tainga habang nasa harap ang app at walang ibang gumagamit ng mic. */
 async function minding() {
   const want = () => settings.snaps && !noEar && !document.hidden && !talking && !recording;
@@ -640,7 +650,7 @@ function accountRow(id, a, status) {
     } catch (e) { connectError(e); btn.disabled = false; }
   };
   const row = el('li');
-  row.innerHTML = `<svg viewBox="0 0 24 24" style="background:${a.color}" aria-hidden="true"><path d="${a.icon}"/></svg>`;
+  row.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${a.icon}"/></svg>`;
   const text = el('div');
   text.append(el('b', { textContent: a.label }), el('small', { textContent: STATUS[status] || a.note, className: on ? 'on' : '' }));
   row.append(text, btn);
@@ -668,7 +678,7 @@ async function backFromLogin() {
 
 /* ---------- Simula ---------- */
 if (HOME) ready().then((ok) => { if (!ok) bubble('sachi', "Claude isn't available here. Open this page in claude.ai while signed in.", { warn: true }); });
-bubble('sachi', 'Hi! Say or type a title or topic, like “Make a video about Mayon Volcano.” Snap your fingers and we all run to our desks.');
+bubble('sachi', 'Hi! Say or type a title or topic, like “Make a video about Mayon Volcano.” Snap once to send us to our desks and start what you typed. Snap twice for a break.');
 loadProject().then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {});
 render();
 Promise.all(['800 40px "Baloo 2"', '900 40px Montserrat'].map((f) => document.fonts?.load(f))).then(() => project && !player.playing && player.draw(player.t)).catch(() => {});

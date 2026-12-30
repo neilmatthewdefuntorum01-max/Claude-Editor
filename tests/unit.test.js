@@ -168,6 +168,8 @@ test('pitik ng daliri: nahuhuli ang maikling matinis na tunog, hindi ang boses, 
   const snap = (t, s) => (t < s ? 0 : 0.5 * Math.sin(2 * Math.PI * 2800 * at(t, s)) * Math.exp(-at(t, s) / 0.008));
   assert.equal(hear((t) => snap(t, 0.5)), 1);
   assert.equal(hear((t) => snap(t, 0.5) + snap(t, 1.4)), 2);
+  for (const gap of [0.25, 0.35, 0.5]) assert.equal(hear((t) => snap(t, 0.5) + snap(t, 0.5 + gap)), 2, `dalawa, ${gap} s ang pagitan`);
+  assert.equal(hear((t) => snap(t, 0.5) + 0.2 * snap(t, 0.56) + 0.1 * snap(t, 0.62)), 1, 'may alingawngaw');
   assert.equal(hear((t) => (t < 0.5 ? 0 : 0.6 * Math.sin(2 * Math.PI * 120 * t) * Math.exp(-at(t, 0.5) / 0.03))), 0, 'katok');
   assert.equal(hear((t) => 0.3 * Math.sin(2 * Math.PI * 3000 * t)), 0, 'tuloy-tuloy');
   assert.equal(hear((t) => (t < 0.5 ? 0 : 0.2 * (Math.sin(2 * Math.PI * 200 * t) + Math.sin(2 * Math.PI * 2400 * t)))), 0, 'boses');

@@ -1,9 +1,10 @@
 <resources>
-    <color name="ube">#2b1650</color>
+    <color name="ink">#111111</color>
+    <color name="icon">#ffffff</color>
     <style name="Office" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/ube</item>
-        <item name="android:statusBarColor">@color/ube</item>
-        <item name="android:navigationBarColor">@color/ube</item>
-        <item name="android:colorAccent">#d63c22</item>
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:statusBarColor">@color/ink</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:colorAccent">#111111</item>
     </style>
 </resources>
