@@ -6,11 +6,13 @@
     "start": "python3 -m http.server 8080 -d docs",
     "test": "node --test tests/unit.test.js tests/server.test.js",
     "test:e2e": "node tests/e2e.mjs",
+    "test:office": "node tests/office.mjs",
     "test:native": "node tests/native.mjs",
     "server": "wrangler dev",
     "deploy": "wrangler deploy",
     "vendor": "esbuild @anthropic-ai/sdk --bundle --format=esm --platform=browser --minify --outfile=docs/vendor/anthropic.js",
-    "vendor:toon": "esbuild toon/index.jsx --bundle --format=esm --minify --loader:.jpg=dataurl --alias:react=./toon/react.js --outfile=docs/vendor/toon.js"
+    "vendor:toon": "esbuild toon/index.jsx --bundle --format=esm --minify --loader:.jpg=dataurl --alias:react=./toon/react.js --outfile=docs/vendor/toon.js",
+    "vendor:office": "esbuild office3d/index.js --bundle --format=esm --minify --outfile=docs/vendor/office3d.js"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "1.25.0",

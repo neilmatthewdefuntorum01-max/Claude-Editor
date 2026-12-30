@@ -54,13 +54,17 @@ export async function listenForSnaps(onSnap) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   const ac = new AudioContext();
   const src = ac.createMediaStreamSource(stream);
-  const tap = ac.createScriptProcessor(1024, 1, 1);
-  const ear = new SnapDetector(ac.sampleRate);
-  ear.wait = ear.hops(1000); // may lagutok ang ibang mic pagbukas
-  tap.onaudioprocess = (e) => { if (ear.push(e.inputBuffer.getChannelData(0))) onSnap(); };
+  let tap;
+  try {
+    await ac.audioWorklet.addModule(new URL('./ear.js', import.meta.url));
+    tap = new AudioWorkletNode(ac, 'snap-ear'); tap.port.onmessage = () => onSnap();
+  } catch { // walang worklet dito: sa mismong page makikinig
+    const ear = new SnapDetector(ac.sampleRate); ear.wait = ear.hops(1000);
+    tap = ac.createScriptProcessor(1024, 1, 1); tap.onaudioprocess = (e) => { if (ear.push(e.inputBuffer.getChannelData(0))) onSnap(); };
+  }
   src.connect(tap); tap.connect(ac.destination); // tahimik ang labas; kailangan lang para umandar
   const wake = () => ac.resume();
   wake().catch(() => {});
   addEventListener('pointerdown', wake); // may mga browser na naghihintay ng unang pindot
-  return { stop() { removeEventListener('pointerdown', wake); tap.onaudioprocess = null; stream.getTracks().forEach((t) => t.stop()); ac.close().catch(() => {}); } };
+  return { stop() { removeEventListener('pointerdown', wake); tap.disconnect(); if (tap.port) tap.port.onmessage = null; tap.onaudioprocess = null; stream.getTracks().forEach((t) => t.stop()); ac.close().catch(() => {}); } };
 }

@@ -1,6 +1,6 @@
 # AI Office
 
-A phone app with five AI agents in a living office. Say a title or topic and they make you a video. When they have no task, they get coffee or play pickleball.
+A phone app with five AI agents in a living office. Say a title or topic and they make you a video. When they have no task, they get coffee or play pickleball. The office is a floating 3D island: drag to turn it 360°, pinch to zoom, tap a robot or its room to talk to it.
 
 | Agent | Job |
 |---|---|
@@ -129,6 +129,7 @@ Add `--engine eevee` on a computer with a GPU. Effects such as confetti, and mod
 
 ## Credits
 
+- 3D office furniture: POLYGON Office by Synty Studios, merged into `docs/art/office.glb` for this app. The pack itself is not in this repo; whoever publishes the app needs their own Synty licence. The robots are original.
 - Character rig and village set (`toon/kit/`): the `pinoy-animated-shorts` skill, built on the "animated-shorts-kit". Its files state no licence.
 - 3D models in `docs/models/`, from Sketchfab under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cleaned up, reduced and recoloured: [Jeepney](https://sketchfab.com/3d-models/jeepney-0b8bcde5df19458da9fa5606989b1e7d) by Maclin Macalindong, [Yamaha R1M](https://sketchfab.com/3d-models/yamaha-r1m-cc5e33e96a6241afa88ec00cd6867b80) by shindedhirendra780, [Auto mezzanine deck trailer](https://sketchfab.com/3d-models/auto-mezzanine-deck-trailer-6ca42681c69845caabe58ddda39ab348) by 3D (scratchi), [Honda click 110](https://sketchfab.com/3d-models/honda-click-110-64dc76a417b44033ac9b43e3ed4f41fc) by tkkjee, [motorcycle](https://sketchfab.com/3d-models/motorcycle-d3077af5fcf8464c884c6c1d611ff69b) by Chenchanchong, [Low Poly Autorickshaw](https://sketchfab.com/3d-models/low-poly-autorickshaw-aka-tuktuk-c7c87455ad014b3f9fc8c9fb2d164a61) by Nirmal.Justin, [Generic Sedan Car](https://sketchfab.com/3d-models/generic-sedan-car-58c33766470d46e7b2aed542650494e5) by Márcio Meireles, [Flatbed Trailer Truck](https://sketchfab.com/3d-models/flatbed-trailer-truck-866df18f7d3c462ca520d09b99535f79) by doty_aecom, [Toyota AE86](https://sketchfab.com/3d-models/toyota-ae86-da84f6e22f20486a91b7a012556d80f6) by metalmorag. The app adds the credit to the publishing pack when a video uses one.
 - [three.js](https://threejs.org), MIT.
@@ -145,7 +146,9 @@ npm test           # logic and server
 npm run test:e2e   # full flow in a browser (needs playwright and ffmpeg)
 npm run test:native # the parts only the Android app uses
 node tests/snap.mjs  # finger snap, with a fake microphone
+npm run test:office # the 3D office: turning, taps, and no WebGL
 node tests/claude.mjs # claude.ai edition, with a mock account
 npm run vendor     # rebundle the Anthropic SDK
+npm run vendor:office # rebundle the 3D office after changing office3d/ (models: tools/blender/office)
 npm run vendor:toon # rebundle the 2D animation engine after changing toon/
 ```

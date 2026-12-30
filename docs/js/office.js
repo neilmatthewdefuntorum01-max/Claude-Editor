@@ -1,33 +1,26 @@
 // The living office: agents walk between their own offices, the coffee shop and the pickleball court.
 import { AGENTS } from './agents.js';
-import { figure } from './characters.js';
+import { avatar } from './characters.js';
 
-const W = 390;
-const H = 404;
-const SPEED = { walk: 58, run: 175 };
-const ROOMS = {
-  sachi: { x: 0, y: 0, wall: '#bebebe', job: 'Manager' },
-  nofie: { x: 130, y: 0, wall: '#c3c3c3', job: 'Research' },
-  cloud: { x: 260, y: 0, wall: '#c3c3c3', job: 'Scripts' },
-  bruno: { x: 0, y: 160, wall: '#bebebe', job: 'Video' },
-  oreo: { x: 130, y: 160, wall: '#cccccc', job: 'Marketing' },
-};
+const SPEED = { walk: 1.8, run: 5.4 }; // metres a second
+const NET = 6;
+const ROOMS = { sachi: [0, 0], nofie: [4, 0], cloud: [8, 0], bruno: [0, 4.7], oreo: [4, 4.7] };
 
-/* ---------- Walkable map ---------- */
+/* ---------- Walkable map, in metres from the back left corner of the island ---------- */
 const NODES = {
-  hall0: [112, 146], hall1: [242, 146], hall2: [364, 146],
-  cafe: [364, 252], gate: [364, 301], pathR: [300, 301], pathL: [92, 301],
-  cafe1: [280, 263], cafe2: [328, 263], cafe3: [345, 234],
-  court1: [112, 350], court2: [278, 350], court3: [52, 391], court4: [338, 391],
+  hall0: [3.35, 3.9], hall1: [7.35, 3.9], hall2: [11.35, 3.9],
+  cafe: [11.35, 6.5], gate: [11.35, 8.4], pathR: [9.2, 8.75], pathL: [2.8, 8.75],
+  cafe1: [8.65, 7], cafe2: [10.2, 7.15], cafe3: [10.35, 6.05],
+  court1: [3.2, 10.1], court2: [8.8, 10.1], court3: [1.6, 11.6], court4: [10.4, 11.6],
 };
 const EDGES = [
   ['hall0', 'hall1'], ['hall1', 'hall2'], ['hall2', 'cafe'], ['cafe', 'gate'], ['gate', 'pathR'], ['pathR', 'pathL'],
-  ['cafe', 'cafe1'], ['cafe', 'cafe2'], ['cafe', 'cafe3'], ['pathL', 'court1'], ['pathL', 'court3'], ['pathR', 'court2'], ['pathR', 'court4'],
+  ['cafe', 'cafe2'], ['cafe2', 'cafe1'], ['cafe', 'cafe3'], ['pathL', 'court1'], ['pathL', 'court3'], ['pathR', 'court2'], ['pathR', 'court4'],
 ];
-for (const [id, r] of Object.entries(ROOMS)) {
-  NODES[id] = [r.x + 53, r.y + 99];
-  NODES[`${id}Side`] = [r.x + 104, r.y + 99];
-  EDGES.push([id, `${id}Side`], [`${id}Side`, `hall${r.x / 130}`]);
+for (const [id, [x, y]] of Object.entries(ROOMS)) {
+  NODES[id] = [x + 1.63, y + 1.05];
+  NODES[`${id}Side`] = [x + 3.35, y + 1.2];
+  EDGES.push([id, `${id}Side`], [`${id}Side`, `hall${x / 4}`]);
 }
 
 /** Shortest list of nodes from one place to another, both included. */
@@ -58,82 +51,39 @@ export function breakPlan(free, random = Math.random) {
   return Object.fromEntries(ids.map((id, i) => [id, i < players ? `court${i + 1}` : `cafe${i - players + 1}`]));
 }
 
-/* ---------- Drawing ---------- */
-const rect = (x, y, w, h, fill, rx = 0, more = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" ${more}/>`;
-const plant = (x, y) => `<g transform="translate(${x} ${y})"><path d="M0-8C-12-12-11-24-7-25 -4-22-1-18 0-12 0-22 3-29 7-29 11-22 7-12 0-8z" fill="#707070"/><path d="M-6-9H6L4 0H-4z" fill="#6d6d6d"/></g>`;
-const DECOR = {
-  sachi: rect(14, 9, 40, 25, '#fff', 2) + '<path d="M19 29l8-8 7 4 14-11" fill="none" stroke="#676767" stroke-width="2.5"/>' + plant(12, 66),
-  nofie: ['#676767', '#111111', '#c5c5c5', '#5f5f5f', '#636363', '#676767', '#434343'].map((c, i) => rect(14 + i * 6, 12 + (i % 3), 5, 16 - (i % 3), c)).join('') + rect(11, 28, 46, 3, '#555555') + rect(11, 44, 46, 3, '#555555') + ['#434343', '#c5c5c5', '#676767', '#5f5f5f', '#595959'].map((c, i) => rect(15 + i * 7, 32, 6, 12, c)).join(''),
-  cloud: rect(12, 9, 44, 28, '#dddddd', 3, 'stroke="#fff" stroke-width="3"') + '<g fill="#fff"><circle cx="28" cy="25" r="5"/><circle cx="35" cy="22" r="7"/><circle cx="42" cy="26" r="4"/></g>' + plant(12, 66),
-  bruno: rect(12, 10, 44, 27, '#111111', 3) + '<path d="M29 17l13 6.500-13 6.500z" fill="#fff"/>' + '<g stroke="#111111" stroke-width="2"><path d="M14 58l-6 16M14 58l6 16"/></g>' + rect(6, 47, 17, 11, '#111111', 2),
-  oreo: rect(12, 9, 17, 22, '#fff', 1, 'transform="rotate(-4 20 20)"') + rect(35, 9, 19, 25, '#c5c5c5', 1, 'transform="rotate(3 44 20)"') + '<path d="M20 25c-9-6-4-11 0-7 4-4 9 1 0 7z" fill="#676767"/><path d="M39 23h4l6-5v14l-6-5h-4z" fill="#111111"/>' + plant(12, 66),
-};
-const planks = (y, h) => rect(0, y, 130, h, '#c3c3c3') + [0, 1, 2, 3, 4].map((i) => `<path d="M0 ${y + 14 + i * 15}H130" stroke="#acacac" stroke-width="1"/>`).join('');
-
-function room(id) {
-  const r = ROOMS[id];
-  const back = r.y ? rect(97, 6, 30, 46, '#e7e7e7', 2) + rect(100, 9, 24, 43, '#c5c5c5', 1) : rect(72, 9, 50, 26, '#ebebeb', 2, 'stroke="#fff" stroke-width="3"') + '<path d="M97 9v26" stroke="#fff" stroke-width="2"/>';
-  return `<g transform="translate(${r.x} ${r.y})">${planks(52, 72)}${rect(0, 0, 130, 52, r.wall)}${rect(0, 49, 130, 4, '#fff')}${DECOR[id]}${back}
-    <ellipse cx="60" cy="106" rx="50" ry="14" fill="${r.wall}" opacity=".7"/></g>`;
-}
-const desk = (id) => `<g data-desk="${id}" transform="translate(${ROOMS[id].x} ${ROOMS[id].y})">
-  ${rect(20, 86, 74, 7, '#777777', 2)}${rect(23, 93, 68, 21, '#595959', 2)}
-  <text x="57" y="102.500" class="plate">${AGENTS[id].name}</text><text x="57" y="111" class="job">${ROOMS[id].job}</text>
-  ${rect(66, 71, 23, 15, '#111111', 2)}<rect class="scr" x="68" y="73" width="19" height="11" rx="1"/>${rect(26, 80, 6, 6, '#fff', 1)}</g>`;
-const front = (id) => { const { x, y } = ROOMS[id]; return `<g transform="translate(${x} ${y})">${rect(0, 114, 96, 10, '#f3f3f3', 0, 'opacity=".55"')}${rect(0, 122, 96, 3, '#fff')}${rect(94, 104, 3, 21, '#fff')}</g>`; };
-
-const BACKDROP = `${rect(0, 0, W, H, '#8a8a8a')}${rect(0, 124, W, 36, '#e8e8e8')}
-  ${[...Array(12)].map((_, i) => `<path d="M${i * 34} 124v36" stroke="#d4d4d4"/>`).join('')}<path d="M0 142H390" stroke="#d4d4d4"/>
-  ${Object.keys(ROOMS).map(room).join('')}
-  <g transform="translate(260 160)">${rect(0, 52, 130, 74, '#a9a9a9')}${[0, 1, 2, 3, 4].flatMap((r) => [...Array(9)].map((_, c) => ((r + c) % 2 ? '' : rect(c * 15, 52 + r * 15, Math.min(15, 130 - c * 15), r === 4 ? 14 : 15, '#d7d7d7')))).join('')}
-    ${rect(0, 0, 130, 52, '#484848')}${rect(0, 49, 130, 4, '#353535')}<text x="46" y="14" class="sign">COFFEE</text>
-    ${rect(10, 19, 30, 19, '#111111', 1)}<path d="M14 24h14M14 28h20M14 32h17" stroke="#ededed" stroke-width="1.500"/>${rect(97, 6, 30, 46, '#e7e7e7', 2)}${rect(100, 9, 24, 43, '#c5c5c5', 1)}</g>
-  ${[128, 258].map((x) => rect(x, 0, 4, 125, '#fff') + rect(x, 160, 4, 127, '#fff')).join('')}
-  ${rect(0, 286, W, 26, '#d9d9d9')}
-  ${rect(20, 315, 350, 86, '#606060', 2, 'stroke="#fff" stroke-width="2"')}${rect(148, 316, 94, 84, '#838383')}
-  <path d="M148 315v86M242 315v86M20 358H148M242 358H370" stroke="#fff" stroke-width="2"/>`;
-
-// Things agents can walk behind; the number is where they touch the floor.
-const PROPS = [
-  ...Object.entries(ROOMS).flatMap(([id, r]) => [[r.y + 112, desk(id)], [r.y + 125, front(id)]]),
-  [226, `<g transform="translate(264 196)">${rect(0, 8, 66, 5, '#d5d5d5', 1)}${rect(2, 13, 62, 16, '#555555', 1)}${rect(8, -8, 21, 16, '#cfcfcf', 2)}${rect(11, -5, 15, 4, '#111111', 1)}<g fill="#fff">${rect(38, 2, 6, 6, '#fff', 1)}${rect(47, 2, 6, 6, '#fff', 1)}</g></g>`],
-  [272, `<ellipse cx="304" cy="257" rx="17" ry="6" fill="#fff"/>${rect(302, 259, 4, 15, '#555555')}<ellipse cx="304" cy="274" rx="9" ry="3" fill="#555555"/>${rect(294, 249, 6, 6, '#676767', 1)}${rect(308, 249, 6, 6, '#676767', 1)}`],
-  [286, `${rect(260, 276, 92, 10, '#f3f3f3', 0, 'opacity=".5"')}${rect(260, 284, 92, 3, '#fff')}`],
-  [380, `<g>${rect(193, 306, 4, 95, '#111111', 2)}<path d="M195 311v78" stroke="#fff" stroke-width="7" stroke-dasharray="2 2" opacity=".9"/></g>`],
-];
-
 export class Office {
   constructor(host, onTap) {
-    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="group" aria-label="The office">${BACKDROP}<g class="live"></g><g class="ball" visibility="hidden"><ellipse class="bs" rx="3.500" ry="1.500" opacity=".3"/><circle class="bb" r="3.600" fill="#dadada" stroke="#797979" stroke-width=".8"/></g>
-      ${Object.entries(ROOMS).map(([id, r]) => `<rect class="tap" data-agent="${id}" x="${r.x + 2}" y="${r.y + 2}" width="126" height="120" rx="6" tabindex="0" role="button" aria-label="${AGENTS[id].name}, ${AGENTS[id].role.replace('&', '&amp;')}"/>`).join('')}</svg>`;
+    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}</span><i></i></button>`).join('') + '<p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
     this.host = host;
-    this.live = host.querySelector('.live');
-    this.ball = host.querySelector('.ball');
-    const node = (html) => { const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.innerHTML = html; return g; };
-    this.items = PROPS.map(([y, html]) => ({ y, node: node(html) }));
-    this.agents = Object.keys(AGENTS).map((id) => {
-      const a = { id, x: NODES[id][0], y: NODES[id][1], at: id, path: [], task: null, state: 'idle', side: 1, swing: 0, node: node(`${figure(id)}<text class="tag" y="9">${AGENTS[id].name}</text><g class="dots"><rect x="-15" y="-78" width="30" height="15" rx="7.500" fill="#fff"/><circle cx="-7" cy="-70.500" r="2.200"/><circle cy="-70.500" r="2.200"/><circle cx="7" cy="-70.500" r="2.200"/></g>`) };
-      a.node.dataset.agent = id;
-      a.node.classList.add('walker');
-      a.wheels = [...a.node.querySelectorAll('.wheel')]; a.fig = a.node.querySelector('.fig'); a.arm = a.node.querySelector('.arm'); a.roll = 0;
-      this.items.push(a);
-      return a;
-    });
-    const tap = (e) => { const id = e.target.closest('[data-agent]')?.dataset.agent; if (id) onTap(id); };
-    host.addEventListener('click', tap);
-    host.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(e); } });
+    this.agents = Object.keys(AGENTS).map((id) => ({ id, x: NODES[id][0], y: NODES[id][1], at: id, path: [], state: 'idle', face: 0, swing: 0, roll: 0, tag: host.querySelector(`[data-agent=${id}]`) }));
+    host.addEventListener('click', (e) => { const id = e.target.closest('[data-agent]')?.dataset.agent || this.room(e); if (id) onTap(id); });
     this.still = matchMedia('(prefers-reduced-motion: reduce)');
     this.nextBreak = 2.5; // everyone starts at the desk, then goes on break
     this.rally = null;
     this.last = performance.now();
-    this.draw();
+    this.open();
     const loop = (now) => {
-      const dt = Math.min(0.05, (now - this.last) / 1000);
+      requestAnimationFrame(loop);
+      if (now - this.last < 30) return; // about 30 frames a second is smooth enough and easy on the battery
+      const dt = Math.min(0.2, (now - this.last) / 1000);
       this.last = now;
       if (host.offsetParent) this.step(dt);
-      requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
+  }
+
+  async open() {
+    try {
+      const [{ openOffice }, glb] = await Promise.all([import('../vendor/office3d.js'), fetch('art/office.glb').then((r) => { if (!r.ok) throw new Error(`office.glb: ${r.status}`); return r.arrayBuffer(); })]);
+      this.scene = await openOffice(this.host, glb, Object.keys(AGENTS));
+      this.host.classList.add('ready');
+    } catch (e) { console.warn('3D office:', e); this.host.classList.add('flat'); } // no WebGL: the team stands in a row
+  }
+
+  /** The office under a tap. */
+  room(e) {
+    const [x, y] = this.scene?.at(e.clientX, e.clientY) || [-1, -1];
+    return Object.keys(ROOMS).find((id) => { const [rx, ry] = ROOMS[id]; return x > rx && x < rx + 4 && y > ry && y < ry + 3.1; });
   }
 
   /** work = go to the desk; done = finish up, then take a break. */
@@ -172,6 +122,7 @@ export class Office {
   }
 
   step(dt) {
+    this.dt = dt;
     this.t = (this.t || 0) + dt;
     for (const a of this.agents) {
       if (a.leave && !a.path.length && (a.leave -= dt) <= 0) { a.leave = 0; a.state = 'idle'; this.hold = false; this.nextBreak = Math.min(this.nextBreak, 0.3); }
@@ -179,8 +130,8 @@ export class Office {
       while (left > 0 && a.path.length) {
         const [tx, ty] = NODES[a.path[0]];
         const d = Math.hypot(tx - a.x, ty - a.y);
-        a.roll += Math.min(d, left) * 6.2; // antas ng ikot ng gulong sa bawat layo
-        if (Math.abs(tx - a.x) > 1) a.side = Math.sign(tx - a.x);
+        a.roll += Math.min(d, left) / 0.21; // radians for the distance covered
+        if (d > 0.01) a.face = Math.atan2(tx - a.x, ty - a.y);
         if (d <= left) { a.x = tx; a.y = ty; a.at = a.path.shift(); left -= d; } else { a.x += ((tx - a.x) / d) * left; a.y += ((ty - a.y) / d) * left; left = 0; }
       }
       a.swing = Math.max(0, a.swing - dt * 3.5);
@@ -200,43 +151,32 @@ export class Office {
     const L = team('court1', 'court3');
     const R = team('court2', 'court4');
     const on = L.length && R.length && !this.still.matches;
-    this.ball.setAttribute('visibility', on ? 'visible' : 'hidden');
+    this.shot = null;
     if (!on) { this.rally = null; return; }
     const any = (list) => list[Math.floor(Math.random() * list.length)];
     if (!this.rally || ![...L, ...R].includes(this.rally.to)) this.rally = { from: any(L), to: any(R), k: 0 };
     const r = this.rally;
     if ((r.k += dt / 0.95) >= 1) { const hitter = r.to; hitter.swing = 1; Object.assign(r, { from: hitter, to: any(L.includes(hitter) ? R : L), k: 0 }); }
-    const hand = (a) => a.x + (a.x < W / 2 ? 24 : -24);
-    const x = hand(r.from) + (hand(r.to) - hand(r.from)) * r.k;
-    const y = r.from.y + (r.to.y - r.from.y) * r.k;
-    this.ball.querySelector('.bs').setAttribute('transform', `translate(${x} ${y})`);
-    this.ball.querySelector('.bb').setAttribute('transform', `translate(${x} ${y - 22 - 40 * 4 * r.k * (1 - r.k) * 0.8})`);
+    const hand = (a) => a.x + (a.x < NET ? 0.75 : -0.75);
+    this.shot = [hand(r.from) + (hand(r.to) - hand(r.from)) * r.k, 0.95 + 1.5 * 4 * r.k * (1 - r.k), r.from.y + (r.to.y - r.from.y) * r.k];
   }
 
   draw() {
     const t = this.t || 0;
+    const still = this.still.matches;
     for (const [i, a] of this.agents.entries()) {
       const moving = a.path.length > 0;
-      const court = !moving && a.at.startsWith('court');
-      const typing = !moving && (a.state === 'work' || (a.hurry && a.at === a.id));
-      const pace = t * (a.state === 'work' || a.hurry ? 17 : 9) + i;
-      const side = court ? (a.x < W / 2 ? 1 : -1) : moving ? a.side : 1;
-      const lift = moving ? Math.abs(Math.sin(pace)) * 0.7 : typing ? Math.abs(Math.sin(t * 9 + i)) * 1.6 : court ? Math.abs(Math.sin(t * 5 + i)) * 2 : Math.sin(t * 2 + i) * 0.6;
-      a.node.setAttribute('transform', `translate(${a.x.toFixed(1)} ${a.y.toFixed(1)})`);
-      a.fig.setAttribute('transform', `translate(0 ${((!moving && a.at === a.id ? 9 : 0) - lift).toFixed(1)}) scale(${side} 1) rotate(${moving ? (a.state === 'work' || a.hurry ? 5 : 2) : 0})`);
-      for (const w of a.wheels) w.setAttribute('transform', `rotate(${(a.roll % 360).toFixed(0)} ${w.dataset.c})`);
-      const cafe = !moving && a.at.startsWith('cafe');
-      // Degrees from hanging straight down
-      const arm = court ? -75 - Math.sin(a.swing * Math.PI) * 85 : -150 + Math.sin(t * 2 + i) * 4;
-      a.arm.setAttribute('transform', `rotate(${arm.toFixed(1)} 79 81)`);
-      a.node.classList.toggle('rush', moving && (a.state === 'work' || a.hurry));
-      a.node.classList.toggle('court', court);
-      a.node.classList.toggle('coffee', cafe);
-      a.node.classList.toggle('typing', typing);
-      this.host.querySelector(`[data-desk=${a.id}]`)?.classList.toggle('on', typing);
+      const rush = a.state === 'work' || a.hurry;
+      a.court = !moving && a.at.startsWith('court');
+      a.cafe = !moving && a.at.startsWith('cafe');
+      a.typing = Boolean(!moving && (a.state === 'work' || (a.hurry && a.at === a.id)));
+      if (!moving) a.face = a.court ? (a.x < NET ? Math.PI / 2 : -Math.PI / 2) : a.cafe ? Math.atan2(9.4 - a.x, 6.75 - a.y) : 0;
+      a.lift = still ? 0 : moving ? Math.abs(Math.sin(t * (rush ? 17 : 9) + i)) * 0.03 : a.typing ? Math.abs(Math.sin(t * 9 + i)) * 0.05 : a.court ? Math.abs(Math.sin(t * 5 + i)) * 0.06 : 0;
+      a.lean = moving ? (rush ? 0.1 : 0.04) : 0;
+      a.mood = a.court || a.cafe ? 'happy' : moving && rush ? 'busy' : 'calm';
+      for (const c of ['court', 'typing']) a.tag.classList.toggle(c, a[c]);
+      a.tag.classList.toggle('coffee', a.cafe);
     }
-    const order = [...this.items].sort((a, b) => a.y - b.y);
-    const key = order.map((o) => this.items.indexOf(o)).join();
-    if (key !== this.order) { this.order = key; this.live.append(...order.map((o) => o.node)); }
+    this.scene?.draw(this.agents, this.shot, t, this.dt, still);
   }
 }
