@@ -10,7 +10,7 @@
     "server": "wrangler dev",
     "deploy": "wrangler deploy",
     "vendor": "esbuild @anthropic-ai/sdk --bundle --format=esm --platform=browser --minify --outfile=docs/vendor/anthropic.js",
-    "vendor:toon": "esbuild toon/index.jsx --bundle --format=esm --minify --alias:react=./toon/react.js --outfile=docs/vendor/toon.js"
+    "vendor:toon": "esbuild toon/index.jsx --bundle --format=esm --minify --loader:.jpg=dataurl --alias:react=./toon/react.js --outfile=docs/vendor/toon.js"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "1.25.0",

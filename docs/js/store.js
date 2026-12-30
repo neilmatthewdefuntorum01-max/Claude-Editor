@@ -28,5 +28,3 @@ async function run(mode, fn) {
 }
 export const loadProject = () => run('readonly', (s) => s.get('project'));
 export const saveProject = (p) => run('readwrite', (s) => s.put(p, 'project'));
-export const loadModels = () => run('readonly', (s) => s.get('models')).then((m) => m || []);
-export const saveModels = (m) => run('readwrite', (s) => s.put(m, 'models'));

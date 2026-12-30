@@ -6,9 +6,10 @@ import { onTopic, pickDerivative } from '../docs/js/media.js';
 import { blenderPrompt, opuscarPrompt, projectJSON, shortsPrompt } from '../docs/js/bridge.js';
 import { readJSON } from '../docs/js/ai.js';
 import { logApi, lokiPayload, readLog, serviceOf, usdFor } from '../docs/js/log.js';
-import { cleanShot, direct, ensureShots, isKeyWord, labelOf, wordsAt } from '../docs/js/director.js';
-import { MODELS, readGLB, setMine } from '../docs/js/models.js';
+import { cleanShot, direct, dress, ensureShots, isKeyWord, labelOf, wordsAt } from '../docs/js/director.js';
+import { MODELS, modelsIn } from '../docs/js/models.js';
 import { readFile } from 'node:fs/promises';
+import { FINISH, finishFor } from '../docs/js/finish.js';
 import { STYLES } from '../docs/js/styles.js';
 
 test('naiintindihan ang mga utos', () => {
@@ -93,6 +94,13 @@ test('mga utos para sa studio', () => {
   JSON.parse(blenderPrompt(p).match(/```json\n([\s\S]+)\n```/)[1]);
 });
 
+test('istilo ng 2D: may sariling tapos na itsura, at itim at puti lang kapag hiningi', () => {
+  for (const id of Object.keys(FINISH)) if (id !== 'crayon-world') assert.ok(STYLES.some(([s]) => s === id), id);
+  assert.equal(finishFor('Life in space'), 'scifi-toon'); assert.equal(finishFor('Mayon Volcano'), 'midcentury-toon'); assert.equal(finishFor('Alamat ng pinya'), 'crayon-book');
+  for (const t of ['The first cartoon', 'Kasaysayan ng jeepney', 'My cat']) assert.ok(!FINISH[finishFor(t)].mono, t);
+  assert.ok(FINISH[finishFor('Gawin mong itim at puti')].mono);
+});
+
 test('office: everyone can walk anywhere, and nobody shares a spot on break', () => {
   const spots = ['sachi', 'nofie', 'cloud', 'bruno', 'oreo', 'cafe1', 'cafe2', 'cafe3', 'court1', 'court2', 'court3', 'court4'];
   for (const a of spots) for (const b of spots) { const p = route(a, b); assert.equal(p[0], a); assert.equal(p.at(-1), b); }
@@ -129,20 +137,27 @@ test('mga salitang caption: buo at sunod-sunod', () => {
   assert.equal(isKeyWord('1616', 0), true);
 });
 
-test('mga GLB: nababasa, inuuna ang sa user, at may credit', async () => {
-  for (const m of Object.values(MODELS)) if (m.file) { const f = new File([await readFile(new URL(`../docs/models/${m.file}.glb`, import.meta.url))], 'my_red-dragon.glb'); assert.equal((await readGLB(f)).name, 'my red dragon'); }
-  await assert.rejects(readGLB(new File(['hello, this is not a model'], 'a.glb')), /isn't a GLB/);
-  const json = Buffer.from(JSON.stringify({ asset: { version: '2.0' }, extensionsRequired: ['KHR_draco_mesh_compression'] })); const h = Buffer.alloc(20); h.write('glTF'); h.writeUInt32LE(2, 4); h.writeUInt32LE(json.length, 12);
-  await assert.rejects(readGLB(new File([h, json], 'b.glb')), /compressed/);
-  setMine([{ id: 'my-1', name: 'Red dragon', size: 2, turn: 0, blob: new Blob(['x']) }]);
-  const project = { title: 'The dragon', format: '2d', ratio: '9:16', sources: [], style: 'paper-popup', scenes: [{ narration: 'A dragon woke up.', caption: '', seconds: 3 }, { narration: 'He drove a taxi.', caption: '', seconds: 3, shot: { vehicle: 'car' } }] };
-  ensureShots(project);
-  assert.equal(project.scenes[0].shot.vehicle, 'my-1');
-  assert.match(creditsText(project, MODELS), /Generic Sedan Car/);
-  assert.equal(projectJSON(project).scenes[0].shot.vehicle, 'none');
-  for (const p of [opuscarPrompt, shortsPrompt]) { assert.match(p(project), /Storyboard: /); assert.match(p(project), /Red dragon\.glb/); }
-  setMine([]);
-  assert.equal(MODELS['my-1'], undefined);
+test('mga GLB: lumalabas lang kapag kailangan ng kuwento, at may credit', async () => {
+  for (const m of Object.values(MODELS)) { const b = await readFile(new URL(`../docs/models/${m.file}.glb`, import.meta.url)); assert.equal(b.toString('latin1', 0, 4), 'glTF'); assert.ok(b.length < 5.5e6, m.file); }
+  const want = { 'Ang hari ng dyip': 'jeepney', 'A Yamaha R1M story': 'r1m', 'My ZX-6R': 'r1m', 'A Toyota Supra': 'ae86', 'The trailer truck': 'trailer', 'A truck': 'truck', 'The old tricycle': 'tuktuk',
+    'He delivered a speech to the human race': undefined, 'Grab a book about continental drift': undefined, 'The movie trailer': undefined, 'Mayon Volcano': undefined };
+  for (const [text, id] of Object.entries(want)) assert.equal(modelsIn(text)[0], id, text);
+  const make = (title, ...lines) => { const p = { title, format: '2d', ratio: '9:16', sources: [], style: 'paper-popup', scenes: lines.map((narration) => ({ narration, caption: '', seconds: 3 })) }; ensureShots(p); return p; };
+  assert.deepEqual(make('City life', 'The road was long.', 'He fixed an engine in the garage.', 'Night on the highway.').scenes.map((s) => s.shot.vehicle), ['none', 'none', 'none']);
+  const jeep = make('The first jeepney', 'It began after the war.', 'People loved it.');
+  assert.deepEqual(jeep.scenes.map((s) => s.shot.vehicle), ['jeepney', 'jeepney']);
+  // Ang utos ng user ang nasusunod, kahit wala sa pamagat.
+  const p = make('Mayon Volcano', 'It is tall.', 'It erupts.', 'Go see it.'); const rides = () => p.scenes.map((s) => s.shot.vehicle).join(' ');
+  for (const s of p.scenes) delete s.shot;
+  p.wish = 'Make a video about Mayon with a jeepney'; ensureShots(p); assert.equal(rides(), 'jeepney jeepney jeepney');
+  assert.equal(dress(p, 'Tanggalin ang jeepney sa scene 2'), true); assert.equal(rides(), 'jeepney none jeepney');
+  assert.equal(dress(p, 'replace the jeepney with a trailer truck'), true); assert.equal(dress(p, 'replace the jeepney with a trailer truck'), false); assert.equal(rides(), 'trailer none trailer');
+  assert.equal(dress(p, 'Lagyan mo ng tricycle ang scene 2'), true); assert.equal(rides(), 'trailer tuktuk trailer');
+  assert.equal(dress(p, 'Make the tricycle line shorter'), false);
+  assert.equal(parseCommand('Lagyan mo ng jeepney ang scene 2').action, 'edit_script');
+  assert.equal(parseCommand('Make a video about the jeepney').action, 'make_video');
+  assert.match(creditsText(jeep, MODELS), /Maclin Macalindong/);
+  for (const p of [opuscarPrompt, shortsPrompt]) assert.match(p(jeep), /Storyboard: .*jeepney/);
 });
 
 test('pitik ng daliri: nahuhuli ang maikling matinis na tunog, hindi ang boses, katok o tuloy-tuloy na ingay', async () => {

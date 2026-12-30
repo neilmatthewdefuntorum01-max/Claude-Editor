@@ -1,4 +1,5 @@
 // Purong logic na walang DOM: pag-intindi ng utos at libreng (walang API key) script writer.
+import { modelsIn } from './models.js';
 
 const norm = (s) => s.toLowerCase().normalize('NFKC').replace(/\s+/g, ' ').trim();
 
@@ -46,6 +47,7 @@ export function parseCommand(text) {
     const m = text.match(/(?:scene|eksena\w*)\s*(?:number|no\.?|#)?\s*\S+\s+(?:ng|sa|to|with|gamit ang|into|by)\s+(.+)$/i);
     return { action: 'scene_media', topic: (m ? m[1] : '').replace(/[.!?]+$/, '').trim(), scene };
   }
+  if (modelsIn(t).length && has(t, /^(?:please |paki)?(?:add|put|remove|delete|replace|lagyan|maglagay|ilagay|dagdagan|magdagdag|isama|tanggal\w*|alis\w*|i?palit\w*)\b/)) return { action: 'edit_script', topic: text, scene };
   if (has(t, /^(?:i-?|pa)?(?:play|preview)\b|panoorin|ipakita mo ang video/)) return { action: 'preview', topic: '', scene: 0 };
   if (has(t, /\bi?-?(?:export|download|save)\b/)) return { action: 'export', topic: '', scene: 0 };
   if (has(t, /blender|opuscar|three\.?js|animated shorts|\b3d\b/)) return { action: 'studio', topic: '', scene: 0 };

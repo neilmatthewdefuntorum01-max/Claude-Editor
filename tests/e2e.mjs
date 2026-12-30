@@ -36,6 +36,8 @@ const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, de
 const page = await ctx.newPage();
 page.setDefaultTimeout(15000);
 const errors = [];
+const glbs = []; // mga GLB na talagang kinuha
+page.on('request', (r) => { const m = r.url().match(/[^/]+\.glb$/); if (m) glbs.push(m[0]); });
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && !/ERR_FAILED|fonts\.g|status of (400|401|429)/.test(m.text() + m.location().url) && errors.push(m.text()));
 
@@ -130,19 +132,11 @@ await first.getByLabel('Character 2, scene 1').selectOption('lola');
 await page.waitForFunction((b) => { const i = document.querySelector('.scene .pick img'); return i.src && i.src !== b; }, before);
 assert.equal(await first.getByLabel('Feeling, scene 1').count(), 2);
 await shot('4b-storyboard');
-// Sariling GLB
-await page.click('[data-v=media]');
-await page.setInputFiles('#glb', { name: 'bad.glb', mimeType: '', buffer: Buffer.from('this is not a model at all') });
-await page.waitForSelector("text=bad.glb isn't a GLB file");
-await page.setInputFiles('#glb', { name: 'red_dragon.glb', mimeType: '', buffer: await readFile(new URL('models/tuktuk.glb', root)) });
-await page.waitForSelector('text=red dragon is ready');
-await page.locator('#models').scrollIntoViewIfNeeded();
-await shot('4c-models');
-await page.reload();
-await page.click('[data-v=video]');
-await page.locator('.scene').first().locator('summary').click();
-await page.locator('.scene').first().getByLabel('3D model, scene 1').selectOption({ label: 'red dragon' });
-step('storyboard at sariling GLB, naka-save');
+// Walang GLB tab: kinukuha lang ang file kapag kailangan
+await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => r.name.endsWith('click.glb')));
+assert.equal(await page.locator('#glb, #models').count(), 0);
+assert.deepEqual([...new Set(glbs)], ['click.glb']);
+step('storyboard: ang kailangang GLB lang ang kinuha');
 
 while (await page.locator('.scene').count() > 3) await page.locator('.scene').last().getByText('Delete').click();
 for (let i = 0; i < 3; i++) { await page.locator('.scene input[type=number]').nth(await page.locator('.scene').nth(i).evaluate((s) => [...document.querySelectorAll('.scene input[type=number]')].indexOf(s.querySelector('input[type=number]')))).fill('2'); await page.keyboard.press('Tab'); await page.waitForTimeout(150); }
@@ -176,10 +170,13 @@ step(`export: ${dl.suggestedFilename()} ${v.codec_name} ${v.nb_read_packets} fra
 await page.click('[data-v=publish]');
 await page.waitForSelector('text=Credits');
 assert.match(await page.textContent('#pack'), /Sketchfab|Wikimedia/);
-await page.click('#copy-shorts');
-assert.match(await page.evaluate(() => navigator.clipboard.readText()), /pinoy-animated-shorts[\s\S]+Storyboard: Beach[\s\S]+red dragon\.glb/);
-await page.click('#copy-blender');
-await writeFile(new URL('project.json', out), (await page.evaluate(() => navigator.clipboard.readText())).match(/```json\n([\s\S]+)\n```/)[1]);
+// Walang studio card sa interface; sa utos lang lumalabas ang file para sa buong render
+assert.doesNotMatch(await page.textContent('body'), /Lemo|Copy for/);
+const studio = async (say) => { await page.click('[data-v=office]'); await page.fill('#say', say); const [d] = await Promise.all([page.waitForEvent('download'), page.press('#say', 'Enter')]); await page.waitForSelector('text=full studio render'); return readFile(await d.path(), 'utf8'); };
+assert.match(await studio('Pinoy animated shorts version'), /pinoy-animated-shorts[\s\S]+Storyboard: Beach[\s\S]+delivery scooter/);
+await writeFile(new URL('project.json', out), (await studio('Blender version')).match(/```json\n([\s\S]+)\n```/)[1]);
+await page.click('[data-v=publish]');
+step('studio file sa utos lang');
 await page.evaluate(() => document.querySelector('.view:not([hidden])').scrollTo(0, 0));
 await shot('6-publish');
 await page.click('[data-v=media]');

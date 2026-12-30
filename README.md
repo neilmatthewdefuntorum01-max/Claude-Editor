@@ -7,7 +7,7 @@ A phone app with five AI agents in a living office. Say a title or topic and the
 | **Sachi** | Manager. Listens, talks back and directs the team |
 | **Nofie** | Research Specialist. Facts with sources |
 | **Cloud** | Script Writer. Script, captions and scene lengths |
-| **Bruno** | Video Production Director. Storyboards and animates 2D shorts with Three.js, finds pictures and clips, and hands off to Blender and Lemo-Opuscar |
+| **Bruno** | Video Production Director. Storyboards and animates 2D shorts with Three.js, with Blender-made models and Lemo-Opuscar styles, and finds pictures and clips |
 | **Oreo** | Marketing & Publishing Specialist. Titles, description, hashtags and credits |
 
 ## Open it on your phone
@@ -56,7 +56,7 @@ Tagalog commands work too. Choose Filipino under **Settings → Listening langua
 
 Videos are animated shorts by default: flat 2D characters in a 3D world, with word-by-word captions. Bruno storyboards each scene; open **Storyboard** in the Video tab to change the place, sky, characters, 3D model, camera or effect. Choose **Photos and clips** under Format for the older style.
 
-**3D models.** Six GLB vehicles are built in. Add your own under **Media → 3D models → Add GLB** (up to 40 MB, no Draco, Meshopt or KTX2 compression). They stay on your phone, and Bruno uses one when its name matches the story. Its first animation plays, and nodes named `w0`, `w1`…, `fw` and `rw` turn as wheels.
+**3D models.** Nine GLB vehicles are built in: jeepney, tuktuk, sedan, AE86, R1M, classic motorcycle, delivery scooter, flatbed and trailer truck. There is no model list to manage. A vehicle appears only when your request or the story calls for it, and only then is its file loaded. You can also say “add a jeepney to scene 2”, “remove the car” or “replace the car with a tricycle”. To prepare another model from its original GLB, see `tools/models/slim.py`. The claude.ai edition also expects `models/supra.glb` and `models/zx6r.glb`, which aren't in this repository.
 
 ## Use your Claude plan, no API key
 
@@ -106,7 +106,13 @@ Open the app at `http://localhost:8080`, turn on **Settings → Send API logs to
 
 ## Studio renders
 
-Three.js runs inside the app. Blender, Lemo-Opuscar and Pinoy Animated Shorts don't run on a phone: copy a prompt from the **Publish** tab into Claude Code. The prompt includes the script and storyboard. To use the Blender renderer directly (needs `ffmpeg`; 2D animations also need Node, `npm install` and Playwright):
+Every 2D video Bruno makes already combines the three, with nothing to set up:
+
+- **Three.js** animates it in the app.
+- **Blender** prepared the vehicles (`tools/models/slim.py`) and rendered the light and reflections on them (`tools/blender/light.py`).
+- **Lemo-Opuscar** gives each story a style, which sets the colours, texture and scene changes (`docs/js/finish.js`). Under **Look**, *Bruno's pick* uses it; choose *Natural* to turn it off.
+
+Blender itself can't run on a phone. For a full studio render, tell Sachi “Blender version”, “Opuscar version” or “Animated shorts version”: she makes a file with the script and storyboard to send to Claude Code. To use the Blender renderer directly (needs `ffmpeg`; 2D animations also need Node, `npm install` and Playwright):
 
 ```sh
 pip install bpy
@@ -119,7 +125,7 @@ Add `--engine eevee` on a computer with a GPU. Effects such as confetti, and mod
 ## Credits
 
 - Character rig and village set (`toon/kit/`): the `pinoy-animated-shorts` skill, built on the "animated-shorts-kit". Its files state no licence.
-- 3D models in `docs/models/`, from Sketchfab under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cleaned up and recoloured: [Honda click 110](https://sketchfab.com/3d-models/honda-click-110-64dc76a417b44033ac9b43e3ed4f41fc) by tkkjee, [motorcycle](https://sketchfab.com/3d-models/motorcycle-d3077af5fcf8464c884c6c1d611ff69b) by Chenchanchong, [Low Poly Autorickshaw](https://sketchfab.com/3d-models/low-poly-autorickshaw-aka-tuktuk-c7c87455ad014b3f9fc8c9fb2d164a61) by Nirmal.Justin, [Generic Sedan Car](https://sketchfab.com/3d-models/generic-sedan-car-58c33766470d46e7b2aed542650494e5) by Márcio Meireles, [Flatbed Trailer Truck](https://sketchfab.com/3d-models/flatbed-trailer-truck-866df18f7d3c462ca520d09b99535f79) by doty_aecom, [Toyota AE86](https://sketchfab.com/3d-models/toyota-ae86-da84f6e22f20486a91b7a012556d80f6) by metalmorag. The app adds the credit to the publishing pack when a video uses one.
+- 3D models in `docs/models/`, from Sketchfab under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cleaned up, reduced and recoloured: [Jeepney](https://sketchfab.com/3d-models/jeepney-0b8bcde5df19458da9fa5606989b1e7d) by Maclin Macalindong, [Yamaha R1M](https://sketchfab.com/3d-models/yamaha-r1m-cc5e33e96a6241afa88ec00cd6867b80) by shindedhirendra780, [Auto mezzanine deck trailer](https://sketchfab.com/3d-models/auto-mezzanine-deck-trailer-6ca42681c69845caabe58ddda39ab348) by 3D (scratchi), [Honda click 110](https://sketchfab.com/3d-models/honda-click-110-64dc76a417b44033ac9b43e3ed4f41fc) by tkkjee, [motorcycle](https://sketchfab.com/3d-models/motorcycle-d3077af5fcf8464c884c6c1d611ff69b) by Chenchanchong, [Low Poly Autorickshaw](https://sketchfab.com/3d-models/low-poly-autorickshaw-aka-tuktuk-c7c87455ad014b3f9fc8c9fb2d164a61) by Nirmal.Justin, [Generic Sedan Car](https://sketchfab.com/3d-models/generic-sedan-car-58c33766470d46e7b2aed542650494e5) by Márcio Meireles, [Flatbed Trailer Truck](https://sketchfab.com/3d-models/flatbed-trailer-truck-866df18f7d3c462ca520d09b99535f79) by doty_aecom, [Toyota AE86](https://sketchfab.com/3d-models/toyota-ae86-da84f6e22f20486a91b7a012556d80f6) by metalmorag. The app adds the credit to the publishing pack when a video uses one.
 - [three.js](https://threejs.org), MIT.
 
 ## For developers

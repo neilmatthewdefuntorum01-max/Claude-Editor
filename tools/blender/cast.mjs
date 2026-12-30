@@ -13,7 +13,7 @@ const project = JSON.parse(await readFile(file, 'utf8'));
 const [w, h] = project.ratio.split(':').map(Number);
 const plan = direct(project.title, project.scenes);
 await mkdir(folder, { recursive: true });
-const { outputFiles } = await build({ entryPoints: [new URL('toon/export.jsx', root).pathname], alias: { react: new URL('toon/react.js', root).pathname }, bundle: true, format: 'esm', write: false });
+const { outputFiles } = await build({ entryPoints: [new URL('toon/export.jsx', root).pathname], alias: { react: new URL('toon/react.js', root).pathname }, loader: { '.jpg': 'dataurl' }, bundle: true, format: 'esm', write: false });
 const server = createServer((q, r) => { const js = q.url === '/toon.js'; r.setHeader('content-type', js ? 'text/javascript' : 'text/html'); r.end(js ? outputFiles[0].contents : '<body>'); }).listen(0, '127.0.0.1');
 await new Promise((ok) => server.once('listening', ok));
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

@@ -1,6 +1,7 @@
 // Storyboard ni Bruno para sa 2D animation: purong datos at logic, walang DOM o Three.js.
 
-import { modelFor, MODELS } from './models.js';
+import { sceneNumber } from './brain.js';
+import { MODELS, modelsIn } from './models.js';
 
 export const SETS = {
   road: 'Street corner', school: 'School', barrio: 'Village', shop: 'Sari-sari store', garage: 'Repair shop', highway: 'Expressway',
@@ -75,9 +76,13 @@ const NEAR = { volcano: 'barrio', beach: 'barrio', space: 'school', garage: 'roa
 const seed = (s) => [...s].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 7);
 const find = (list, text) => list.find(([, re]) => re.test(text))?.[0];
 
+const NOT = /\b(no|not|without|remove|delete|tanggal\w*|alis\w*|wala\w*|huwag)\b/i;
+const ADD = /\b(add|put|include|use|with|lagyan|maglagay|ilagay|dagdagan|magdagdag|isama|gamitin)\b/i;
+const SWAP = /\b(replace|change|swap|i?palit\w*)\b/i;
 /** Libreng director: parehong paksa, parehong storyboard. Iisa ang bida sa buong kuwento. */
-export function direct(title, scenes) {
+export function direct(title, scenes, wish = '') {
   const n = seed(title);
+  const asked = modelsIn(`${NOT.test(wish) ? '' : wish}; ${title}`);
   const story = `${title} ${scenes.map((s) => s.narration).join(' ')}`;
   const home = find(PLACES, title) || find(PLACES, story) || 'barrio';
   const hero = find(PEOPLE, title) || ORDINARY[n % 4];
@@ -96,9 +101,9 @@ export function direct(title, scenes) {
     const cast = [{ who: hero, act, mood }];
     if (i > 0) cast.push({ who: second, act: act2, mood: mood2 });
     if (end) cast.push({ who: others.find((w) => w !== second), act: 'bounce', mood: 'grin' });
-    const ride = modelFor(text) || modelFor(title);
+    const ride = modelsIn(text)[0] || asked[i % asked.length];
     return {
-      set, sky: end ? 'sunset' : find(WEATHER, text) || (set === 'highway' ? 'night' : 'day'), cast, vehicle: ride || { road: 'jeepney', garage: 'motorcycle', highway: 'car' }[set] || 'none',
+      set, sky: end ? 'sunset' : find(WEATHER, text) || (set === 'highway' ? 'night' : 'day'), cast, vehicle: ride || 'none',
       effect, camera: MOVES[i % MOVES.length], board: i % 2 === 1 && !end,
     };
   });
@@ -131,6 +136,22 @@ export const shotText = (s) => [`${SETS[s.set]}, ${SKIES[s.sky].toLowerCase()}`,
 
 /** Tinitiyak na may shot ang bawat scene; ang may shot na ay hindi ginagalaw maliban kung sira. */
 export function ensureShots(project) {
-  const plan = direct(project.title, project.scenes);
+  const plan = direct(project.title, project.scenes, project.wish);
   project.scenes.forEach((s, i) => { s.shot = cleanShot(s.shot, plan[i]); });
+}
+
+/** Utos tungkol sa 3D model ("add a jeepney to scene 2", "tanggalin ang kotse"). Ibinabalik kung may nabago. */
+export function dress(project, text) {
+  const ids = modelsIn(text);
+  const one = sceneNumber(text.toLowerCase());
+  const shots = project.scenes.filter((_, i) => !one || i === one - 1).map((s) => s.shot).filter(Boolean);
+  if (!ids.length || !shots.length) return false;
+  const old = shots.map((s) => s.vehicle).join();
+  if (SWAP.test(text)) {
+    const [from, to = from] = ids;
+    const hit = shots.filter((s) => (ids.length > 1 ? s.vehicle === from : one || s.vehicle !== 'none'));
+    for (const s of hit.length || ids.length > 1 ? hit : shots) s.vehicle = to;
+  } else if (NOT.test(text)) for (const s of shots) { if (ids.includes(s.vehicle)) s.vehicle = 'none'; }
+  else if (ADD.test(text)) shots.forEach((s, i) => { if (one || s.vehicle === 'none') s.vehicle = ids[i % ids.length]; });
+  return old !== shots.map((s) => s.vehicle).join();
 }

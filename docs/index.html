@@ -40,12 +40,6 @@
     <div class="seg away" id="media-kind" role="group" aria-label="Media type"><button data-k="all" aria-pressed="true">All</button><button data-k="video" aria-pressed="false">Videos</button><button data-k="image" aria-pressed="false">Images</button></div>
     <div id="grid" class="grid"></div>
     <div class="card">
-      <h3>3D models</h3>
-      <p>Bruno puts these in your 2D animations. Add your own GLB files; when a model's name matches the story, he picks it himself.</p>
-      <label class="btn">Add GLB<input id="glb" type="file" multiple hidden></label>
-      <ul id="models" class="models"></ul>
-    </div>
-    <div class="card">
       <h3>Pinterest, TikTok and more</h3>
       <p>These sites don't let other apps download automatically. Open them here, save what you have the right to use, then upload it.</p>
       <div id="platforms" class="chips"></div>
@@ -62,7 +56,7 @@
       <div class="opts">
         <label>Format<select id="format"><option value="2d">2D animation</option><option value="footage">Photos and clips</option></select></label>
         <label>Shape<select id="ratio"><option>9:16</option><option>1:1</option><option>16:9</option></select></label>
-        <label>Look<select id="look"><option value="natural">Natural</option><option value="cinema">Cinema</option><option value="vintage">Vintage</option></select></label>
+        <label>Look<select id="look"><option value="auto">Bruno's pick</option><option value="natural">Natural</option><option value="cinema">Cinema</option><option value="vintage">Vintage</option></select></label>
         <label>Music volume<input id="music-vol" type="range" min="0" max="1" step="0.05"></label>
       </div>
       <div class="chips"><label class="btn alt">Music<input id="music" type="file" accept="audio/*" hidden></label><button id="music-off" class="btn alt" hidden>Remove music</button><button id="fill" class="btn alt">Fill missing visuals</button></div>
@@ -76,12 +70,6 @@
   <section id="v-publish" class="view" hidden>
     <header class="top"><h2>Oreo's publishing desk</h2><p>Title, caption, hashtags and credits, ready to paste.</p></header>
     <div id="pack"></div>
-    <div id="studio" class="card" hidden>
-      <h3>Bruno's studio version</h3>
-      <p>In the app, Bruno animates with Three.js. For a studio render, copy a prompt and paste it into Claude Code; a phone can't run these.</p>
-      <label>Lemo-Opuscar style<select id="style"></select></label>
-      <div class="chips"><button id="copy-opuscar" class="btn">Copy for Lemo-Opuscar</button><button id="copy-blender" class="btn">Copy for Blender</button><button id="copy-shorts" class="btn">Copy for Pinoy Animated Shorts</button></div>
-    </div>
   </section>
 
   <section id="v-connect" class="view" hidden>

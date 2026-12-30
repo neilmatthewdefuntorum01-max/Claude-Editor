@@ -1,6 +1,7 @@
 // Video engine: iginuguhit ang mga scene sa canvas, pinaghahalo ang tunog, at nire-record sa MP4/WebM.
 import { totalSeconds } from './brain.js';
 import { isKeyWord, labelOf, wordsAt } from './director.js';
+import { cut, finish } from './finish.js';
 import { MODELS } from './models.js';
 
 export const RATIOS = { '9:16': [720, 1280], '1:1': [1080, 1080], '16:9': [1280, 720] };
@@ -88,12 +89,11 @@ export class Player {
     try { mod = await toon(); this.toon = mod.getToon(); } catch (e) { this.toon = null; bad.push([0, `The 2D animation engine couldn't start (${e.message}).`]); return; }
     for (const id of new Set(project.scenes.map((s) => s.shot?.vehicle))) {
       const m = MODELS[id];
-      if (!m || (!m.file && !m.blob) || mod.hasModel(id)) continue;
+      if (!m || mod.hasModel(id)) continue;
       try {
-        let data;
-        if (m.blob) data = await m.blob.arrayBuffer();
-        else { const r = await fetch(`models/${m.file}.glb`); if (!r.ok) throw new Error(`error ${r.status}`); data = await r.arrayBuffer(); }
-        await mod.loadModel(id, data, m);
+        const r = await fetch(`models/${m.file}.glb`);
+        if (!r.ok) throw new Error(`error ${r.status}`);
+        await mod.loadModel(id, await r.arrayBuffer(), m);
       } catch (e) { bad.push([project.scenes.findIndex((s) => s.shot?.vehicle === id), `${m.name} didn't load (${e.message}).`]); }
     }
   }
@@ -194,6 +194,7 @@ export class Player {
       g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000';
       const bar = H * 0.07; g.fillRect(0, 0, W, bar); g.fillRect(0, H - bar, W, bar);
     }
+    if (flat && project.look === 'auto') { finish(g, W, H, project.style, t); cut(g, W, H, project.style, local, scene.seconds, i === 0, i === project.scenes.length - 1); }
     if (flat) this.drawWords(scene, local, i);
     const shade = g.createLinearGradient(0, H * 0.5, 0, H);
     shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,.6)');

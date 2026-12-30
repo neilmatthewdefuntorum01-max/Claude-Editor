@@ -101,7 +101,6 @@ body:has(#busy:not([hidden])) .log{padding-bottom:72px}
 .acts input{width:70px!important;min-height:44px!important}
 .board{grid-column:1/-1;border:1px solid var(--line);border-radius:12px;padding:0 12px}.board summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}.board summary:before{content:"+";width:22px;font-size:20px}.board[open] summary:before{content:"–"}
 .who{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 0 12px}.who+.who{border-top:1px solid var(--line);padding-top:10px}.who label{font-size:14px;font-weight:700}.who select{width:100%;font-size:16px}
-.models{list-style:none;margin:12px 0 0;padding:0}.models li{padding:8px 0;border-top:1px solid var(--line)}.models input{width:88px!important}.models small{display:block;font-size:14px}.models .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
 
 /* Publish */
 .copy{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;border-bottom:2px solid var(--line);padding:12px 0}

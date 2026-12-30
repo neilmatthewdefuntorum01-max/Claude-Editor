@@ -218,20 +218,6 @@ const PLACE = { road: Road, school: School, barrio: Barrio, shop: Shop, garage: 
 export const INSIDE = ['garage', 'home', 'hut'];
 
 /* ---------- mga sasakyan (nakaharap sa +x) ---------- */
-const Wheel = ({ x, z, r = 0.4, spin }) => (<group position={[x, r, z]} rotation={[Math.PI / 2, 0, 0]}><Cyl p={[0, 0, 0]} r={r} h={0.26} c="#2b2836" /><Cyl p={[0, 0, 0]} r={r * 0.62} h={0.28} c="#e6e9f0" /><group rotation={[0, spin, 0]}>{[0, 1, 2].map((i) => <Box key={i} p={[0, 0, 0]} s={[r * 1.1, 0.3, 0.07]} c="#8f95a6" r={[0, i * 1.05, 0]} line={false} />)}</group></group>);
-const JEEP_SIDE = () => painted('jeep', 1024, 420, (g, w, h) => {
-  g.fillStyle = '#6a5fd0'; g.fillRect(0, 0, w, h); g.fillStyle = '#e2322c'; g.fillRect(0, h * 0.52, w, h * 0.48); g.fillStyle = '#ffd23a'; g.fillRect(0, h * 0.5, w, 16); g.fillRect(0, h * 0.95, w, 16);
-  for (let i = 0; i < 5; i++) { g.fillStyle = '#2a2440'; g.fillRect(34 + i * 196, 40, 150, 146); g.fillStyle = '#7fc4ee'; g.fillRect(44 + i * 196, 50, 130, 60); g.lineWidth = 9; g.strokeStyle = '#f4f1ea'; g.strokeRect(34 + i * 196, 40, 150, 146); }
-  g.save(); g.translate(180, h * 0.74); g.fillStyle = '#ffd23a'; for (let i = 0; i < 8; i++) { g.rotate(Math.PI / 4); g.beginPath(); g.moveTo(-12, 0); g.lineTo(0, -74); g.lineTo(12, 0); g.fill(); } g.beginPath(); g.arc(0, 0, 36, 0, 7); g.fill(); g.restore();
-  g.fillStyle = '#fff'; g.strokeStyle = INK; g.lineWidth = 14; g.font = signFont(92); g.strokeText('PILIPINAS', 300, h * 0.82); g.fillText('PILIPINAS', 300, h * 0.82);
-});
-const Jeepney = ({ spin }) => (<group>
-  <Box p={[-0.75, 1.32, 0]} s={[3.7, 1.52, 1.7]} c="#5f55c4" />{[-1, 1].map((k) => <Quad key={k} p={[-0.75, 1.32, k * 0.862]} s={[3.68, 1.5]} m={JEEP_SIDE()} r={[0, k > 0 ? 0 : Math.PI, 0]} />)}
-  <Box p={[-0.65, 2.16, 0]} s={[4.1, 0.16, 1.86]} c="#2a8fe0" /><Box p={[1.75, 0.98, 0]} s={[1.4, 0.74, 1.3]} c="#dfe3ec" /><Box p={[2.47, 0.95, 0]} s={[0.08, 0.7, 1.1]} c="#8f95a6" />{[-0.36, -0.18, 0, 0.18, 0.36].map((z) => <Box key={z} p={[2.52, 0.95, z]} s={[0.04, 0.56, 0.06]} c="#f4f6fa" />)}
-  <Box p={[1.13, 1.68, 0]} s={[0.07, 0.66, 1.5]} c="#a9dcf5" /><Box p={[1.2, 2.3, 0]} s={[0.12, 0.3, 1.5]} c="#ffd23a" /><Quad p={[1.27, 2.3, 0]} s={[1.46, 0.27]} m={board('BIYAHE', '#d8392e', '#ffe27a')} r={[0, Math.PI / 2, 0]} />
-  {[-0.55, 0.55].map((z) => <mesh key={z} geometry={G.ball} material={flat('#fff3c0')} position={[2.5, 1.2, z]} scale={0.24} />)}<Box p={[2.6, 0.5, 0]} s={[0.12, 0.16, 1.7]} c="#f4f6fa" />
-  {[-0.78, 0.78].map((z) => <Box key={z} p={[1.6, 0.92, z]} s={[1.05, 0.09, 0.3]} c="#e2322c" />)}{[-1.85, 1.6].map((x) => [-0.8, 0.8].map((z) => <Wheel key={x + '' + z} x={x} z={z} spin={spin} />))}
-</group>);
 /** Handa nang GLB: {root, wheels: [{node, r}], length, width, mixer}. Pinupuno ng loadModel sa index.jsx. */
 export const LOADED = new Map();
 const Model = ({ m, dist, t }) => {
@@ -241,12 +227,12 @@ const Model = ({ m, dist, t }) => {
 };
 /** Ang sasakyan ay dumarating sa unang segundo at humihinto sa likod ng mga tauhan; ang ibang model ay nakatayo lang. */
 const Ride = ({ kind, set, t }) => {
-  const m = LOADED.get(kind); if (!m && kind !== 'jeepney') return null;
-  const length = m?.length ?? 4.4; const depth = m?.width ?? 1.8; const small = length < 2.8; const moves = !m || m.wheels.length > 0;
+  const m = LOADED.get(kind); if (!m) return null;
+  const { length, width: depth } = m; const small = length < 2.8; const moves = m.wheels.length > 0;
   const u = 1 - Math.min(1, t / 1.3); const away = INSIDE.includes(set) || !moves ? 0 : u * u * u * 9; const back = -0.75 - depth / 2;
-  const spot = !moves ? [0.95, 0, back, 0] : set === 'highway' ? [1.1, 0, -2.2 - length / 2 - away * 1.6, -1.25] : INSIDE.includes(set) ? [1.05, 0, Math.max(-1.7, back - 0.2), 0.4]
-    : [(small ? 0.95 : 0.5) - away, 0, set === 'road' ? Math.min(-2.2, back - 0.4) : back - (small ? 0.1 : 0.35), small ? -0.2 : length > 5 ? -0.12 : -0.28];
-  return <group position={[spot[0], away > 0.01 ? 0.012 * Math.sin(t * 34) : 0, spot[2]]} rotation={[0, spot[3], 0]}>{m ? <Model m={m} dist={-away} t={t} /> : <Jeepney spin={away * 2.4} />}</group>;
+  const spot = !moves ? [0.95, 0, back, 0] : set === 'highway' ? [1.1 - Math.max(0, length - 5) * 0.3, 0, -2.2 - length / 2 - away * 1.6, -1.25] : INSIDE.includes(set) ? [1.05, 0, Math.max(-1.7, back - 0.2), 0.4]
+    : [(small ? 0.95 : Math.min(0.5, 2.3 - length / 2)) - away, 0, set === 'road' ? Math.min(-2.2, back - 0.4) : back - (small ? 0.1 : 0.35), small ? -0.2 : length > 5 ? -0.12 : -0.28];
+  return <group position={[spot[0], away > 0.01 ? 0.012 * Math.sin(t * 34) : 0, spot[2]]} rotation={[0, spot[3], 0]}><Model m={m} dist={-away} t={t} /></group>;
 };
 
 /* ---------- effect ---------- */

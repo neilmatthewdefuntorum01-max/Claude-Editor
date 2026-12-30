@@ -7,6 +7,7 @@ import { LOOKS, SK } from './kit/chars/charparts';
 import { Character, seq, setCharTint } from './kit/chars/rig';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { INSIDE, LOADED, World } from './world.jsx';
+import LIGHT_MAP from './light.jpg';
 
 const FOV = 38;
 const LIGHT = {
@@ -57,6 +58,7 @@ const people = (shot, t) => {
 
 /** Binubuksan ang GLB at inaayos: nasa lupa, nasa gitna, `size` metro ang pinakamahabang gilid, at nakahiwalay ang mga gulong. */
 export async function loadModel(id, data, { size, turn = 0 } = {}) {
+  getToon(); await lit;
   const gltf = await new GLTFLoader().parseAsync(data, '');
   const inner = new THREE.Group(); inner.add(gltf.scene); inner.rotation.y = (turn * Math.PI) / 180; const root = new THREE.Group(); root.add(inner); root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root); const s = box.getSize(new THREE.Vector3()); const long = Math.max(s.x, s.y, s.z);
@@ -67,8 +69,7 @@ export async function loadModel(id, data, { size, turn = 0 } = {}) {
     if (o.isLight || o.isCamera) o.visible = false;
     if (!o.isMesh) return;
     o.castShadow = o.receiveShadow = true; o.frustumCulled = !o.isSkinnedMesh;
-    // Walang environment map, kaya magiging itim ang purong metal.
-    for (const m of [o.material].flat()) if (m.isMeshStandardMaterial) { m.metalness = Math.min(m.metalness, 0.15); m.roughness = Math.max(m.roughness, 0.45); m.metalnessMap = null; m.side = THREE.DoubleSide; }
+    for (const m of [o.material].flat()) if (m.isMeshStandardMaterial) { m.metalness = Math.min(m.metalness, 0.15); m.roughness = Math.min(0.6, Math.max(m.roughness, 0.3)); m.metalnessMap = null; m.side = THREE.DoubleSide; m.envMap = light; shiny.push(m); }
   });
   root.updateMatrixWorld(true);
   const wheels = [];
@@ -78,16 +79,15 @@ export async function loadModel(id, data, { size, turn = 0 } = {}) {
   return { size: Math.round(long * k * 100) / 100 };
 }
 export const hasModel = (id) => LOADED.has(id);
-export function dropModel(id) {
-  LOADED.get(id)?.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [o.material].flat()) { m.map?.dispose(); m.dispose(); } } });
-  LOADED.delete(id);
-}
 
 let engine;
+// Ang ilaw at repleksiyon ng mga sasakyan ay ni-render sa Blender (tools/blender/light.py).
+let light = null; let lit; const shiny = []; const SHINE = { day: 0.75, sunset: 0.6, night: 0.22, rain: 0.45, inside: 0.4 };
 export function getToon() { return (engine ||= make()); }
 function make() {
   const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.12;
+  lit = new THREE.TextureLoader().loadAsync(LIGHT_MAP).then((map) => { map.mapping = THREE.EquirectangularReflectionMapping; map.colorSpace = THREE.SRGBColorSpace; const pm = new THREE.PMREMGenerator(gl); light = pm.fromEquirectangular(map).texture; map.dispose(); pm.dispose(); }).catch(() => {}); // kung hindi mabuksan, karaniwang ilaw lang
   const scene = new THREE.Scene(); const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 420); camera.layers.enableAll();
   const amb = new THREE.AmbientLight(); const hemi = new THREE.HemisphereLight(); const sun = new THREE.DirectionalLight(); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
   Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 0.5, far: 34 }); scene.add(amb, hemi, sun, sun.target); sun.target.position.set(0, 0, -1.5);
@@ -97,7 +97,7 @@ function make() {
   function pose(shot, t, seconds, aspect, picture) {
     const spots = SPOTS[shot.cast.length]; const heads = shot.cast.map((c, i) => headOf(c, spots[i]));
     const cam = cameraAt(picture ? shot : { ...shot, board: false }, heads, t, seconds, aspect);
-    const L = LIGHT[INSIDE.includes(shot.set) && shot.sky !== 'night' ? 'inside' : shot.set === 'space' ? 'night' : shot.sky];
+    const mode = INSIDE.includes(shot.set) && shot.sky !== 'night' ? 'inside' : shot.set === 'space' ? 'night' : shot.sky; const L = LIGHT[mode]; for (const m of shiny) m.envMapIntensity = SHINE[mode];
     amb.color.set(L.amb[0]); amb.intensity = L.amb[1]; hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2]; sun.color.set(L.sun[0]); sun.intensity = L.sun[1]; sun.position.set(...L.sun.slice(2));
     setCharTint(tint.set(L.tint)); v.set(...cam.pos); camera.position.copy(v); camera.aspect = aspect; camera.updateProjectionMatrix(); camera.lookAt(...cam.at);
     const yaw = Math.atan2(v.x, v.z);
