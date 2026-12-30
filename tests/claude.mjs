@@ -36,6 +36,19 @@ await ctx.addInitScript(() => {
   };
   sample.limits = async () => ({ webSearch: { maxSearches: 3 } });
   const tools = { sample, downloads: { save: async (f) => { saved.push([f.filename, f.data.size]); return { status: 'saved' }; } } };
+  // Kunwaring ElevenLabs: totoong WAV na dumaraan sa parehong pira-pirasong daan
+  const hz = 8000; const wav = (secs) => { const n = Math.round(hz * secs) * 2; const v = new DataView(new ArrayBuffer(44 + n)); [[0, 'RIFF'], [8, 'WAVE'], [12, 'fmt '], [36, 'data']].forEach(([o, t]) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)))); v.setUint32(4, 36 + n, true); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, hz, true); v.setUint32(28, hz * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); v.setUint32(40, n, true); for (let i = 0; i < n / 2; i++) v.setInt16(44 + i * 2, 9000 * Math.sin(i / 4), true); return String.fromCharCode(...new Uint8Array(v.buffer)); };
+  window.tools = []; let bin = ''; let made = 0;
+  tools.mcp = { callTool: async (server, tool, input) => {
+    window.tools.push({ server, tool, input });
+    if (window.mcpFail) throw window.mcpFail;
+    const payload = tool === 'creative_list_voices' ? { voices: [{ voice_id: 'v1', name: 'George <b>' }, { voice_id: 'v2', name: 'Luna' }] }
+      : tool === 'creative_generate_speech' ? (input.estimate_only ? { flow_id: 'f1', estimate: { credits: 41.5 } } : { flow_id: input.flow_id, results: [{ success: true, session_id: `s${++made}` }] })
+      : tool === 'creative_get_flow_run_status' ? { all_completed: true, has_failures: false, generations: [{ id: `g-${input.session_ids[0]}` }] }
+      : input.inputs ? (() => { const w = input.inputs.map((_, i) => wav(1.2 + i)); bin = w.join(''); return { status: 'done', exit_code: 0, session_id: 'box', stdout: `${w.map((x) => x.length).join('\n')}\n`, stderr: '' }; })()
+      : (() => { const [a, b] = [...input.command.matchAll(/tail -c \+(\d+) all\.bin \| head -c (\d+)/g)].map((m) => btoa(bin.slice(m[1] - 1, m[1] - 1 + Number(m[2])))); return { status: 'done', exit_code: 0, stdout: window.cutShort ? a.slice(0, 40) : a, stderr: b }; })();
+    return { payload };
+  } };
   window.claude = { use: async (n) => tools[n] || null };
 });
 const page = await ctx.newPage(); page.setDefaultTimeout(20000);
@@ -48,7 +61,9 @@ try {
   await page.evaluate(() => { window.failWith = { code: 'not_granted', message: 'x' }; }); await page.click('#brain-allow');
   await page.getByText('Claude needs your permission').waitFor(); await page.evaluate(() => { window.failWith = null; });
   await page.screenshot({ path: `${root}out/c-brain.png` });
-  await page.click('#brain-allow'); await page.waitForSelector('#brain:not([open])', { state: 'attached' }); assert.equal(await page.isVisible('#say'), true);
+  await page.click('#brain-allow'); await page.getByText('Claude is connected', { exact: true }).waitFor();
+  await page.evaluate(() => { window.mcpFail = { code: 'server_not_connected', message: 'x' }; }); await page.click('#eleven-allow'); await page.locator('#brain-msg', { hasText: "isn't connected" }).waitFor();
+  await page.evaluate(() => { window.mcpFail = null; }); await page.click('#eleven-allow'); await page.waitForSelector('#brain:not([open])', { state: 'attached' }); assert.equal(await page.isVisible('#say'), true);
   await page.click('#open-settings');
   assert.equal(await page.locator('#set-key').isVisible(), false, 'walang hinihinging API key');
   await page.locator('#settings button.wide').click();
@@ -67,6 +82,21 @@ try {
   await page.click('.tabs [data-v=video]');
   assert.equal(await page.locator('#title').inputValue(), 'The Jeepney');
   const box = await page.locator('#clock').boundingBox(); assert.ok(box.x + box.width <= 390, 'buo ang orasan');
+  // Boses ng ElevenLabs: presyo muna, bayad nang isang beses lang kahit pumalya ang paglipat
+  const paid = () => page.evaluate(() => window.tools.filter((t) => t.tool === 'creative_generate_speech' && !t.input.estimate_only).length);
+  const go = page.locator('#eleven-go');
+  assert.equal(await page.locator('#eleven-voice option').first().textContent(), 'George <b>');
+  await page.selectOption('#eleven-voice', 'v2'); assert.equal(await go.textContent(), 'Voice 2 scenes: check the price');
+  await go.click(); await page.getByText('Make the voice (about 42 credits)').waitFor(); assert.equal(await paid(), 0, 'libre ang presyo');
+  await page.locator('#eleven').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${root}out/c-voice.png` });
+  await page.evaluate(() => { window.cutShort = true; }); await go.click(); await page.locator('#eleven-msg', { hasText: "didn't arrive whole" }).waitFor(); await page.waitForFunction(() => document.getElementById('busy').hidden);
+  assert.equal(await go.textContent(), 'Add the finished voice'); assert.equal(await page.getByText('Remove voice').count(), 0);
+  await page.evaluate(() => { window.cutShort = false; }); await go.click(); await page.getByText('Every scene has a voice').waitFor();
+  assert.equal(await paid(), 2); assert.equal(await page.getByText('Remove voice').count(), 2);
+  assert.deepEqual(await page.locator('.scene .acts input[type=number]').evaluateAll((l) => l.map((x) => x.value)), ['1.5', '2.5'], 'sunod sa haba ng boses');
+  assert.ok(await page.evaluate(() => window.tools.every((t) => t.server === 'Elevenlabs MCP')));
+  await page.locator('textarea').first().fill('A new line.'); await page.locator('textarea').first().blur(); await page.getByText('Voice 1 scene: check the price').waitFor();
+  await page.locator('textarea').first().fill('Line 1 about the jeepney.'); await page.locator('textarea').first().blur(); await page.getByText('Every scene has a voice').waitFor();
   await page.screenshot({ path: `${root}out/c-video.png` });
   // Thumbnail ni Oreo at oras ng post ni Tofu
   await page.click('.tabs [data-v=publish]'); await page.locator('#cover-pic canvas').waitFor(); await page.getByText('Friday, 7 PM.').waitFor();

@@ -60,10 +60,16 @@
         <label>Music volume<input id="music-vol" type="range" min="0" max="1" step="0.05"></label>
       </div>
       <div class="chips"><label class="btn alt">Music<input id="music" type="file" accept="audio/*" hidden></label><button id="music-off" class="btn alt" hidden>Remove music</button><button id="fill" class="btn alt">Fill missing visuals</button></div>
+      <div id="eleven" class="card stack home">
+        <h3>ElevenLabs voice</h3>
+        <label id="eleven-voice-box" hidden>Narrator<select id="eleven-voice"></select></label>
+        <button id="eleven-go" class="btn wide">Connect ElevenLabs</button>
+        <p id="eleven-msg" class="hint" role="status"></p>
+      </div>
       <ol id="scenes" class="scenes"></ol>
       <button id="add-scene" class="btn alt wide">Add scene</button>
       <button id="export" class="btn wide">Export video</button>
-      <p id="export-note" class="hint">Exporting takes as long as the video. The file includes your recorded voice and music; the phone's own voice is for preview only.</p>
+      <p id="export-note" class="hint">Exporting takes as long as the video. The file includes your recorded or ElevenLabs voice and music; the phone's own voice is for preview only.</p>
     </div>
   </section>
 
@@ -103,10 +109,12 @@
   </section>
 
   <section id="v-connect" class="view" hidden>
-    <header class="top"><h2>Connect Claude</h2><p>Use your Claude subscription. No API key.</p></header>
+    <header class="top"><h2>Connect Claude and ElevenLabs</h2><p>Use your own accounts. No API keys.</p></header>
     <a id="plan" class="btn link" href="https://claude.ai/artifact/QsPU32j44XtX1KLLUw2wYF" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.800 10.200H12v3.900h5.600c-.5 2.600-2.700 4-5.600 4a6.100 6.100 0 0 1 0-12.200c1.500 0 2.900.5 3.900 1.500l2.900-2.900A10.100 10.100 0 1 0 12 22.100c5.800 0 9.900-4.100 9.900-9.900 0-.7 0-1.300-.1-2z"/></svg>Connect Claude with Google</a>
-    <p class="hint center">Needs a paid Claude plan (Pro or Max).</p>
-    <ol class="steps"><li>Tap the button. Claude opens.</li><li>If you aren't signed in, choose <b>Continue with Google</b>.</li><li>Pick the Gmail that has your Claude subscription, and allow access.</li><li>Your office opens there and works on your plan.</li></ol>
+    <p class="hint center">The brain. Needs a paid Claude plan (Pro or Max).</p>
+    <a id="plan-voice" class="btn link" href="https://claude.ai/artifact/QsPU32j44XtX1KLLUw2wYF#elevenlabs" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h3.500v18H7zm6.500 0H17v18h-3.500z"/></svg>Connect ElevenLabs with Google</a>
+    <p class="hint center">The voice. Works in your office on Claude and uses your ElevenLabs credits.</p>
+    <ol class="steps"><li>Tap the button. Claude opens.</li><li>If you aren't signed in, choose <b>Continue with Google</b>.</li><li>Pick the Gmail that has your Claude subscription, and allow access.</li><li>Your office opens there and works on your plan.</li><li>For the voice, tap <b>Connect ElevenLabs</b> there and choose Google again if it asks you to sign in.</li></ol>
   </section>
 </main>
 
@@ -130,9 +138,11 @@
 
 <dialog id="panel" class="panel" aria-labelledby="panel-title"></dialog>
 <dialog id="brain" class="home">
-  <h2>Claude is the brain of this office</h2>
-  <p>The six workers think with your own Claude account. Their work counts toward your plan, so you need a paid Claude plan (Pro or Max).</p>
+  <h2>Connect your office</h2>
+  <p><b>Claude</b> is the brain: the six workers think with your own account. Their work counts toward your plan, so you need a paid Claude plan (Pro or Max).</p>
   <button id="brain-allow" class="btn wide">Allow Claude</button>
+  <p><b>ElevenLabs</b> is the voice (optional). If it asks you to sign in, choose <b>Google</b> and pick your Gmail. No API key.</p>
+  <button id="eleven-allow" class="btn wide">Connect ElevenLabs</button>
   <p id="brain-msg" class="hint" role="status"></p>
   <button id="brain-later" class="ghost">Not now</button>
 </dialog>
@@ -141,6 +151,7 @@
     <h2>Settings</h2>
     <p class="hint away">Have a Claude plan? <a href="https://claude.ai/artifact/QsPU32j44XtX1KLLUw2wYF" target="_blank" rel="noopener">Connect Claude</a> on claude.ai, no API key needed.</p>
     <p class="hint home">Claude answers with the plan of the account signed in to claude.ai. No API key.</p>
+    <button id="open-brain" type="button" class="btn alt home">Claude and ElevenLabs</button>
     <div class="away stack">
     <label>Team brain<select id="set-ai"></select></label>
     <p class="hint"><span id="ai-note"></span> <a id="ai-keys" target="_blank" rel="noopener">Get a key</a></p>

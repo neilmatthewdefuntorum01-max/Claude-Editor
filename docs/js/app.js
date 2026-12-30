@@ -19,6 +19,7 @@ import { clearLog, readLog, setGrafana } from './log.js';
 import { loadProject, loadSettings, saveProject, saveSettings } from './store.js';
 import { countSnaps, listenForSnaps } from './snap.js';
 import * as voice from './voice.js';
+import * as eleven from './eleven.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -550,7 +551,7 @@ function render() {
   $('music-vol').value = project.musicVolume; $('music-off').hidden = !project.music;
   const flat = project.format === '2d';
   if (flat) ensureShots(project);
-  $('fill').hidden = !project.scenes.some((s) => needsMedia(project, s));
+  $('fill').hidden = !project.scenes.some((s) => needsMedia(project, s)); showEleven();
   $('scenes').replaceChildren(...project.scenes.map((s, i) => {
     const choose = () => { show('media'); setPick(i); if (s.query) { $('media-q').value = s.query; findMedia(s.query); } };
     const pic = el('button', { className: 'pick', ariaLabel: flat ? `Show scene ${i + 1}` : `Change the visual of scene ${i + 1}`, onclick: flat ? () => { pause(); const t = player.startOf(i) + Math.min(1.5, s.seconds / 2); player.draw(t); tick(t); $('screen').scrollIntoView({ block: 'center', behavior: 'smooth' }); } : choose });
@@ -559,7 +560,7 @@ function render() {
     if (!flat) pic.append(s.media ? el('span', { textContent: s.media.kind === 'video' ? 'Video' : 'Image' }) : 'Choose a visual');
     const edit = (key) => (e) => { s[key] = e.target.value; save(); player.draw(player.startOf(i) + 0.5); };
     const cap = el('input', { value: s.caption, placeholder: flat ? 'Short label at the top (up to 5 words)' : 'On-screen caption', ariaLabel: `Caption for scene ${i + 1}`, oninput: edit('caption') });
-    const nar = el('textarea', { value: s.narration, placeholder: 'What the narrator says', ariaLabel: `Narration for scene ${i + 1}`, oninput: edit('narration'), onchange: () => { if (!s.voice && s.narration) { s.seconds = readSeconds(s.narration); changed(); } } });
+    const nar = el('textarea', { value: s.narration, placeholder: 'What the narrator says', ariaLabel: `Narration for scene ${i + 1}`, oninput: edit('narration'), onchange: () => { if (!s.voice && s.narration) { s.seconds = readSeconds(s.narration); changed(); } else showEleven(); } });
     const secs = el('input', { type: 'number', min: 1, max: 60, step: 0.5, value: s.seconds, onchange: (e) => { s.seconds = Math.min(60, Math.max(1, Number(e.target.value) || 4)); changed(); } });
     const rec = el('button', { className: `btn ${recording?.scene === s ? 'rec' : 'alt'}`, textContent: recording?.scene === s ? 'Finish' : s.voice ? 'Voice: redo' : 'Record voice', onclick: () => toggleRecord(s) });
     const acts = el('div', { className: 'acts' }, el('label', {}, 'Seconds', secs), rec);
@@ -599,11 +600,68 @@ function shotEditor(s, i) {
   return box;
 }
 
+async function setVoice(scene, blob) { const d = await audioSeconds(blob); scene.voice = blob; scene.seconds = Math.max(1, Math.ceil((d + 0.3) * 2) / 2); }
+
+/* Boses ng ElevenLabs. Presyo muna, saka ang bayad na paggawa; may tala ang bawat linya para hindi magbayad nang dalawang beses. */
+let price = null; // {key, credits, flow}
+let voiceTrouble = '';
+const spoken = (s) => s.eleven?.text === s.narration.trim() && s.eleven.voice === settings.elevenVoice;
+const unvoiced = () => project.scenes.filter((s) => s.narration.trim() && (!s.voice || (s.eleven && !spoken(s))));
+const priceKey = () => JSON.stringify([settings.elevenVoice, ...unvoiced().filter((s) => !spoken(s)).map((s) => s.narration.trim())]);
+function showEleven() {
+  if (!HOME || !project) return;
+  const on = settings.elevenVoices.length > 0; const n = on ? unvoiced().length : 0;
+  $('eleven-voice-box').hidden = !on;
+  if ($('eleven-voice').options.length !== settings.elevenVoices.length) $('eleven-voice').replaceChildren(...settings.elevenVoices.map(([value, textContent]) => el('option', { value, textContent })));
+  $('eleven-voice').value = settings.elevenVoice;
+  const paid = on && unvoiced().some((s) => !spoken(s)); const ready = paid && price?.key === priceKey();
+  $('eleven-go').disabled = on && !n;
+  $('eleven-go').textContent = !on ? 'Connect ElevenLabs' : !n ? 'Every scene has a voice' : !paid ? 'Add the finished voice' : ready ? `Make the voice (about ${price.credits} credits)` : `Voice ${n} scene${n > 1 ? 's' : ''}: check the price`;
+  $('eleven-msg').textContent = voiceTrouble || (!on ? 'Real narration for your video, from your own ElevenLabs account. Sign in with Google; no API key.' : !n ? '' : !paid ? 'Already paid for. No new credits for the voice.' : ready ? 'Uses the credits in your ElevenLabs account. Tap to start.' : 'Checking the price is free.');
+}
+async function connectEleven() {
+  settings.elevenVoices = await eleven.voices();
+  if (!settings.elevenVoices.some(([id]) => id === settings.elevenVoice)) settings.elevenVoice = settings.elevenVoices[0][0];
+  saveSettings(settings); showEleven();
+}
+$('eleven-voice').onchange = () => { voiceTrouble = ''; settings.elevenVoice = $('eleven-voice').value; saveSettings(settings); showEleven(); };
+$('eleven-go').onclick = async () => {
+  if (job || recording) { toast('Finish the current work first.'); return; }
+  voiceTrouble = ''; const fail = (why) => { voiceTrouble = why; toast(why); showEleven(); };
+  if (!settings.elevenVoices.length) { await work('Waiting for your ElevenLabs permission…', connectEleven, fail); return; }
+  const p = project; const v = settings.elevenVoice; const list = unvoiced(); const key = priceKey();
+  const paid = list.filter((s) => !spoken(s));
+  if (paid.length && price?.key !== key) {
+    await work('Checking the price…', async () => { price = { key, ...await eleven.quote(paid.map((s) => s.narration.trim()), v) }; }, fail);
+    showEleven(); return;
+  }
+  pause();
+  await work('Cloudy: Making the ElevenLabs voice…', async (signal) => {
+    say('cloud', 'Making the voice…', 'work');
+    let flow = list.find(spoken)?.eleven.flow || price?.flow;
+    for (const [i, s] of list.entries()) {
+      if (!spoken(s)) {
+        const text = s.narration.trim();
+        s.eleven = { text, voice: v, ...await eleven.speakLine(text, v, flow, signal) }; flow ||= s.eleven.flow;
+        await saveProject(p).catch(() => {}); // bayad na ito: tandaan kahit magsara ang page
+      }
+      $('busy-bar').value = 0.3 * (i + 1) / list.length;
+    }
+    for (const s of list) if (!s.eleven.id) try { s.eleven.id = await eleven.lineReady(s.eleven, signal); } catch (e) { if (e.failed) s.eleven = null; throw e; }
+    $('busy-bar').value = 0.4;
+    const blobs = await eleven.fetchLines(flow, list.map((s) => s.eleven.id), signal, (x) => { $('busy-bar').value = 0.4 + 0.6 * x; });
+    for (const [i, s] of list.entries()) await setVoice(s, blobs[i]);
+    toast('The ElevenLabs voice is in your video.');
+  }, fail);
+  price = null;
+  if (project === p) await changed(); else saveProject(project).catch(() => {});
+};
+
 async function toggleRecord(scene) {
   if (recording) {
     const r = recording; recording = null; setTimeout(minding, 1500);
     const blob = await r.handle.stop();
-    try { const d = await audioSeconds(blob); r.scene.voice = blob; r.scene.seconds = Math.max(1, Math.ceil((d + 0.3) * 2) / 2); } catch { toast('That recording is too short. Try again.'); }
+    try { await setVoice(r.scene, blob); r.scene.eleven = null; } catch { toast('That recording is too short. Try again.'); }
     changed(); return;
   }
   pause();
@@ -894,10 +952,25 @@ async function backFromLogin() {
 $('brain-later').onclick = () => $('brain').close();
 $('brain-allow').onclick = async () => {
   $('brain-allow').disabled = true; $('brain-msg').textContent = 'Waiting for your permission…';
-  try { await allowClaude(); settings.brainOk = true; saveSettings(settings); $('brain').close(); toast('Claude is connected. Tell Sachi what to make.'); office.chat(true); }
-  catch (e) { $('brain-msg').textContent = e.message; } finally { $('brain-allow').disabled = false; }
+  try { await allowClaude(); settings.brainOk = true; saveSettings(settings); $('brain-msg').textContent = ''; toast('Claude is connected. Tell Sachi what to make.'); office.chat(true); connected(); }
+  catch (e) { $('brain-msg').textContent = e.message; $('brain-allow').disabled = false; }
 };
-if (HOME) ready().then((ok) => { if (ok) { if (!settings.brainOk) $('brain').showModal(); } else bubble('sachi', "Claude isn't available here. Open this page in claude.ai while signed in.", { warn: true }); });
+$('eleven-allow').onclick = async () => {
+  $('eleven-allow').disabled = true; $('brain-msg').textContent = 'Waiting for your ElevenLabs permission…';
+  try { await connectEleven(); $('brain-msg').textContent = ''; toast('ElevenLabs is connected. Add the voice in the Video tab.'); connected(); }
+  catch (e) { $('brain-msg').textContent = e.message; $('eleven-allow').disabled = false; }
+};
+/** Isinasara ang dialog kapag parehong konektado. */
+function connected() {
+  const mind = Boolean(settings.brainOk); const sound = settings.elevenVoices.length > 0;
+  $('brain-allow').disabled = mind; $('brain-allow').textContent = mind ? 'Claude is connected' : 'Allow Claude';
+  $('eleven-allow').disabled = false; $('eleven-allow').textContent = sound ? 'Reconnect ElevenLabs' : 'Connect ElevenLabs';
+  $('brain-later').textContent = mind ? 'Start' : 'Not now';
+  if (mind && sound) $('brain').close();
+}
+const openBrain = () => { connected(); $('brain-msg').textContent = ''; if (!$('brain').open) $('brain').showModal(); };
+$('open-brain').onclick = () => { $('settings').close(); openBrain(); };
+if (HOME) ready().then((ok) => { if (ok) { if (!settings.brainOk || location.hash === '#elevenlabs') openBrain(); } else bubble('sachi', "Claude isn't available here. Open this page in claude.ai while signed in.", { warn: true }); });
 bubble('sachi', 'Hi! Say or type a title or topic, like “Make a video about Mayon Volcano.” Snap once to send us to our desks and start what you typed. Snap twice for a break.');
 loadProject().then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {}).finally(wakeDesk);
 render();

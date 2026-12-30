@@ -72,7 +72,9 @@ Videos are animated shorts by default: flat 2D characters in a 3D world, with wo
 
 **Connect → Connect Claude** opens the office on claude.ai, where Claude answers with the plan of the signed-in account. On the claude.ai sign-in page, choose Google and pick your account. Anthropic doesn't let other apps offer claude.ai sign-in themselves, so this runs on claude.ai instead of inside the app.
 
-That edition makes 2D animations and can search the web for facts, but can't download pictures or connect social accounts. Voice and finger snaps need a browser, not the Claude app. The page in `docs/index.html` is private to its owner: to use your own copy, run `node tools/claude/build.mjs`, publish `out/claude` as an artifact with the `sample` (web search), `speech`, `microphone` and `downloads` capabilities, and put its link in `docs/index.html`.
+**Voice:** in that edition, **Connect ElevenLabs** uses the ElevenLabs connector of the same claude.ai account, so there is no API key: sign in to ElevenLabs with Google when it asks. In the Video tab, pick a narrator, check the price (free), then tap again to make the voice. It uses your ElevenLabs credits. A claude.ai page can't download from other sites, so `docs/js/eleven.js` has the ElevenLabs sandbox hand the audio over in small pieces.
+
+That edition makes 2D animations and can search the web for facts, but can't download pictures or connect social accounts. Voice and finger snaps need a browser, not the Claude app. The page in `docs/index.html` is private to its owner: to use your own copy, run `node tools/claude/build.mjs`, publish `out/claude` as an artifact with the `sample` (web search), `speech`, `microphone`, `downloads` and `mcp` (server `Elevenlabs MCP`, the tools named in `docs/js/eleven.js`) capabilities, and put its link in `docs/index.html`.
 
 ## Finger snaps
 
