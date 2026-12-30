@@ -134,3 +134,5 @@ summary{min-height:44px;font-weight:700;cursor:pointer}
 .plan span{font-size:14px;color:#dccff0}
 [data-home=claude] .away,html:not([data-home]) .home{display:none!important}
 [data-home=claude] .tabs{grid-template-columns:repeat(4,1fr)}
+
+#post-form{gap:14px}#post-result{list-style:none;margin:12px 0 0;padding:0}#post-result .on{color:#1c7a3d}#post-result .bad{color:#b3261e}

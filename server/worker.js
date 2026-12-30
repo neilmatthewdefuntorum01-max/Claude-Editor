@@ -3,21 +3,92 @@ import { timingSafeEqual } from 'node:crypto';
 import { Composio } from '@composio/core';
 
 export const APPS = ['youtube', 'facebook', 'instagram', 'tiktok'];
+// Tool at bersyon bawat app (docs.composio.dev/toolkits). Naka-pin para hindi biglang magbago ang mga parameter.
+const POST = {
+  youtube: { tool: 'YOUTUBE_UPLOAD_VIDEO', version: '20261221_00' },
+  facebook: { tool: 'FACEBOOK_CREATE_VIDEO_POST', version: '20261228_00' },
+  instagram: { tool: 'INSTAGRAM_POST_IG_USER_MEDIA', version: '20261225_00' },
+  tiktok: { tool: 'TIKTOK_UPLOAD_VIDEO', version: '20261228_00' },
+};
+const VIDEO = ['video/mp4', 'video/webm'];
+const MAX = 95e6; // 100 MB ang hangganan ng Cloudflare Free sa isang request
 const USER = 'ai-office-owner'; // iisang may-ari bawat deployment
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 const digest = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 
-const makeClient = (env) => new Composio({ apiKey: env.COMPOSIO_API_KEY, allowTracking: false, disableVersionCheck: true });
+class PostError extends Error {}
+/** Hinahanap ang unang halaga ng key saanman sa sagot; iba-iba ang balot ng bawat tool. */
+const dig = (x, key) => {
+  if (!x || typeof x !== 'object') return undefined;
+  if (x[key] != null && typeof x[key] !== 'object') return String(x[key]);
+  for (const v of Object.values(x)) { const r = dig(v, key); if (r) return r; }
+  return undefined;
+};
+const text = (v, max) => String(v ?? '').trim().slice(0, max);
 
-export async function handle(request, env, client = makeClient) {
-  const { pathname, origin } = new URL(request.url);
+/** Ina-upload ang video sa storage ng Composio. Dumadaan lang dito, hindi iniipon sa memory. */
+async function stage(composio, app, request, query, send) {
+  const size = Number(request.headers.get('content-length')); const mimetype = (request.headers.get('content-type') || '').split(';')[0];
+  const md5 = query.get('md5') || '';
+  if (!VIDEO.includes(mimetype) || !/^[0-9a-f]{32}$/.test(md5) || !(size > 0)) throw new PostError('Send an MP4 or WebM video.');
+  if (size > MAX) throw new PostError('That video is too large to post from here. Keep it under 95 MB.');
+  const name = `video.${mimetype.slice(6)}`;
+  const spot = await composio.getClient().files.createPresignedURL({ filename: name, mimetype, md5, tool_slug: POST[app].tool, toolkit_slug: app });
+  const headers = { 'content-type': mimetype };
+  if (spot.metadata?.storage_backend === 'azure_blob_storage') headers['x-ms-blob-type'] = 'BlockBlob';
+  const body = globalThis.FixedLengthStream ? request.body.pipeThrough(new FixedLengthStream(size)) : request.body;
+  const r = await send(spot.new_presigned_url, { method: 'PUT', body, headers, duplex: 'half' });
+  if (!r.ok) throw new PostError("Composio's storage didn't accept the video. Try again.");
+  return { name, mimetype, s3key: spot.key };
+}
+
+async function publish(app, d, run) {
+  const { tool } = POST[app]; const file = { name: text(d.file?.name, 60), mimetype: text(d.file?.mimetype, 40), s3key: text(d.file?.s3key, 500) };
+  if (!file.s3key || !VIDEO.includes(file.mimetype)) throw new PostError('Upload the video first.');
+  const title = text(d.title, 100).replace(/[<>]/g, ''); const description = text(d.description, 4900);
+  if (app === 'youtube') {
+    if (!title) throw new PostError('YouTube needs a title.');
+    if (!['public', 'unlisted', 'private'].includes(d.privacy)) throw new PostError('Choose who can see the YouTube video.');
+    const tags = (Array.isArray(d.tags) ? d.tags : []).slice(0, 15).map((t) => text(t, 30).replace(/^#/, '')).filter(Boolean);
+    await run(tool, { title, description: description.replace(/[<>]/g, ''), tags, categoryId: '22', privacyStatus: d.privacy, videoFilePath: file });
+    return `Uploaded as ${d.privacy}.`;
+  }
+  if (app === 'facebook') {
+    if (!/^\d{3,30}$/.test(d.page || '')) throw new PostError('Choose a Facebook Page.');
+    await run(tool, { page_id: d.page, title, description, video: file, published: true });
+    return 'Posted to your Page.';
+  }
+  if (app === 'instagram') {
+    if (file.mimetype !== 'video/mp4') throw new PostError('Instagram needs an MP4 video. Export it again on a phone or browser that saves MP4.');
+    const me = await run('INSTAGRAM_GET_USER_INFO', { ig_user_id: 'me', fields: 'id,user_id,username' }); const id = dig(me, 'user_id') || dig(me, 'id');
+    if (!id) throw new PostError("Instagram didn't return your account. Reconnect it and try again.");
+    // Ayon sa docs ng Composio, %23 ang isusulat para sa # sa caption.
+    const box = dig(await run(tool, { ig_user_id: id, media_type: 'REELS', caption: text(description, 2200).replaceAll('#', '%23'), video_file: file, share_to_feed: true }), 'id');
+    if (!box) throw new PostError("Instagram didn't accept the video. Try again.");
+    await run('INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH', { ig_user_id: id, creation_id: box, max_wait_seconds: 90 });
+    return 'Posted as a Reel.';
+  }
+  // Sa inbox lang: sa mismong TikTok pinipili ng user ang caption at kung sino ang makakakita.
+  await run(tool, { file_to_upload: file, publish: false });
+  return 'Sent to your TikTok inbox. Open TikTok to add the caption and post it.';
+}
+
+const makeClient = (env) => {
+  const composio = new Composio({ apiKey: env.COMPOSIO_API_KEY, allowTracking: false, disableVersionCheck: true });
+  composio.getClient().timeout = 170000; // 60 segundo ang default; mas matagal ang pagproseso ng video
+  return composio;
+};
+
+export async function handle(request, env, client = makeClient, send = fetch) {
+  const { pathname, origin, searchParams } = new URL(request.url);
   if (!env.COMPOSIO_API_KEY || (env.OFFICE_PASSWORD || '').length < 12) {
     return json({ error: 'Server setup is incomplete: set COMPOSIO_API_KEY and OFFICE_PASSWORD (12 characters or more).' }, 503);
   }
   if (!timingSafeEqual(await digest(request.headers.get('x-office-pass') || ''), await digest(encodeURIComponent(env.OFFICE_PASSWORD)))) {
     return json({ error: 'Wrong office password.' }, 401);
   }
+  let posting = false;
   try {
     const composio = client(env);
     const list = async (apps) => {
@@ -39,9 +110,28 @@ export async function handle(request, env, client = makeClient) {
       })));
     }
 
-    const [, app, action] = pathname.match(/^\/api\/accounts\/([a-z]+)(?:\/(connect))?$/) || [];
+    const [, app, action] = pathname.match(/^\/api\/accounts\/([a-z]+)(?:\/(connect|file|post|pages))?$/) || [];
     if (!APPS.includes(app)) return json({ error: 'Not found.' }, 404);
-    if (request.method === 'POST' && action) {
+    const run = async (tool, args) => {
+      const account = (await list([app])).find((a) => a.status === 'ACTIVE');
+      if (!account) throw new PostError('Connect this account first.');
+      const r = await composio.tools.execute(tool, { userId: USER, connectedAccountId: account.id, version: POST[app].version, arguments: args });
+      // Walang mahahabang token sa mensahe na ibinabalik.
+      if (!r.successful) throw new PostError(`It wasn't accepted: ${text(typeof r.error === 'string' ? r.error : JSON.stringify(r.error ?? ''), 300).replace(/[\w.-]{40,}/g, '…') || 'no reason given'}`);
+      return r.data;
+    };
+    if (request.method === 'GET' && action === 'pages' && app === 'facebook') {
+      const d = await run('FACEBOOK_LIST_MANAGED_PAGES', { fields: 'id,name', limit: 50 }); const pages = [];
+      (function walk(x) { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { if (x.id && x.name) pages.push({ id: String(x.id), name: String(x.name) }); else Object.values(x).forEach(walk); } })(d);
+      return json(pages); // id at pangalan lang; hindi inilalabas ang token ng Page
+    }
+    if (request.method === 'POST' && action === 'file') return json(await stage(composio, app, request, searchParams, send));
+    if (request.method === 'POST' && action === 'post') {
+      const d = await request.json().catch(() => ({}));
+      posting = true;
+      return json({ ok: true, note: await publish(app, d, run) });
+    }
+    if (request.method === 'POST' && action === 'connect') {
       const session = await composio.create(USER, { toolkits: [app] });
       const { redirectUrl } = await session.authorize(app, { callbackUrl: `${origin}/?connect=${app}` });
       return json({ url: redirectUrl });
@@ -52,10 +142,13 @@ export async function handle(request, env, client = makeClient) {
     }
     return json({ error: 'Method not allowed.' }, 405);
   } catch (e) {
+    if (e instanceof PostError) return json({ error: e.message }, 422);
     const status = e.status ?? e.statusCode ?? e.cause?.status;
     console.error('composio', status, e.name); // walang detalye ng account sa log
     if (status === 401 || status === 403) return json({ error: "Composio rejected the server's COMPOSIO_API_KEY." }, 502);
     if (status === 429) return json({ error: 'Composio is busy. Try again later.' }, 503);
+    // Puwedeng natuloy ang post kahit naputol ang sagot.
+    if (posting) return json({ error: 'No clear answer came back. Check the account first; the video may already be there.' }, 502);
     return json({ error: "Composio couldn't finish that. Try again." }, 502);
   }
 }

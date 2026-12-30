@@ -14,16 +14,16 @@ A phone app with five AI agents in a living office. Say a title or topic and the
 
 The microphone needs HTTPS. Pick one:
 
-**A. Cloudflare (free, needed for the Connect tab)**
+**A. Cloudflare (free, needed to connect and post to social media)**
 
 1. Create a project and API key at [dashboard.composio.dev](https://dashboard.composio.dev).
 2. In the [Cloudflare dashboard](https://dash.cloudflare.com): **Workers & Pages → Create application → GitHub**, choose this repo, keep the name `ai-office`, then **Save and Deploy**. If the app is on a branch other than the default, set it as the production branch in the Worker's **Settings → Build**.
 3. In that Worker: **Settings → Variables and Secrets**. Add two values of type **Secret**, then deploy:
    - `COMPOSIO_API_KEY`: the key from step 1
    - `OFFICE_PASSWORD`: a password you make up, 12 characters or more
-4. Open the `workers.dev` link on your phone. In the **Connect** tab, enter the office password and tap **Connect**.
+4. Open the `workers.dev` link on your phone. In the **Publish** tab, enter the office password and tap **Connect**.
 
-**B. GitHub Pages (everything except Connect)**
+**B. GitHub Pages (everything except social media posting)**
 
 **Settings → Pages → Deploy from a branch**, choose the branch and the **/docs** folder.
 
@@ -84,7 +84,12 @@ A free [Pexels](https://www.pexels.com/api/) key adds more stock media. **Test k
 
 - **Facebook:** Pages only, not personal profiles.
 - **Instagram:** Business or Creator accounts only.
-- The tab connects, checks and disconnects accounts. Posting still goes through the phone's share sheet.
+- **YouTube:** you choose Private, Unlisted or Public each time; Private is the default.
+- **TikTok:** the video goes to your TikTok inbox, where you add the caption and post it.
+
+In the **Publish** tab, connect your accounts, export the video, choose where it goes and tap **Post**. Nothing is posted until you confirm. The limit is 95 MB per video, and Instagram needs MP4. The phone's share sheet still works too.
+
+The Composio tool versions are pinned in `server/worker.js`. `node tests/worker.mjs` checks the Worker against a fake Composio.
 
 ## API logs in Grafana
 

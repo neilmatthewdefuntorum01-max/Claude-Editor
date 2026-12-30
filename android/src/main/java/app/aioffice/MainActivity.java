@@ -32,6 +32,9 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -120,7 +123,7 @@ public class MainActivity extends Activity {
             Uri u = r.getUrl();
             if (!HOST.equals(u.getHost())) return null;
             String path = u.getPath() == null ? "/" : u.getPath();
-            if (path.startsWith("/api/")) return server(r, path);
+            if (path.startsWith("/api/")) return server(r, u.getEncodedQuery() == null ? path : path + "?" + u.getEncodedQuery());
             String file = path.equals("/") ? "index.html" : path.substring(1);
             try {
                 return reply(200, type(file), getAssets().open(file));
@@ -164,7 +167,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** The Connect tab talks to the owner's own server. These requests have no body. */
+    /** The publishing desk talks to the owner's own server. WebView hides request bodies, so the page hands them over first (bodyStart). */
     private WebResourceResponse server(WebResourceRequest r, String path) {
         String base = getPreferences(MODE_PRIVATE).getString("server", "");
         if (base.isEmpty()) return reply(404, "text/plain", new ByteArrayInputStream(new byte[0]));
@@ -173,9 +176,20 @@ public class MainActivity extends Activity {
             c.setRequestMethod(r.getMethod());
             c.setInstanceFollowRedirects(false); // the password goes to this server only
             c.setConnectTimeout(15000);
-            c.setReadTimeout(45000);
+            c.setReadTimeout(180000); // Instagram takes a minute or two
             for (Map.Entry<String, String> h : r.getRequestHeaders().entrySet()) {
                 if (h.getKey().equalsIgnoreCase("x-office-pass")) c.setRequestProperty("x-office-pass", h.getValue());
+            }
+            String type0 = header(r, "content-type");
+            if (header(r, "x-body") != null && type0 != null) {
+                File f = bodyFile();
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", type0);
+                c.setFixedLengthStreamingMode(f.length());
+                try (InputStream in = new FileInputStream(f); OutputStream o = c.getOutputStream()) {
+                    byte[] b = new byte[65536];
+                    for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
+                } finally { f.delete(); }
             }
             int status = c.getResponseCode();
             if (status >= 300 && status < 400) return reply(404, "text/plain", new ByteArrayInputStream(new byte[0]));
@@ -185,6 +199,13 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return reply(502, "application/json", new ByteArrayInputStream("{\"error\":\"Couldn't reach your server. Check the address and your internet.\"}".getBytes()));
         }
+    }
+
+    private File bodyFile() { return new File(getCacheDir(), "request-body"); }
+
+    private static String header(WebResourceRequest r, String name) {
+        for (Map.Entry<String, String> h : r.getRequestHeaders().entrySet()) if (h.getKey().equalsIgnoreCase(name)) return h.getValue();
+        return null;
     }
 
     // ---------- Microphone and files ----------
@@ -321,6 +342,14 @@ public class MainActivity extends Activity {
         }
 
         // The video arrives in pieces and goes straight to the gallery. Each returns "" or an error.
+        @JavascriptInterface public String bodyStart() {
+            File f = bodyFile();
+            return !f.exists() || f.delete() ? "" : "Couldn't prepare the video.";
+        }
+        @JavascriptInterface public String bodyPart(String base64) {
+            try (OutputStream o = new FileOutputStream(bodyFile(), true)) { o.write(Base64.decode(base64, Base64.DEFAULT)); return ""; }
+            catch (Exception e) { return "Couldn't prepare the video. The phone may be out of space."; }
+        }
         @JavascriptInterface public String saveStart(String name, String type) {
             saveCancel();
             ContentValues v = new ContentValues();

@@ -10,7 +10,7 @@ import { explain, keyOf, modelOf, PROVIDERS, testKey } from './ai.js';
 import { MODELS } from './claude.js';
 import { audioSeconds, Player, toon } from './editor.js';
 import { download, PLATFORMS, searchMedia } from './media.js';
-import { ACCOUNTS, api, ConnectError } from './connect.js';
+import { ACCOUNTS, api, ConnectError, postVideo } from './connect.js';
 import { clearLog, readLog, setGrafana } from './log.js';
 import { loadProject, loadSettings, saveProject, saveSettings } from './store.js';
 import { listenForSnaps } from './snap.js';
@@ -65,7 +65,7 @@ function show(view) {
   for (const b of document.querySelectorAll('.tabs [data-v]')) b.dataset.v === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   if (view !== 'video') pause();
   if (view !== 'media') setPick(-1);
-  return view === 'connect' ? loadAccounts() : null;
+  return view === 'publish' && !HOME ? loadAccounts() : null;
 }
 document.querySelector('.tabs').onclick = (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) show(v); };
 
@@ -157,6 +157,7 @@ async function command(text) {
       return 'The script is updated. Check the Video tab.';
     }
     case 'publish':
+      if (project.pack && /\b(?:i-?)?(?:post|publish)\b/i.test(text)) { show('publish'); return reply2(HOME ? 'Your title and caption are ready to paste.' : 'Choose the accounts at my desk, then tap Post.'); }
       reply("Okay, Oreo's on it.");
       await makePack();
       return 'Captions and hashtags are ready.';
@@ -330,7 +331,10 @@ async function refresh() {
   $('seek').max = player.duration; tick(Math.min(player.t, player.duration));
   for (const [i, why] of bad) toast(`Scene ${i + 1}: ${why}`);
 }
-async function changed() { pause(); render(); save(); await refresh(); }
+let finished = null; // {blob, name}: ang huling na-export
+let linked = []; // mga nakakonektang account
+let pages = null; // mga Facebook Page
+async function changed() { pause(); finished = null; $('export-note').textContent = ''; render(); save(); await refresh(); }
 function tick(t) { $('seek').value = t; $('clock').textContent = `${clock(t)} / ${clock(player.duration)}`; }
 
 function render() {
@@ -430,7 +434,6 @@ $('music').onchange = (e) => { const f = e.target.files[0]; e.target.value = '';
 $('music-off').onclick = () => { project.music = null; changed(); };
 $('fill').onclick = async () => { await work('', () => visuals(cfg(), project, say)); changed(); };
 
-let finished = null; // {blob, name}
 $('export').onclick = async () => {
   if (recording) return toast('Finish the recording first.');
   pause();
@@ -440,6 +443,7 @@ $('export').onclick = async () => {
   finished = { blob, name: `${project.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 50) || 'video'}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}` };
   $('export-note').replaceChildren(`Ready: ${finished.name} (${(blob.size / 1e6).toFixed(1)} MB) `, el('button', { id: 'save-file', className: 'btn wide', textContent: 'Save or share', onclick: saveFile }));
   $('save-file').scrollIntoView({ block: 'center' });
+  renderPost();
 };
 const saveFile = () => saveOut(finished.blob, finished.name);
 async function saveOut(blob, name) {
@@ -461,9 +465,10 @@ async function copy(text) {
 async function makePack() {
   const pack = await work('', () => marketing(cfg(), project, say));
   if (pack) project.pack = pack;
-  await changed(); show('publish');
+  render(); save(); await refresh(); show('publish'); // hindi nagbago ang video, kaya hindi kailangang i-export ulit
 }
 function renderPack() {
+  renderPost();
   const any = Boolean(project?.scenes.length);
   const p = project?.pack;
   if (!any || !p) {
@@ -556,10 +561,70 @@ async function loadAccounts() {
     const state = await api(settings.officePass);
     $('accounts').replaceChildren(...Object.entries(ACCOUNTS).map(([id, a]) => accountRow(id, a, state[id])));
     $('accounts').hidden = false;
+    linked = Object.keys(ACCOUNTS).filter((id) => state[id] === 'connected');
+    renderPost();
     $('connect-msg').textContent = '';
     return state;
   } catch (e) { connectError(e); return null; }
 }
+
+/* Pag-post: hiwalay ang bawat account para hindi madamay ang iba kapag may pumalya. */
+function renderPost() {
+  const ready = Boolean(project?.scenes.length) && linked.length > 0;
+  $('post').hidden = !ready;
+  if (!ready) return;
+  $('post-export').hidden = Boolean(finished); $('post-form').hidden = !finished;
+  $('post-file').textContent = finished ? `${finished.name} (${(finished.blob.size / 1e6).toFixed(1)} MB)` : 'Export the video first. After you change it, export it again.';
+  if (!finished) return;
+  const p = project.pack; const credits = creditsText(project, MODELS_3D);
+  if (finished.draft !== p) { // huwag burahin ang binago ng user hangga't hindi bago ang pack
+    finished.draft = p;
+    $('post-title').value = p?.titles[0] || project.title;
+    $('post-text').value = [p?.description, p?.hashtags.join(' '), credits].filter(Boolean).join('\n\n');
+  }
+  finished.sent ||= {};
+  const picked = new Set([...$('post-to').querySelectorAll('input:checked')].map((x) => x.value));
+  $('post-to').replaceChildren(...linked.map((id) => {
+    const box = el('input', { type: 'checkbox', value: id, checked: picked.has(id) && !finished.sent[id], disabled: Boolean(finished.sent[id]) });
+    return el('label', { className: 'check' }, box, `${ACCOUNTS[id].label}${finished.sent[id] ? ' (done)' : ''}`);
+  }));
+  pickPlaces();
+}
+const chosen = () => [...$('post-to').querySelectorAll('input:checked')].map((x) => x.value);
+async function pickPlaces() {
+  const to = chosen();
+  $('post-privacy-box').hidden = !to.includes('youtube'); $('post-page-box').hidden = !to.includes('facebook'); $('post-go').disabled = !to.length;
+  if (!to.includes('facebook') || pages) return;
+  try {
+    pages = await api(settings.officePass, '/facebook/pages');
+    $('post-page').replaceChildren(...pages.map((x) => el('option', { value: x.id, textContent: x.name })));
+    if (!pages.length) toast("That Facebook account doesn't manage a Page.");
+  } catch (e) { pages = null; if (!(e instanceof ConnectError)) throw e; toast(e.message); }
+}
+$('post-to').onchange = pickPlaces;
+$('post-export').onclick = async () => { show('video'); await $('export').onclick(); if (finished) show('publish'); };
+$('post').onsubmit = async (e) => {
+  e.preventDefault();
+  const to = chosen(); const video = finished;
+  if (job || !video || !to.length) return;
+  if (to.includes('facebook') && !$('post-page').value) return toast('Choose a Facebook Page.');
+  const where = to.map((id) => `${ACCOUNTS[id].label}${id === 'youtube' ? ` (${$('post-privacy').value})` : id === 'facebook' ? ` (${$('post-page').selectedOptions[0].textContent})` : id === 'tiktok' ? ' (your inbox)' : ' (public Reel)'}`);
+  if (!confirm(`Post “${$('post-title').value || video.name}” to:\n${where.join('\n')}`)) return;
+  const details = { title: $('post-title').value, description: $('post-text').value, tags: project.pack?.hashtags || [], privacy: $('post-privacy').value, page: $('post-page').value };
+  $('post-result').replaceChildren();
+  await work('Oreo: Posting your video. Please stay on this screen.', async (signal) => {
+    for (const id of to) {
+      if (signal.aborted) break; // natatapos muna ang kasalukuyang account
+      say('oreo', `Posting to ${ACCOUNTS[id].label}…`, 'work');
+      let line;
+      try { line = await postVideo(settings.officePass, id, video.blob, details); video.sent[id] = true; } catch (err) { if (!(err instanceof ConnectError)) throw err; line = err.message; }
+      $('post-result').append(el('li', { textContent: `${ACCOUNTS[id].label}: ${line}`, className: video.sent[id] ? 'on' : 'bad' }));
+    }
+    const ok = to.filter((id) => video.sent[id]).length;
+    say('oreo', ok === to.length ? 'Done. Your video is on its way.' : `${ok} of ${to.length} worked. The details are at my desk.`, ok === to.length ? 'done' : 'warn');
+  });
+  renderPost();
+};
 function accountRow(id, a, status) {
   const on = status === 'connected';
   const btn = el('button', { className: `btn${on ? ' alt' : ''}`, textContent: on ? 'Disconnect' : 'Connect', ariaLabel: `${on ? 'Disconnect' : 'Connect'} ${a.label}` });
@@ -567,7 +632,7 @@ function accountRow(id, a, status) {
     if (on && !confirm(`Disconnect ${a.label}?`)) return;
     btn.disabled = true;
     try {
-      if (on) { await api(settings.officePass, `/${id}`, 'DELETE'); await loadAccounts(); return; }
+      if (on) { await api(settings.officePass, `/${id}`, 'DELETE'); pages = null; await loadAccounts(); return; }
       const { url } = await api(settings.officePass, `/${id}/connect`, 'POST');
       if (!url?.startsWith('https://')) throw new ConnectError("Composio didn't return a login link.");
       btn.disabled = !phoneApp;
@@ -590,14 +655,14 @@ $('pass-form').onsubmit = (e) => {
   settings.officePass = $('office-pass').value; $('office-pass').value = '';
   saveSettings(settings); loadAccounts();
 };
-window.addEventListener('pageshow', (e) => { if (e.persisted && !$('v-connect').hidden) loadAccounts(); });
+window.addEventListener('pageshow', (e) => { if (e.persisted && !$('v-publish').hidden) loadAccounts(); });
 // Sa APK, sa browser nagla-log in; pagbalik sa app, tingnan ulit.
-if (phoneApp) document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('v-connect').hidden) loadAccounts(); });
+if (phoneApp) document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('v-publish').hidden) loadAccounts(); });
 async function backFromLogin() {
   const id = new URLSearchParams(location.search).get('connect');
   if (!Object.hasOwn(ACCOUNTS, id || '')) return;
   window.history.replaceState(null, '', location.pathname);
-  const state = await show('connect'); // ang server ang tinatanong, hindi ang laman ng link
+  const state = await show('publish'); // ang server ang tinatanong, hindi ang laman ng link
   if (state) toast(state[id] === 'connected' ? `${ACCOUNTS[id].label} is connected.` : `${ACCOUNTS[id].label} wasn't connected.`);
 }
 

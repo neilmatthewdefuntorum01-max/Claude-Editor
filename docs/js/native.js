@@ -65,6 +65,13 @@
     ok(app.saveEnd(file.type));
   });
 
+  window.officeBody = async (blob) => {
+    const STEP = 3 * 256 * 1024;
+    ok(app.bodyStart());
+    for (let i = 0; i < blob.size; i += STEP) ok(app.bodyPart(await base64(blob.slice(i, i + STEP))));
+    return '1';
+  };
+
   window.officeBack = () => {
     const box = document.querySelector('dialog[open]');
     if (box) { box.close(); return true; }

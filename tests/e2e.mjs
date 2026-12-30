@@ -1,5 +1,6 @@
 // Buong daloy sa phone-size na browser: boses -> team -> edit -> export. Naka-mock ang internet at ang speech.
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -17,11 +18,19 @@ const pic = await readFile(new URL('pic.png', out));
 
 const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', glb: 'model/gltf-binary', webmanifest: 'application/manifest+json' };
 const social = { youtube: 'none', facebook: 'expired', instagram: 'none', tiktok: 'none' };
+const posts = [];
 const srv = createServer(async (q, r) => {
   if (q.url.startsWith('/api/')) {
     const send = (s, b) => { r.writeHead(s, { 'content-type': 'application/json' }); r.end(JSON.stringify(b)); };
     if (q.headers['x-office-pass'] !== encodeURIComponent('tamang-password-ñ')) return send(401, { error: 'Wrong office password.' });
-    const app = q.url.split('/')[3];
+    const [, , , app, act] = q.url.split('?')[0].split('/');
+    if (act === 'pages') return send(200, [{ id: '1', name: 'Kainan ni Nena' }, { id: '2', name: 'Lakbay PH' }]);
+    if (act === 'file' || act === 'post') {
+      const parts = []; for await (const c of q) parts.push(c); const body = Buffer.concat(parts);
+      if (act === 'file') { posts.push({ app, size: body.length, type: q.headers['content-type'], ok: createHash('md5').update(body).digest('hex') === q.url.split('md5=')[1] }); return send(200, { s3key: 'k' }); }
+      posts.push({ app, ...JSON.parse(body) });
+      return app === 'tiktok' && posts.filter((x) => x.app === 'tiktok').length < 3 ? send(422, { error: 'TikTok is busy.' }) : send(200, { ok: true, note: `Uploaded to ${app}.` });
+    }
     if (q.method === 'POST') return send(200, { url: `https://login.test/${app}` });
     if (q.method === 'DELETE') social[app] = 'none';
     return send(200, social);
@@ -39,7 +48,7 @@ const errors = [];
 const glbs = []; // mga GLB na talagang kinuha
 page.on('request', (r) => { const m = r.url().match(/[^/]+\.glb$/); if (m) glbs.push(m[0]); });
 page.on('pageerror', (e) => errors.push(e.message));
-page.on('console', (m) => m.type() === 'error' && !/ERR_FAILED|fonts\.g|status of (400|401|429)/.test(m.text() + m.location().url) && errors.push(m.text()));
+page.on('console', (m) => m.type() === 'error' && !/ERR_FAILED|fonts\.g|status of (400|401|429)|status of 422.*\/tiktok\/post$/.test(m.text() + m.location().url) && errors.push(m.text()));
 
 const cors = { 'access-control-allow-origin': '*' };
 const claudeCalls = [];
@@ -168,7 +177,7 @@ execFileSync('ffmpeg', ['-y', '-v', 'error', '-ss', '2.8', '-i', file, '-frames:
 step(`export: ${dl.suggestedFilename()} ${v.codec_name} ${v.nb_read_packets} frames`);
 
 await page.click('[data-v=publish]');
-await page.waitForSelector('text=Credits');
+await page.waitForSelector('#pack >> text=Credits');
 assert.match(await page.textContent('#pack'), /Sketchfab|Wikimedia/);
 // Walang studio card sa interface; sa utos lang lumalabas ang file para sa buong render
 assert.doesNotMatch(await page.textContent('body'), /Lemo|Copy for/);
@@ -228,8 +237,8 @@ await page.waitForSelector('text=/“Mayon ni Gemini” is done/', { timeout: 40
 assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.scene .pick span')].map((x) => x.textContent === 'The Moon')), [true, false, true], 'sinunod ang AI; ang maling lugar ay pinalitan');
 step('libreng provider: key test at buong video');
 
-// Connect tab
-await page.click('.tabs [data-v=connect]');
+// Social accounts sa desk ni Oreo
+await page.click('.tabs [data-v=publish]');
 await page.fill('#office-pass', 'mali'); await page.click('#pass-form button');
 await page.waitForSelector('text=Wrong office password');
 await page.fill('#office-pass', 'tamang-password-ñ'); await page.click('#pass-form button');
@@ -239,13 +248,40 @@ await page.click('[aria-label="Connect YouTube"]');
 await page.waitForSelector('text=YouTube is connected.');
 assert.equal(new URL(page.url()).search, '');
 await shot('10-connected');
+// Pag-post: export muna, saka pipili ng account; ang pumalya lang ang puwedeng ulitin
+Object.assign(social, { facebook: 'connected', tiktok: 'connected' });
+await page.click('.tabs [data-v=office]'); await page.click('.tabs [data-v=publish]');
+await page.waitForSelector('#post-export');
+await page.click('#post-export');
+await page.waitForSelector('#post-form:visible', { timeout: 60000 });
+for (const id of ['youtube', 'facebook', 'tiktok']) await page.check(`#post-to [value=${id}]`);
+await page.waitForSelector('#post-page option:nth-child(2)', { state: 'attached' });
+await page.selectOption('#post-page', '2');
+await page.fill('#post-title', 'Binago kong pamagat');
+await page.locator('#post').scrollIntoViewIfNeeded(); await shot('11-post');
+let asked = ''; page.once('dialog', (d) => { asked = d.message(); d.accept(); });
+await page.click('#post-go');
+await page.waitForSelector('#post-result li:nth-child(3)');
+assert.match(asked, /Binago kong pamagat[\s\S]+YouTube \(private\)[\s\S]+Lakbay PH[\s\S]+inbox/);
+assert.deepEqual(posts.map((x) => x.app), ['youtube', 'youtube', 'facebook', 'facebook', 'tiktok', 'tiktok']);
+assert.ok(posts[0].ok && posts[0].size > 1000 && /^video\/(mp4|webm)$/.test(posts[0].type));
+assert.equal(posts[1].title, 'Binago kong pamagat'); assert.equal(posts[1].privacy, 'private'); assert.equal(posts[3].page, '2');
+assert.deepEqual(await page.locator('#post-to input:disabled').evaluateAll((x) => x.map((i) => i.value)), ['youtube', 'facebook']);
+await page.locator('#post-result').scrollIntoViewIfNeeded(); await shot('12-posted');
+page.once('dialog', (d) => d.accept());
+await page.check('#post-to [value=tiktok]'); await page.click('#post-go');
+await page.waitForSelector('text=Uploaded to tiktok');
+assert.equal(posts.filter((x) => x.app === 'youtube').length, 2, 'walang dobleng post');
+step('post: export, pumili ng account, ulitin lang ang pumalya');
 page.once('dialog', (d) => d.accept());
 await page.click('[aria-label="Disconnect YouTube"]');
 await page.waitForSelector('[aria-label="Connect YouTube"]');
 assert.ok(!/tamang-password/.test(await page.evaluate(() => localStorage.getItem('ai-office-log'))));
+assert.equal(await page.locator('#v-connect #accounts, #v-connect #pass-form').count(), 0);
+await page.click('.tabs [data-v=connect]');
 assert.match(await page.locator('#v-connect #plan').getAttribute('href'), /^https:\/\/claude\.ai\/artifact\//);
 assert.equal(await page.locator('#plan').isVisible(), true);
-step('connect tab: password, ikonekta, bumalik, alisin');
+step('publish desk: password, ikonekta, bumalik, alisin');
 
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();
