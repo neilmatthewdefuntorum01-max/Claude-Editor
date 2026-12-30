@@ -155,7 +155,7 @@ await page.selectOption('#look', chosen); await page.waitForTimeout(500);
 // Walang GLB tab: kinukuha lang ang file kapag kailangan
 await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => r.name.endsWith('click.glb')));
 assert.equal(await page.locator('#glb, #models').count(), 0);
-assert.deepEqual([...new Set(glbs)].filter((g) => g !== 'office.glb'), ['click.glb']);
+assert.deepEqual([...new Set(glbs)].filter((g) => !['office.glb', 'race-track.glb'].includes(g)), ['click.glb']);
 step('storyboard: ang kailangang GLB lang ang kinuha');
 
 while (await page.locator('.scene').count() > 3) await page.locator('.scene').last().getByText('Delete').click();

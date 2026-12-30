@@ -184,7 +184,7 @@ export async function openOffice(host, glb, ids, circuit = null) {
   const closeUp = (who) => {
     const half = Math.tan((camera.fov * Math.PI) / 360); const s = shows.find((o) => o.who === who); let d;
     if (s) { const { width, height } = s.mesh.geometry.parameters; aim.copy(s.mesh.position); front.set(0, 0, 1).applyEuler(s.mesh.rotation); d = Math.max(height / 0.7, width / (0.94 * camera.aspect)) / 2 / half; }
-    else { aim.set(T.x, 0.2, T.z + 0.25); front.set(0, 0.72, 0.69); d = Math.max(3.1, 5 / camera.aspect) / half; }
+    else { aim.set(T.x, 0.2, T.z + 0.25); front.set(0, 0.93, 0.37); d = Math.max(3.1, 5 / camera.aspect) / half; }
     eye.copy(aim).addScaledVector(front, d); place.localToWorld(eye); place.localToWorld(aim); camera.position.copy(eye); camera.lookAt(aim);
   };
 

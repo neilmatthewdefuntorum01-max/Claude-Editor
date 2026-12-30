@@ -63,7 +63,7 @@ def games():
     bx(zx0+.2,21.36,zx1-.2,21.44,2.95,3.52,blk,.02); words('GAME ZONE',(zx0+zx1)/2,21.445,3.235,.52,pink); [bx(zx0+.3,21.44,zx1-.3,21.46,h,h+.03,cyan) for h in (3.0,3.45)]
     P('TableFootball_01',10.3,26.1,F_,90,1.0); P('VendingMachine_01',13.85,24.9,F_,-90,1.0); P('Chair_BeanBag_04',12.6,26.9,F_,-30,1.0); P('Plant_04',13.9,27.2,F_)
     # RC track: only the ground here; the track itself is docs/art/race-track.glb (tools/models/race-track.py)
-    T=GAME['track']; X,Z,L_,R0,R1=T['x'],T['z'],T['half'],T['in'],T['out']; pts=[(X+s*L_+R0*math.sin(s*a*math.pi/32)*1.0,-(Z-R0*math.cos(a*math.pi/32))) for s,rg in ((1,range(33)),(-1,range(32,-1,-1))) for a in rg]
+    T=GAME['track']; X,Z,L_,R0=T['x'],T['z'],T['half'],T['in']+.05; pts=[(X+s*L_+R0*math.sin(s*a*math.pi/32),-(Z-R0*math.cos(a*math.pi/32))) for s,rg in ((1,range(33)),(-1,range(32,-1,-1))) for a in rg]
     me=bpy.data.meshes.new('infield'); me.from_pydata([(x,y,.05) for x,y in pts],[],[tuple(range(len(pts)))]); me.materials.append(mat('infield','#5fae57')); o=bpy.data.objects.new('infield',me); S.collection.objects.link(o)
     if o.data.polygons[0].normal.z<0: o.data.flip_normals()
     for x,z in ((2.35,29.65),(12.05,29.65),(2.35,33.65),(12.05,33.65)):
