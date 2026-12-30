@@ -2,7 +2,7 @@ import { AGENTS, CARTOON, design, editScript, marketing, needsMedia, research, r
 import { Desk } from './desk.js';
 import { Panel } from './panel.js';
 import { finishFor } from './finish.js';
-import { STYLES } from './styles.js';
+import { OWN, STYLES } from './styles.js';
 import { avatar } from './characters.js';
 import { Office } from './office.js';
 import { blenderPrompt, opuscarPrompt, shortsPrompt } from './bridge.js';
@@ -132,7 +132,7 @@ async function act(plan, text) {
     return r;
   };
   const reply2 = (r) => { plan.reply = ''; return reply(r); };
-  const NEEDS_PROJECT = ['scene_media', 'edit_script', 'publish', 'captions', 'thumbnail', 'studio', 'preview', 'export'];
+  const NEEDS_PROJECT = ['scene_media', 'edit_script', 'publish', 'captions', 'thumbnail', 'studio', 'preview', 'export', 'style'];
   if (NEEDS_PROJECT.includes(action) && !project?.scenes.length) return reply2("We don't have a video yet. Give me a topic first.");
 
   switch (action) {
@@ -182,6 +182,12 @@ async function act(plan, text) {
       await changed(); show('video');
       return 'The script is updated. Check the Video tab.';
     }
+    case 'style':
+      if (project.format !== '2d') return reply2('Animation styles are for 2D animation. Switch Format to 2D animation in the Video tab first.');
+      Object.assign(project, { style: topic, look: 'auto' });
+      reply(`Okay, Bruno is switching the video to ${NAMES[topic]}.`);
+      await changed(); show('video');
+      return 'Done. The video has the new style.';
     case 'publish':
       if (project.pack && /\b(?:i-?)?(?:post|publish)\b/i.test(text)) { show('publish'); return reply2(HOME ? 'Your title and caption are ready to paste.' : 'Choose the accounts at Tofu\'s desk, then tap Post.'); }
       reply("Okay, Tofu's on it.");
@@ -216,7 +222,7 @@ async function act(plan, text) {
 }
 
 /* ---------- Mga alert: ang hinihintay ng bawat bot sa user ---------- */
-const NAMES = Object.fromEntries(STYLES);
+const NAMES = Object.fromEntries([...OWN, ...STYLES]);
 const TASKS = ['topic', 'script', 'style', 'assets', 'cover', 'failed', 'resume'];
 const needing = (alert) => `${AGENTS[alert.agent].name}: ${panel.view(alert).ask || panel.view(alert).need}`;
 function showAlerts() {
@@ -528,12 +534,19 @@ let pages = null; // mga Facebook Page
 async function changed() { pause(); finished = null; $('export-note').textContent = ''; render(); save(); await refresh(); }
 function tick(t) { $('seek').value = t; $('clock').textContent = `${clock(t)} / ${clock(player.duration)}`; }
 
+/** Sa 2D, ang Look ay ang mga istilong iginuguhit ni Bruno; sa mga larawan, kulay lang. */
+function setLooks() {
+  const flat = project.format === '2d'; const opt = (value, textContent) => el('option', { value, textContent });
+  $('look').replaceChildren(...(flat ? CARTOON.map((id) => opt(`style:${id}`, NAMES[id])) : [opt('auto', "Bruno's pick")]), opt('natural', flat ? 'Plain, no style' : 'Natural'), opt('cinema', 'Cinema'), opt('vintage', 'Vintage'));
+  $('look').value = flat && project.look === 'auto' ? `style:${CARTOON.includes(project.style) ? project.style : 'midcentury-toon'}` : project.look;
+}
+
 function render() {
   const any = Boolean(project?.scenes.length);
   $('video-empty').hidden = any; $('video-main').hidden = !any;
   renderPack(); desk.prune(project);
   if (!any) return;
-  $('title').value = project.title; $('format').value = project.format || 'footage'; $('ratio').value = project.ratio; $('look').value = project.look;
+  $('title').value = project.title; $('format').value = project.format || 'footage'; $('ratio').value = project.ratio; setLooks();
   $('music-vol').value = project.musicVolume; $('music-off').hidden = !project.music;
   const flat = project.format === '2d';
   if (flat) ensureShots(project);
@@ -619,7 +632,7 @@ $('add-scene').onclick = () => { project.scenes.push(blankScene()); changed(); }
 $('title').onchange = (e) => { project.title = e.target.value.trim() || 'New video'; save(); renderPack(); };
 $('format').onchange = (e) => { project.format = settings.format = e.target.value; saveSettings(settings); changed(); };
 $('ratio').onchange = (e) => { project.ratio = e.target.value; changed(); };
-$('look').onchange = (e) => { project.look = e.target.value; changed(); };
+$('look').onchange = (e) => { const [kind, id] = e.target.value.split(':'); if (id) project.style = id; project.look = id ? 'auto' : kind; changed(); };
 $('music-vol').onchange = (e) => { project.musicVolume = Number(e.target.value); save(); };
 $('music').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) { project.music = f; changed(); } };
 $('music-off').onclick = () => { project.music = null; changed(); };

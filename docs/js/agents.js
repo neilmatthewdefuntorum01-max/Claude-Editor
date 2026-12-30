@@ -6,7 +6,7 @@ import { ACTS, CAMERAS, CAST, cleanShot, direct, EFFECTS, MOODS, SETS, SKIES } f
 import { articleImages, download, searchMedia, wikiFacts } from './media.js';
 import { finishFor } from './finish.js';
 import { MODELS, modelsIn } from './models.js';
-import { STYLES } from './styles.js';
+import { OWN, STYLES } from './styles.js';
 
 // Kulay, icon at mga gawain ayon sa chart ng opisina. Ang kulay ay kapareho ng COLOR sa office3d/index.js.
 export const AGENTS = {
@@ -41,7 +41,7 @@ const boardSchema = () => obj({ shots: { type: 'array', items: obj({
   set: oneOf(SETS), sky: oneOf(SKIES), cast: { type: 'array', items: obj({ who: oneOf(CAST), act: oneOf(ACTS), mood: oneOf(MOODS) }) },
   vehicle: oneOf(MODELS, 'none'), effect: oneOf(EFFECTS), camera: oneOf(CAMERAS), board: { type: 'boolean' },
 }) } });
-export const CARTOON = ['midcentury-toon', 'rubber-hose', 'cel-anime-80s', 'scifi-toon', 'crayon-book', 'paper-popup'];
+export const CARTOON = ['cartoon-3d-short', 'pinoy-short', 'pixel-rpg', 'midcentury-toon', 'rubber-hose', 'cel-anime-80s', 'scifi-toon', 'crayon-book', 'paper-popup'];
 const styleSchema = (ids) => obj({ style: { type: 'string', enum: ids } });
 
 /** Pinapatakbo gamit ang AI kung may key; kapag pumalya, sasabihin ang dahilan at lilipat sa libreng paraan. */
@@ -57,7 +57,7 @@ async function smart(cfg, say, agent, withAI, free) {
 /** Sachi: iniintindi ang sinabi ng user. */
 export async function route(cfg, text, history, project, say) {
   const free = () => ({ reply: '', ...parseCommand(text) });
-  if (parseCommand(text).action === 'stop') return free();
+  if (['stop', 'style'].includes(parseCommand(text).action)) return free();
   return smart(cfg, say, 'sachi', async () => {
     const state = project ? `Open project: “${project.title}”. Scenes: ${project.scenes.map((s, i) => `${i + 1}. ${s.caption}`).join(' | ')}` : 'No project yet.';
     const { data } = await ask(cfg, {
@@ -211,12 +211,12 @@ export async function visuals(cfg, project, say, { onScene, facts, only } = {}) 
 
 async function pickStyle(cfg, project, say) {
   const flat = project.format === '2d';
-  const list = STYLES.filter(([id]) => !flat || CARTOON.includes(id));
+  const list = flat ? [...OWN, ...STYLES].filter(([id]) => CARTOON.includes(id)) : STYLES;
   const free = () => (flat ? finishFor(`${project.wish || ''} ${project.title}`) : suggestStyle(project.title));
   if (!canSearch(cfg)) return free(); // tinitipid ang libreng limit
   return smart(cfg, say, 'bruno', async () => (await ask(cfg, {
     effort: 'low', schema: styleSchema(list.map(([id]) => id)), signal: cfg.signal,
-    system: `${HOUSE} You are Bruno, the Video Production Director. Pick the Lemo-Opuscar style that fits the story best: ${list.map(([id, n]) => `${id} (${n})`).join(', ')}.${flat ? ' It sets the colours, texture and scene changes. rubber-hose is black and white, so use it only when the user asks for that.' : ''}`,
+    system: `${HOUSE} You are Bruno, the Video Production Director. Pick the style that fits the story best: ${list.map(([id, n]) => `${id} (${n})`).join(', ')}.${flat ? ' It sets the colours, texture and scene changes. rubber-hose is black and white, so use it only when the user asks for that. pixel-rpg looks like an old video game: use it for games or when asked.' : ''}`,
     messages: [{ role: 'user', content: `${project.title}\n${project.scenes.map((s) => s.narration).join('\n')}` }],
   })).data.style, free);
 }

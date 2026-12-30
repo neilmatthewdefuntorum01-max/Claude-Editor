@@ -1,4 +1,5 @@
 // Purong logic na walang DOM: pag-intindi ng utos at libreng (walang API key) script writer.
+import { styleAsked } from './finish.js';
 import { modelsIn } from './models.js';
 
 const norm = (s) => s.toLowerCase().normalize('NFKC').replace(/\s+/g, ' ').trim();
@@ -42,6 +43,8 @@ const has = (t, re) => re.test(t);
 export function parseCommand(text) {
   const t = norm(text);
   const scene = sceneNumber(t);
+  const style = !scene && styleAsked(text);
+  if (style) return { action: 'style', topic: style, scene: 0 };
   if (has(t, /^(?:tigil|itigil(?: mo)?(?: na)?|stop|cancel|tama na|hinto|ihinto(?: mo)?)[.! ]*$/)) return { action: 'stop', topic: '', scene: 0 };
   if (scene && has(t, /palit|change|replace|ibahin|baguhin/)) {
     const m = text.match(/(?:scene|eksena\w*)\s*(?:number|no\.?|#)?\s*\S+\s+(?:ng|sa|to|with|gamit ang|into|by)\s+(.+)$/i);
@@ -50,7 +53,7 @@ export function parseCommand(text) {
   if (modelsIn(t).length && has(t, /^(?:please |paki)?(?:add|put|remove|delete|replace|lagyan|maglagay|ilagay|dagdagan|magdagdag|isama|tanggal\w*|alis\w*|i?palit\w*)\b/)) return { action: 'edit_script', topic: text, scene };
   if (has(t, /^(?:i-?|pa)?(?:play|preview)\b|panoorin|ipakita mo ang video/)) return { action: 'preview', topic: '', scene: 0 };
   if (has(t, /\bi?-?(?:export|download|save)\b/)) return { action: 'export', topic: '', scene: 0 };
-  if (has(t, /blender|opuscar|three\.?js|animated shorts|\b3d\b/)) return { action: 'studio', topic: '', scene: 0 };
+  if (has(t, /blender|opuscar|three\.?js/) || (has(t, /animated shorts|\b3d\b/) && !has(t, /\babout\b|tungkol/))) return { action: 'studio', topic: '', scene: 0 };
   if (has(t, /thumbnail/) && !has(t, /\babout\b|tungkol/)) return { action: 'thumbnail', topic: '', scene: 0 };
   if (has(t, /hashtag|caption para|captions? for|i-?publish|i-?post|description|marketing/)) return { action: 'publish', topic: '', scene: 0 };
   const media = has(t, /hanap|kuha|kunan|kumuha|\bfind\b|\blook for\b|\bsearch\b|\bget\b/) && has(t, /video|image|larawan|litrato|picture|photo|clip|footage|bidyo/);

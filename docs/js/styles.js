@@ -97,3 +97,8 @@ export const STYLES = [
   ['map-explainer', '3D Map Explainer'],
   ['pip-simulation', 'Blob Simulation'],
 ];
+/** Mga istilong sa app mismo iginuguhit at wala sa Lemo-Opuscar. */
+export const OWN = [
+  ['cartoon-3d-short', 'Cartoon 3D Short'],
+  ['pinoy-short', 'Pinoy Animated Short'],
+];

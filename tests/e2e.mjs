@@ -143,6 +143,14 @@ await first.getByLabel('Character 2, scene 1').selectOption('lola');
 await page.waitForFunction((b) => { const i = document.querySelector('.scene .pick img'); return i.src && i.src !== b; }, before);
 assert.equal(await first.getByLabel('Feeling, scene 1').count(), 2);
 await shot('4b-storyboard');
+// Istilo: mapapalitan sa Look, at makikita agad sa video
+const picture = () => page.evaluate(() => document.getElementById('screen').toDataURL('image/jpeg', 0.5));
+const plain = await picture(); const chosen = await page.inputValue('#look'); assert.match(chosen, /^style:/);
+await page.selectOption('#look', 'style:pixel-rpg'); await page.waitForFunction((old) => document.getElementById('screen').toDataURL('image/jpeg', 0.5) !== old, plain);
+assert.ok(await page.evaluate(() => { const d = document.getElementById('screen').getContext('2d').getImageData(0, 300, 40, 4).data; for (let y = 0; y < 4; y++) for (let x = 0; x < 40; x++) for (let k = 0; k < 3; k++) if (d[(y * 40 + x) * 4 + k] !== d[((y >> 2) * 160 + (x >> 2) * 4) * 4 + k]) return false; return true; }), 'malalaking tuldok na 4x4');
+await shot('4d-pixel');
+await page.selectOption('#look', 'style:cartoon-3d-short'); await page.waitForTimeout(1500); await shot('4e-cartoon');
+await page.selectOption('#look', chosen); await page.waitForTimeout(500);
 // Walang GLB tab: kinukuha lang ang file kapag kailangan
 await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => r.name.endsWith('click.glb')));
 assert.equal(await page.locator('#glb, #models').count(), 0);

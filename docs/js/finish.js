@@ -1,12 +1,17 @@
 // Ang tapos na itsura ng 2D animation ayon sa istilong pinili ni Bruno sa Lemo-Opuscar library. Sariling guhit ito ng app, hindi kinopyang code.
+import { blocks, pixelate } from './pixel.js';
 const INK = '#17101f';
 // paper: butil ng papel; tint: [kulay, lakas]; edge: dilim sa gilid; shift: bahagyang sablay na print; glow, lines: lumang TV; film: gasgas at kisap; cut: paglipat ng scene
+// look: dagdag na guhit ng engine (line: kapal ng tinta sa mundo, blur: labo ng likuran; bahagi ng maikling gilid); pixel: malalaking tuldok; fps: hakbang ng galaw
 export const FINISH = {
   'midcentury-toon': { paper: 0.5, tint: ['#f3c98b', 0.16], edge: 0.2, shift: 0.0022, cut: 'slide', color: '#e9b44c' },
   'paper-popup': { paper: 0.8, tint: ['#ffcf8a', 0.22], edge: 0.34, cut: 'slide', color: '#f3e6cc' },
   'crayon-book': { paper: 1, tint: ['#fff0cf', 0.24], edge: 0.1, shift: 0.003, cut: 'iris', color: '#f4efe3' },
   'cel-anime-80s': { tint: ['#5a3fd0', 0.12], edge: 0.3, glow: 0.26, lines: 0.1, cut: 'flash', color: '#fff4ff' },
   'scifi-toon': { tint: ['#22c0c8', 0.14], edge: 0.24, glow: 0.14, cut: 'iris', color: INK },
+  'cartoon-3d-short': { look: { line: 0.0042, blur: 0.045 }, cut: 'flash', color: '#fffdf6' },
+  'pinoy-short': { edge: 0.12, tint: ['#ffcf8a', 0.08], cut: 'slide', color: '#f2b51f' },
+  'pixel-rpg': { pixel: true, fps: 12, look: { line: 0.0055, blur: 0 }, cut: 'blocks', color: INK },
   'rubber-hose': { mono: true, paper: 0.5, edge: 0.5, film: true, cut: 'iris', color: INK },
 };
 FINISH['stick-explainer'] = FINISH['midcentury-toon'];
@@ -14,12 +19,18 @@ FINISH['isometric-picture-book'] = FINISH['crayon-world'] = FINISH['crayon-book'
 
 /** Kapag walang AI: istilo ayon sa pamagat. Itim at puti lang kapag hiningi mismo. */
 const HINTS = [
+  ['pixel-rpg', /\b(pixel(?:s|ated)?|8-?bit|16-?bit|retro game|arcade|video ?games?)\b/i],
+  ['cartoon-3d-short', /\b(2d cartoon|cartoon 3d|3d cartoon|cartoon short|ink outlines?)\b/i],
+  ['pinoy-short', /\b(pinoy (?:animated|short|cartoon|style)|nipa hut|bahay kubo|barrio)\b/i],
   ['rubber-hose', /\b(black and white|rubber hose|silent film|itim at puti)\b/i],
   ['scifi-toon', /\b(space|planets?|robots?|future|aliens?|science|kalawakan|planeta|rockets?)\b/i],
   ['cel-anime-80s', /\b(night|neon|race|racing|cars?|motorcycles?|supra|r1m?|basketball|boxing|gabi|kotse|karera|music|anime)\b/i],
   ['crayon-book', /\b(child(?:ren)?|kids?|bata|fairy|legend|alamat|animals?|dogs?|cats?|aso|pusa|mother|nanay|lola|christmas|pasko)\b/i],
   ['paper-popup', /\b(history|kasaysayan|war|hero|bayani|ancient|first|inventor|invented|1[5-9]\d\d)\b/i],
 ];
+const NAMED = [...HINTS.slice(0, 4), ['crayon-book', /\bcrayons?\b/i], ['paper-popup', /\b(paper|papel|pop-?up)\b/i], ['cel-anime-80s', /\banime\b/i], ['scifi-toon', /\bsci-?fi\b/i], ['midcentury-toon', /\b(classic|vintage cartoon|mid-?century)\b/i]];
+/** “Gawin mong pixel”: palitan ang istilo ng bukas na video. Wala kapag bagong video ang hinihingi. */
+export const styleAsked = (text) => (/\b(style|istilo|estilo|gawin(?:g)?|gawing|palitan|change|switch|make (?:it|this)|turn|use|gamitin)\b/i.test(text) && !/\b(about|tungkol|make an?|gumawa|gawan|gawa)\b/i.test(text) && text.split(/\s+/).length <= 9 && NAMED.find(([, re]) => re.test(text))?.[0]) || '';
 export const finishFor = (text) => HINTS.find(([, re]) => re.test(text))?.[0] || 'midcentury-toon';
 
 let grain;
@@ -37,6 +48,7 @@ function paper() {
 /** Pinapatong sa larawan, bago ang mga caption. */
 export function finish(g, W, H, style, t) {
   const f = FINISH[style] || FINISH['midcentury-toon'];
+  if (f.pixel) return pixelate(g, W, H);
   const c = g.canvas; const u = Math.min(W, H);
   g.save();
   if (f.shift) { g.globalAlpha = 0.28; g.globalCompositeOperation = 'darken'; g.drawImage(c, u * f.shift, u * f.shift); }
@@ -65,6 +77,6 @@ export function cut(g, W, H, style, local, seconds, first, last) {
   const out = !last && local > seconds - CUT ? 1 - (seconds - local) / CUT : 0; const into = !first && local < CUT ? 1 - local / CUT : 0;
   const p = Math.min(1, Math.max(out, into)); if (p <= 0) return;
   g.save(); g.fillStyle = f.color;
-  if (f.cut === 'flash') { g.globalAlpha = p * p; g.fillRect(0, 0, W, H); } else if (f.cut === 'iris') { g.beginPath(); g.rect(0, 0, W, H); g.arc(W / 2, H * 0.45, Math.hypot(W, H) * 0.6 * (1 - p), 0, 7, true); g.fill('evenodd'); } else { const w = W * p; g.fillRect(into ? W - w : 0, 0, w, H); g.fillStyle = INK; g.fillRect(into ? W - w : w - W * 0.012, 0, W * 0.012, H); }
+  if (f.cut === 'blocks') blocks(g, W, H, p * 1.1, f.color); else if (f.cut === 'flash') { g.globalAlpha = p * p; g.fillRect(0, 0, W, H); } else if (f.cut === 'iris') { g.beginPath(); g.rect(0, 0, W, H); g.arc(W / 2, H * 0.45, Math.hypot(W, H) * 0.6 * (1 - p), 0, 7, true); g.fill('evenodd'); } else { const w = W * p; g.fillRect(into ? W - w : 0, 0, w, H); g.fillStyle = INK; g.fillRect(into ? W - w : w - W * 0.012, 0, W * 0.012, H); }
   g.restore();
 }

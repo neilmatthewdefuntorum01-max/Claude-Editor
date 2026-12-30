@@ -64,6 +64,8 @@ Tagalog commands work too. Choose Filipino under **Settings → Listening langua
 
 Videos are animated shorts by default: flat 2D characters in a 3D world, with word-by-word captions. Bruno storyboards each scene; open **Storyboard** in the Video tab to change the place, sky, characters, 3D model, camera or effect. Choose **Photos and clips** under Format for the older style.
 
+**Styles.** Bruno has nine: Cartoon 3D Short (black ink lines on the scenery, blurred background, tilted camera), Pinoy Animated Short, 16-bit Pixel RPG (big pixels, 44 colours, pixel lettering, 12 steps a second), Mid-century Toon, 1930s black and white, 80s anime, sci-fi, crayon and paper pop-up. He picks one and asks you. Change it any time under **Look** in the Video tab, or say “make it pixel”. The styles redraw the same characters and places; they don't add new ones.
+
 **3D models.** Nine GLB vehicles are built in: jeepney, tuktuk, sedan, AE86, R1M, classic motorcycle, delivery scooter, flatbed and trailer truck. There is no model list to manage. A vehicle appears only when your request or the story calls for it, and only then is its file loaded. You can also say “add a jeepney to scene 2”, “remove the car” or “replace the car with a tricycle”. To prepare another model from its original GLB, see `tools/models/slim.py`. The claude.ai edition also expects `models/supra.glb` and `models/zx6r.glb`, which aren't in this repository.
 
 ## Use your Claude plan, no API key

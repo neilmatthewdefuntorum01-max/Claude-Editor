@@ -1,6 +1,6 @@
 // Tulay papunta sa mabibigat na studio (Blender at Lemo-Opuscar) na tumatakbo sa Claude Code, hindi sa phone.
 import { shotText } from './director.js';
-import { STYLES } from './styles.js';
+import { OWN, STYLES } from './styles.js';
 
 export function projectJSON(p) {
   return {
@@ -19,6 +19,7 @@ const sources = (p) => p.sources.map((s) => `- ${s.title}: ${s.url}`).join('\n')
 const seconds = (p) => Math.round(p.scenes.reduce((n, s) => n + s.seconds, 0));
 
 export function opuscarPrompt(p) {
+  if (OWN.some(([id]) => id === p.style)) p = { ...p, style: 'midcentury-toon' }; // wala sa Opuscar ang sariling istilo ng app
   const name = STYLES.find(([id]) => id === p.style)?.[1] || p.style;
   const size = { '9:16': '1080x1920', '1:1': '1080x1080', '16:9': '1920x1080' }[p.ratio];
   return `/lemo-opuscar:lemo-opuscar Make a film in the ${name} style (folder: ${p.style}) titled “${p.title}”. ${size}, about ${seconds(p)} seconds, English narrator, with captions.${p.format === '2d' ? ' 2D character animation: follow the storyboard.' : ''}
@@ -43,7 +44,8 @@ ${JSON.stringify(projectJSON(p), null, 1)}
 }
 
 export function shortsPrompt(p) {
-  return `/pinoy-animated-shorts:pinoy-animated-shorts Make this animated short with Three.js and Remotion: 2D characters in a 3D world. Title: “${p.title}”. ${p.ratio}, about ${seconds(p)} seconds, English narrator, word captions.
+  const skill = p.style === 'cartoon-3d-short' ? 'cartoon-3d-short' : 'pinoy-animated-shorts';
+  return `/${skill}:${skill} Make this animated short with Three.js and Remotion: 2D characters in a 3D world. Title: “${p.title}”. ${p.ratio}, about ${seconds(p)} seconds, English narrator, word captions.
 
 The script and storyboard are already approved:
 ${beats(p)}

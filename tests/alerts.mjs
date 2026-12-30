@@ -42,7 +42,7 @@ try {
   assert.match(await page.textContent('#panel'), /Should I proceed with this script[\s\S]*Taal Volcano/); await shot('cloudy');
   await page.locator('#panel .ask textarea').fill('Make it shorter'); await tap('Revise'); await idle(); await waiting('cloud'); await tap('Approve');
   // Bruno: istilo
-  await waiting('bruno'); assert.equal(await page.locator('#panel .choices button').count(), 6); await tap('Crayon Picture Book'); await shot('bruno'); await tap('Approve');
+  await waiting('bruno'); assert.equal(await page.locator('#panel .choices button').count(), 9); await tap('Crayon Picture Book'); await shot('bruno'); await tap('Approve');
   // Oreo: totoong mga larawan; ulitin, saka pumili
   await waiting('oreo'); await page.waitForFunction(() => document.querySelectorAll('#panel .pics canvas').length === 3); await shot('oreo');
   const names = () => page.locator('#panel .pics button').evaluateAll((l) => l.map((b) => b.getAttribute('aria-label')).join()); const old = await names();

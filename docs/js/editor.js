@@ -1,8 +1,9 @@
 // Video engine: iginuguhit ang mga scene sa canvas, pinaghahalo ang tunog, at nire-record sa MP4/WebM.
 import { totalSeconds } from './brain.js';
 import { isKeyWord, labelOf, wordsAt } from './director.js';
-import { cut, finish } from './finish.js';
+import { cut, FINISH, finish } from './finish.js';
 import { MODELS } from './models.js';
+import { cell, pixelText } from './pixel.js';
 
 export const RATIOS = { '9:16': [720, 1280], '1:1': [1080, 1080], '16:9': [1280, 720] };
 const FADE = 0.35;
@@ -117,22 +118,28 @@ export class Player {
     const c = document.createElement('canvas'); const { width: W, height: H } = this.canvas; Object.assign(c, { width: W, height: H });
     const g = c.getContext('2d'); const u = Math.min(W, H);
     const live = this.g; this.g = g;
-    try { if (project.format === '2d') { this.drawToon(scene, Math.min(1.5, scene.seconds / 2)); if (project.look === 'auto') finish(g, W, H, project.style, 1.5); } else this.drawMedia(scene, scene.seconds / 2, 0); } finally { this.g = live; }
+    try { if (project.format === '2d') { this.drawToon(scene, Math.min(1.5, scene.seconds / 2)); if (project.look === 'auto' && !this.skin.pixel) finish(g, W, H, project.style, 1.5); } else this.drawMedia(scene, scene.seconds / 2, 0); } finally { this.g = live; }
     const shade = g.createLinearGradient(0, H * 0.45, 0, H); shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,.82)'); g.fillStyle = shade; g.fillRect(0, 0, W, H);
+    if (this.skin.pixel) { finish(g, W, H, project.style, 1.5); const words = headline.split(/\s+/); pixelText(g, W, H, words.map((t, n) => ({ t, color: n === words.length - 1 ? '#ffc93c' : '#ffffff' })), H * 0.8, { size: 4, most: 3 }); }
     let size = u * 0.17; let lines;
     do { g.font = `900 ${size}px Montserrat, "Baloo 2", system-ui, sans-serif`; lines = wrap(g, headline.toUpperCase(), W * 0.88); size *= 0.92; } while (size > u * 0.05 && (lines.length > 3 || lines.some((l) => g.measureText(l).width > W * 0.9)));
     size /= 0.92; const lh = size * 1.06;
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = size * 0.24; g.strokeStyle = '#120c1a';
-    lines.forEach((l, k) => { const y = H * 0.9 - (lines.length - 0.5 - k) * lh; g.strokeText(l, W / 2, y); g.fillStyle = k === lines.length - 1 ? '#ffd84a' : '#fff'; g.fillText(l, W / 2, y); });
+    if (!this.skin.pixel) lines.forEach((l, k) => { const y = H * 0.9 - (lines.length - 0.5 - k) * lh; g.strokeText(l, W / 2, y); g.fillStyle = k === lines.length - 1 ? '#ffd84a' : '#fff'; g.fillText(l, W / 2, y); });
     const m = scene.media;
     if (m && m.source !== 'Phone' && (project.format !== '2d' || this.picture(scene))) { g.font = `500 ${u * 0.022}px system-ui, sans-serif`; g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText(`${m.author || m.source} · ${m.license}`.slice(0, 70), W / 2, H * 0.975); }
     return c;
   }
 
+  /** Ang istilo ng 2D animation; wala kapag ibang look ang pinili. */
+  get skin() { const p = this.project; return (p?.format === '2d' && p.look === 'auto' && FINISH[p.style]) || {}; }
+
   drawToon(scene, local) {
-    const { g, quality: q } = this;
+    const { g, skin } = this; let q = this.quality;
     const { width: W, height: H } = this.canvas;
-    if (this.toon && scene.shot) { g.drawImage(this.toon.draw(scene.shot, { t: Math.max(0, local), seconds: scene.seconds, w: Math.round(W * q), h: Math.round(H * q), picture: this.picture(scene) }), 0, 0, W, H); return; }
+    if (skin.pixel) q = Math.min(1, 2 / cell(W, H)); // doble lang ng grid: mas mabilis pa
+    if (skin.fps) local = Math.floor(local * skin.fps + 1e-6) / skin.fps;
+    if (this.toon && scene.shot) { g.drawImage(this.toon.draw(scene.shot, { look: skin.look, t: Math.max(0, local), seconds: scene.seconds, w: Math.round(W * q), h: Math.round(H * q), picture: this.picture(scene) }), 0, 0, W, H); return; }
     g.fillStyle = '#5b2a86'; g.fillRect(0, 0, W, H);
   }
 
@@ -141,6 +148,11 @@ export class Player {
     const { g } = this;
     const { width: W, height: H } = this.canvas;
     const u = Math.min(W, H);
+    if (this.skin.pixel) {
+      const label = labelOf(scene.caption); if (label && (i === 0 || local < 2.4)) pixelText(g, W, H, label.split(' ').map((t) => ({ t, color: '#ffc93c' })), H * (H > W ? 0.12 : 0.1), { size: 1, most: 2, box: '#17101f' });
+      const said = wordsAt(scene.narration, local, scene.seconds); if (said) pixelText(g, W, H, said.split(' ').map((t, n) => ({ t, color: isKeyWord(t, n) ? '#ffc93c' : '#ffffff' })), H * (H > W ? 0.73 : 0.82), { size: 3, most: 2 });
+      return;
+    }
     g.save();
     g.textBaseline = 'middle'; g.lineJoin = 'round';
     const label = labelOf(scene.caption);

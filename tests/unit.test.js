@@ -10,7 +10,9 @@ import { cleanShot, direct, dress, ensureShots, isKeyWord, labelOf, wordsAt } fr
 import { MODELS, modelsIn } from '../docs/js/models.js';
 import { readFile } from 'node:fs/promises';
 import { FINISH, finishFor } from '../docs/js/finish.js';
-import { STYLES } from '../docs/js/styles.js';
+import { OWN, STYLES } from '../docs/js/styles.js';
+import { layout, letters } from '../docs/js/pixel.js';
+import { CARTOON } from '../docs/js/agents.js';
 
 test('naiintindihan ang mga utos', () => {
   const cases = [
@@ -95,10 +97,20 @@ test('mga utos para sa studio', () => {
 });
 
 test('istilo ng 2D: may sariling tapos na itsura, at itim at puti lang kapag hiningi', () => {
-  for (const id of Object.keys(FINISH)) if (id !== 'crayon-world') assert.ok(STYLES.some(([s]) => s === id), id);
+  for (const id of Object.keys(FINISH)) if (id !== 'crayon-world') assert.ok([...OWN, ...STYLES].some(([s]) => s === id), id);
+  for (const id of CARTOON) assert.ok(FINISH[id], id);
   assert.equal(finishFor('Life in space'), 'scifi-toon'); assert.equal(finishFor('Mayon Volcano'), 'midcentury-toon'); assert.equal(finishFor('Alamat ng pinya'), 'crayon-book');
   for (const t of ['The first cartoon', 'Kasaysayan ng jeepney', 'My cat']) assert.ok(!FINISH[finishFor(t)].mono, t);
   assert.ok(FINISH[finishFor('Gawin mong itim at puti')].mono);
+});
+
+test('bagong istilo: pixel, cartoon sa 3D, at Pinoy short', () => {
+  assert.equal(finishFor('Gawin mong pixel style'), 'pixel-rpg'); assert.equal(finishFor('Pinoy animated short tungkol sa taho'), 'pinoy-short'); assert.equal(finishFor('cartoon 3D short'), 'cartoon-3d-short');
+  for (const [t, action, topic] of [['Gawin mong pixel', 'style', 'pixel-rpg'], ['Use the 2D cartoon in a 3D world style', 'style', 'cartoon-3d-short'], ['Gumawa ng pixel style video tungkol sa taho', 'make_video', 'taho'], ['Make a cartoon 3D short about Pisa', 'make_video', 'Pisa'], ['animated shorts version', 'studio', '']]) { const c = parseCommand(t); assert.deepEqual([c.action, c.topic], [action, topic], t); }
+  assert.equal(letters('Parañaque “café”…').join(''), 'PARAN\u0303AQUE "CAFE"...');
+  for (const t of ['Drivers rebuilt', 'Pinakamakapangyarihan sa lahat']) { const words = t.split(' ').map((w) => ({ t: w })); const { s, lines } = layout(words, 168, 3, 2); assert.ok(s >= 1); assert.equal(lines.flat().length, words.length); for (const l of lines) assert.ok((l.reduce((n, w) => n + w.cs.length * 6 + 6, 0) - 7) * s <= 168, t); }
+  const p = { title: 'T', ratio: '9:16', format: 'photo', style: 'cartoon-3d-short', sources: [], scenes: [{ narration: 'N', caption: 'C', seconds: 3 }] };
+  assert.match(shortsPrompt(p), /^\/cartoon-3d-short:/); assert.doesNotMatch(opuscarPrompt(p), /cartoon-3d-short/);
 });
 
 test('office: everyone can walk anywhere, and nobody shares a spot on break', () => {

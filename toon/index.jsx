@@ -8,6 +8,7 @@ import { Character, seq, setCharTint } from './kit/chars/rig';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { INSIDE, LOADED, World } from './world.jsx';
 import LIGHT_MAP from './light.jpg';
+import { makeInk } from './ink.js';
 
 const FOV = 38;
 const LIGHT = {
@@ -44,7 +45,7 @@ export function cameraAt(shot, heads, t, seconds, aspect) {
   const d = mix(dist(a), dist(b)) * (1 - 0.022 * (t - i * each)); const az = mix(a.az, b.az) + 0.012 * t; // laging may bahagyang galaw
   const at = b.at.map((v, n) => mix(a.at[n], v)); at[1] += d * half * 2 * -0.015;
   const max = INSIDE.includes(shot.set) ? 5.3 : 40; const D = Math.min(d, max);
-  return { at, pos: [at[0] + Math.sin(az) * D, Math.max(0.35, at[1] + D * 0.035), at[2] + Math.cos(az) * D] };
+  return { at, az, pos: [at[0] + Math.sin(az) * D, Math.max(0.35, at[1] + D * 0.035), at[2] + Math.cos(az) * D] };
 }
 const people = (shot, t) => {
   const n = shot.cast.length; const f = Math.round(t * 30);
@@ -92,7 +93,7 @@ function make() {
   const amb = new THREE.AmbientLight(); const hemi = new THREE.HemisphereLight(); const sun = new THREE.DirectionalLight(); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
   Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 0.5, far: 34 }); scene.add(amb, hemi, sun, sun.target); sun.target.position.set(0, 0, -1.5);
   const stage = new THREE.Group(); const actors = new THREE.Group(); scene.add(stage, actors);
-  const nodes = [new Map(), new Map()]; const v = new THREE.Vector3(); const tint = new THREE.Color();
+  const nodes = [new Map(), new Map()]; const v = new THREE.Vector3(); const tint = new THREE.Color(); const aim = new THREE.Vector3(); let ink = null;
 
   function pose(shot, t, seconds, aspect, picture) {
     const spots = SPOTS[shot.cast.length]; const heads = shot.cast.map((c, i) => headOf(c, spots[i]));
@@ -108,9 +109,13 @@ function make() {
   return {
     gl, scene, stage, actors, camera, pose, cameraAt, FOV,
     /** Iginuguhit ang shot at ibinabalik ang canvas. */
-    draw(shot, { t, seconds, w, h, picture = null }) {
+    draw(shot, { t, seconds, w, h, picture = null, look = null }) {
       const size = gl.getSize(new THREE.Vector2()); if (size.x !== w || size.y !== h) gl.setSize(w, h, false);
-      stage.visible = actors.visible = true; pose(shot, t, seconds, w / h, picture); gl.render(scene, camera); return gl.domElement;
+      stage.visible = actors.visible = true; const cam = pose(shot, t, seconds, w / h, picture);
+      if (look?.blur) camera.rotateZ(cam.az * -0.12); // bahagyang tagilid, gaya ng mga cartoon short
+      gl.render(scene, camera);
+      if (look) (ink ||= makeInk(gl, scene, stage, actors, camera))({ ...look, focus: v.set(...cam.pos).distanceTo(aim.set(...cam.at)), models: [...LOADED.values()] });
+      return gl.domElement;
     },
     /** Isang tauhan sa transparent na likuran, `n` na frame ng galaw nito; para sa Blender. */
     sheet(c, i, count, n = 12, W = 320, H = 400) {
