@@ -1,10 +1,11 @@
-// The living office: agents walk between their own offices, the coffee stations, the garden and the pickleball court.
+// The living office: agents walk between their own offices, the break areas, the game zone and the five places on the east side.
 import { AGENTS } from './agents.js';
 import { Chart } from './chart.js';
 import { avatar } from './characters.js';
 import { ROOMS, ROOM } from './office-map.js';
+import { EDGES as EAST, NODES as EASTERN, PLACES, SPOTS, TALK, placeOf } from './places.js';
 
-const SPEED = { walk: 2.6, run: 8 }; // metres a second
+const SPEED = { stroll: 1, walk: 2.6, run: 8 }; // metres a second
 const NET = 7.2;
 
 /* ---------- Walkable map, in metres from the back left corner of the island ---------- */
@@ -14,21 +15,23 @@ const NODES = {
   court1: [4.2, 12.4], court2: [10.2, 12.4], court3: [3.1, 13.9], court4: [11.3, 13.9],
   gardenR: [13.4, 16.93], gardenL: [1, 16.93], walk: [7.3, 16.93], lane: [8.7, 17.1], stand1: [9.75, 17.3], stand2: [11.2, 17.3], garden1: [6.4, 17.45], garden2: [2.9, 17.0],
   plaza: [8.7, 20.4], plazaC: [7.2, 20.4], mid: [7.2, 24.6], cross: [7.2, 28.5], lounge: [4.6, 24.9], ps1: [2.4, 24.3], ps2: [4.0, 24.3], hall3: [9.1, 24.6], hall4: [11.9, 24.6], arc1: [9.0, 23.35], arc2: [10.45, 23.35], arc3: [11.9, 23.35], arc4: [13.35, 23.35],
-  rc1: [5.0, 28.75], sideR: [13.4, 28.5], endR: [13.4, 34.7], rc2: [8.9, 34.6],
+  rc1: [5.0, 28.75], sideR: [13.4, 28.5], endR: [13.4, 34.7], rc2: [8.9, 34.6], ...EASTERN,
 };
 const EDGES = [
   ['station1', 'hall0'], ['hall0', 'hall1'], ['hall1', 'hall2'], ['tofuSide', 'gate'], ['gate', 'station2'], ['gate', 'pathR'], ['pathR', 'pathL'], ['pathL', 'cornerL'],
   ['pathL', 'court1'], ['pathL', 'court3'], ['pathR', 'court2'], ['pathR', 'court4'],
   ['gate', 'gardenR'], ['cornerL', 'gardenL'], ['gardenR', 'stand2'], ['stand2', 'stand1'], ['stand1', 'lane'], ['lane', 'walk'], ['walk', 'garden1'], ['garden1', 'garden2'], ['garden2', 'gardenL'],
   ['lane', 'plaza'], ['plaza', 'plazaC'], ['plazaC', 'mid'], ['mid', 'cross'], ['mid', 'lounge'], ['lounge', 'ps1'], ['lounge', 'ps2'], ['mid', 'hall3'], ['hall3', 'hall4'], ['hall3', 'arc1'], ['hall3', 'arc2'], ['hall4', 'arc3'], ['hall4', 'arc4'],
-  ['cross', 'rc1'], ['cross', 'sideR'], ['sideR', 'endR'], ['endR', 'rc2'],
+  ['cross', 'rc1'], ['cross', 'sideR'], ['sideR', 'endR'], ['endR', 'rc2'], ...EAST,
 ];
 /** Where a break can be spent besides the court, and what each spot looks at. */
 const REST = {
   station1: [0, 4.8], station2: [14.4, 12.1], stand1: [9.75, 15], stand2: [11.2, 15], garden1: [7.3, 18.6], garden2: [3.9, 18.4],
   ps1: [2.7, 22], ps2: [3.7, 22], arc1: [9.0, 21.6], arc2: [10.45, 21.6], arc3: [11.9, 21.6], arc4: [13.35, 21.6], rc1: [6.2, 31.65], rc2: [8.0, 31.65],
+  ...Object.fromEntries(Object.entries(SPOTS).filter(([id]) => placeOf(id) !== 'meet').map(([id, s]) => [id, s.look])), // meetings are for when Sachi calls one
 };
-const GAMES = { ps: 'playing PlayStation', arc: 'playing at the arcade', rc: 'racing RC cars' };
+const GAMES = { ps: 'Playing PlayStation', arc: 'Playing at the arcade', rc: 'Racing RC cars' };
+const SHORT = { Working: 'Working', 'At the desk': 'At desk', 'Running to the desk': 'To desk', 'Playing PlayStation': 'PlayStation', 'Playing at the arcade': 'Arcade', 'Racing RC cars': 'RC race', 'Playing pickleball': 'Pickleball', 'Watering the garden': 'Garden', 'Having coffee': 'Coffee', 'Calling a meeting': 'Leading' }; // on the small name tag
 const gameAt = (at) => Object.keys(GAMES).find((g) => new RegExp(`^${g}\\d`).test(at)) || '';
 for (const [id, [x, y]] of Object.entries(ROOMS)) {
   NODES[id] = [x + 2, y + 1.45];
@@ -57,23 +60,27 @@ export function route(from, to) {
   return path;
 }
 
-/** Where agents without a task spend their break. Pickleball needs two or four players; the rest play in the game zone, get coffee or look after the garden. */
+/** Where agents without a task spend their break. Pickleball needs two or four players; the others often go somewhere together, or each picks a place. */
 export function breakPlan(free, random = Math.random) {
   const ids = [...free].sort(() => random() - 0.5);
-  const players = ids.length >= 4 && random() > 0.4 ? 4 : ids.length >= 2 ? 2 : 0;
+  const players = ids.length >= 4 && random() > 0.6 ? 4 : ids.length >= 2 && random() > 0.45 ? 2 : 0;
   const spots = Object.keys(REST).sort(() => random() - 0.5);
+  const together = ['eat', 'roof', 'film', 'gym'][Math.floor(random() * 4)];
+  if (random() > 0.35) spots.sort((a, b) => (placeOf(b) === together) - (placeOf(a) === together));
   return Object.fromEntries(ids.map((id, i) => [id, i < players ? `court${i + 1}` : spots[i]]));
 }
 
 export class Office {
-  constructor(host, onTap, onAlert) {
-    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}</span><i></i></button><button type="button" class="bang" data-alert="${id}" hidden><b>!</b><em></em></button>`).join('') + '<button type="button" class="chat" aria-label="Chat with Sachi" aria-expanded="false" aria-controls="log composer"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="talk-on" d="M4 5h16v11H10l-5 4v-4H4z"/><path class="talk-off" d="M6 9l6 6 6-6"/></svg></button><p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
+  constructor(host, onTap, onAlert, onPlace) {
+    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}<small></small></span><i></i></button><button type="button" class="bang" data-alert="${id}" hidden><b>!</b><em></em></button>`).join('') + '<button type="button" class="chat" aria-label="Chat with Sachi" aria-expanded="false" aria-controls="log composer"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="talk-on" d="M4 5h16v11H10l-5 4v-4H4z"/><path class="talk-off" d="M6 9l6 6 6-6"/></svg></button><button type="button" class="send" aria-label="Send the team somewhere" aria-expanded="false" aria-controls="places"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.400"/></svg></button><div class="places" id="places" hidden></div><p class="said" aria-hidden="true" hidden></p><p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
     this.host = host;
     this.board = new Chart(host, onTap, onAlert);
-    this.agents = Object.keys(AGENTS).map((id, i) => ({ id, x: NODES[id][0], y: NODES[id][1], at: id, path: [], state: 'idle', face: 0, swing: 0, phase: i * 1.1, tag: host.querySelector(`[data-agent=${id}]`), bang: host.querySelector(`[data-alert=${id}]`) }));
+    this.agents = Object.keys(AGENTS).map((id, i) => ({ id, x: NODES[id][0], y: NODES[id][1], h: 0, at: id, path: [], state: 'idle', face: 0, swing: 0, phase: i * 1.1, tag: host.querySelector(`[data-agent=${id}]`), bang: host.querySelector(`[data-alert=${id}]`) }));
+    for (const a of this.agents) a.note = a.tag.querySelector('small');
+    this.menu(onPlace);
     this.chatting = host.querySelector('.chat');
     this.chatting.addEventListener('click', (e) => { e.stopPropagation(); this.chat(!host.classList.contains('small')); });
-    host.addEventListener('click', (e) => { const call = e.target.closest('[data-alert]'); if (call) { onAlert(call.dataset.alert); return; } const id = e.target.closest('[data-agent]')?.dataset.agent || this.room(e); if (id) onTap(id); });
+    host.addEventListener('click', (e) => { const call = e.target.closest('[data-alert]'); if (call) { onAlert(call.dataset.alert); return; } const id = e.target.closest('[data-agent]')?.dataset.agent || this.room(e); if (id) { onTap(id); return; } const place = this.place(e); if (place) onPlace(place); });
     this.still = matchMedia('(prefers-reduced-motion: reduce)');
     this.nextBreak = 2.5; // everyone starts at the desk, then goes on break
     this.rally = null;
@@ -93,6 +100,7 @@ export class Office {
     try {
       const [{ openOffice }, glb] = await Promise.all([import('../vendor/office3d.js'), fetch('art/office.glb').then((r) => { if (!r.ok) throw new Error(`office.glb: ${r.status}`); return r.arrayBuffer(); })]);
       this.scene = await openOffice(this.host, glb, Object.keys(AGENTS));
+      this.scene.film = () => this.film?.(); if (this.board2) this.scene.notes(this.board2);
       this.host.classList.add('ready');
     } catch (e) { console.warn('3D office:', e); this.host.classList.add('flat'); } // no WebGL: the team stands in a row
   }
@@ -114,6 +122,43 @@ export class Office {
   /** The team chart in place of the 3D office. */
   chart(on) { this.host.classList.toggle('charted', on); if (on) this.board.wire(); }
 
+  /** The round button that lists the places. */
+  menu(onPlace) {
+    const button = this.host.querySelector('.send'); const list = this.host.querySelector('.places');
+    const open = (on) => { list.hidden = !on; button.setAttribute('aria-expanded', on); };
+    list.innerHTML = Object.entries(PLACES).map(([id, p]) => `<button type="button" data-place="${id}">${p.go}</button>`).join('');
+    button.addEventListener('click', (e) => { e.stopPropagation(); open(list.hidden); });
+    list.addEventListener('click', (e) => { e.stopPropagation(); const id = e.target.closest('[data-place]')?.dataset.place; if (id) { open(false); button.focus(); onPlace(id); } });
+    for (const n of [button, list]) for (const type of ['pointerdown', 'wheel']) n.addEventListener(type, (e) => e.stopPropagation());
+    this.host.addEventListener('pointerdown', () => open(false));
+  }
+
+  /** The place on the east side under a tap. */
+  place(e) {
+    const [x, y] = this.scene?.at(e.clientX, e.clientY) || [-1, -1];
+    return Object.keys(PLACES).find((id) => { const [a, b, c, d] = PLACES[id].area; return x > a && x < c && y > b && y < d; });
+  }
+
+  /** Sends everyone without a task to one place. Returns how many go. */
+  send(place) {
+    const free = this.agents.filter((a) => a.state === 'idle').sort((a, b) => (b.id === 'sachi') - (a.id === 'sachi'));
+    if (!free.length) return 0;
+    this.meeting = null; this.hold = false; this.nextBreak = 60;
+    free.forEach((a, i) => { a.hurry = false; this.go(a, Object.keys(PLACES[place].spots)[i]); });
+    const [x0, y0, x1, y1] = PLACES[place].area; this.scene?.look((x0 + x1) / 2, (y0 + y1) / 2);
+    return free.length;
+  }
+
+  /** Sachi calls everyone who is free to the meeting room; each one reports when they are all there. notes: [[id, line], …] */
+  meet(title, notes) {
+    const n = this.send('meet');
+    if (n) this.meeting = { title, notes: notes.filter(([id]) => this.agents.find((a) => a.id === id).state === 'idle'), i: -1, k: 0 };
+    return n;
+  }
+
+  /** What still needs doing, for the whiteboard. */
+  todo(lines) { this.board2 = lines; this.scene?.notes(lines); }
+
   /** The office under a tap. */
   room(e) {
     const [x, y] = this.scene?.at(e.clientX, e.clientY) || [-1, -1];
@@ -128,6 +173,7 @@ export class Office {
       a.leave = 0;
       if (a.state === 'work') return;
       a.state = 'work';
+      this.meeting = null; // a task ends the meeting
       this.go(a, id);
       this.nextBreak = Math.min(this.nextBreak, 0.6); // the others may need a new pickleball partner
     } else if (a.state === 'work') a.leave = 4;
@@ -135,26 +181,35 @@ export class Office {
 
   /** Isang pitik: takbo lahat sa sariling desk, at doon muna hanggang magpahinga o may matapos na trabaho. */
   gather() {
-    this.hold = true;
+    this.hold = true; this.meeting = null;
     for (const a of this.agents) if (a.state === 'idle') { a.hurry = true; if (a.at !== a.id || a.path.length) this.go(a, a.id); }
   }
 
   /** Dalawang pitik: pahinga ang lahat ng walang ginagawa. */
-  rest() { this.hold = false; this.nextBreak = 0; }
+  rest() { this.hold = false; this.meeting = null; this.nextBreak = 0; }
 
-  where(id) {
-    const a = this.agents.find((x) => x.id === id);
-    if (a.path.length) return a.state === 'work' ? 'running to the desk' : 'walking';
-    if (a.at === id) return a.state === 'work' ? 'working' : 'at the desk';
-    if (gameAt(a.at)) return GAMES[gameAt(a.at)];
-    return a.at.startsWith('court') ? 'playing pickleball' : a.at.startsWith('garden') ? 'watering the garden' : 'at a coffee station';
+  where(id) { const now = this.doing(this.agents.find((x) => x.id === id)); return now[0].toLowerCase() + now.slice(1).replace('playstation', 'PlayStation'); }
+
+  /** What an agent is doing now, in a few words. */
+  doing(a) {
+    if (a.path.length && !(SPOTS[a.at]?.loop && SPOTS[a.path.at(-1)]?.loop)) {
+      if (a.state === 'work') return 'Running to the desk';
+      const to = a.path.at(-1); const place = placeOf(to);
+      return place ? `Going to the ${PLACES[place].name.toLowerCase()}` : to === a.id ? 'Going to the desk' : to.startsWith('court') ? 'Going to play pickleball' : gameAt(to) ? 'Going to the game zone' : 'Taking a walk';
+    }
+    if (a.at === a.id) return a.state === 'work' ? 'Working' : 'At the desk';
+    if (this.meeting && a.at === 'meet1' && !this.together()) return 'Calling a meeting';
+    return SPOTS[a.at]?.doing || GAMES[gameAt(a.at)] || (a.at.startsWith('court') ? 'Playing pickleball' : a.at.startsWith('garden') ? 'Watering the garden' : 'Having coffee');
   }
+
+  together() { return this.agents.every((a) => placeOf(a.path.at(-1) || a.at) !== 'meet' || !a.path.length); }
 
   go(a, to) {
     // Mid-walk, finish the current stretch first so nobody cuts through a wall.
     const from = a.path[0] || a.at;
     a.path = route(from, to).slice(a.path.length ? 0 : 1);
-    if (this.still.matches) { a.path = []; a.at = to; [a.x, a.y] = NODES[to]; }
+    if (this.still.matches) { a.path = []; a.at = to; [a.x, a.y, a.h = 0] = NODES[to]; }
+    a.since = 0;
   }
 
   step(dt) {
@@ -162,22 +217,26 @@ export class Office {
     this.t = (this.t || 0) + dt;
     for (const a of this.agents) {
       if (a.leave && !a.path.length && (a.leave -= dt) <= 0) { a.leave = 0; a.state = 'idle'; this.hold = false; this.nextBreak = Math.min(this.nextBreak, 0.3); }
-      let left = SPEED[a.state === 'work' || a.hurry ? 'run' : 'walk'] * dt;
+      let left = SPEED[a.state === 'work' || a.hurry ? 'run' : a.at in SPOTS && SPOTS[a.path.at(-1)]?.loop ? 'stroll' : 'walk'] * dt;
       while (left > 0 && a.path.length) {
-        const [tx, ty] = NODES[a.path[0]];
+        const [tx, ty, th = 0] = NODES[a.path[0]];
         const d = Math.hypot(tx - a.x, ty - a.y);
         if (d > 0.01) a.face = Math.atan2(tx - a.x, ty - a.y);
-        if (d <= left) { a.x = tx; a.y = ty; a.at = a.path.shift(); left -= d; } else { a.x += ((tx - a.x) / d) * left; a.y += ((ty - a.y) / d) * left; left = 0; }
+        if (d <= left) { a.x = tx; a.y = ty; a.h = th; a.at = a.path.shift(); left -= d; } else { a.x += ((tx - a.x) / d) * left; a.y += ((ty - a.y) / d) * left; a.h += ((th - a.h) / d) * left; left = 0; }
       }
       a.swing = Math.max(0, a.swing - dt * 3.5);
+      a.since = a.path.length ? 0 : (a.since || 0) + dt;
+      if (a.since > 4 && a.state === 'idle' && !a.hurry && SPOTS[a.at]?.loop && !this.still.matches && !this.agents.some((b) => b !== a && (b.path.at(-1) || b.at) === SPOTS[a.at].loop)) this.go(a, SPOTS[a.at].loop); // round the garden again
     }
-    if (!this.hold && (this.nextBreak -= dt) <= 0) {
+    if (!this.hold && !this.meeting && (this.nextBreak -= dt) <= 0) {
       for (const a of this.agents) a.hurry = false;
       this.nextBreak = 44 + Math.random() * 12; // long enough to reach the race track and enjoy it
       const plan = breakPlan(this.agents.filter((a) => a.state === 'idle').map((a) => a.id));
       for (const a of this.agents) if (plan[a.id]) this.go(a, plan[a.id]);
     }
     this.play(dt);
+    this.confer(dt);
+    this.chatter(dt);
     this.draw();
   }
 
@@ -196,25 +255,60 @@ export class Office {
     this.shot = [hand(r.from) + (hand(r.to) - hand(r.from)) * r.k, 0.95 + 1.5 * 4 * r.k * (1 - r.k), r.from.y + (r.to.y - r.from.y) * r.k];
   }
 
+  /** The meeting: they sit down, everyone reports in turn, then it's over. */
+  confer(dt) {
+    const m = this.meeting;
+    if (m && this.together() && (m.k -= dt) <= 0) {
+      m.i += 1; m.k = 4;
+      if (m.i < m.notes.length) this.speak(...m.notes[m.i], 3.8); else { this.meeting = null; this.nextBreak = 1; }
+    }
+    const slide = this.meeting ? `${this.meeting.title}\n${this.meeting.i}` : '';
+    if (this.scene && slide !== this.slide) { this.slide = slide; this.scene.slide(this.meeting && { title: this.meeting.title, notes: this.meeting.notes.map(([id, line]) => [AGENTS[id].name, line]), i: this.meeting.i }); }
+  }
+
+  /** A speech bubble over one agent. */
+  speak(id, text, seconds = 3) { this.talk = { a: this.agents.find((x) => x.id === id), text, left: seconds }; const n = this.host.querySelector('.said'); n.textContent = text; n.hidden = false; }
+
+  /** Two who meet greet each other; two in the same place turn and chat. */
+  chatter(dt) {
+    if (this.talk && (this.talk.left -= dt) <= 0) { const { back } = this.talk; this.talk = null; this.host.querySelector('.said').hidden = true; if (back) { this.speak(...back); return; } this.quiet = 3 + Math.random() * 4; }
+    if (this.talk || this.meeting || (this.quiet = (this.quiet ?? 6) - dt) > 0) return;
+    const free = this.agents.filter((a) => a.state === 'idle' && !a.hurry && a.at !== a.id);
+    const pairs = free.flatMap((a, i) => free.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => Math.hypot(a.x - b.x, a.y - b.y) < 3.6 && !a.path.length === !b.path.length);
+    this.quiet = 1;
+    if (!pairs.length) return;
+    const pair = pairs[Math.floor(Math.random() * pairs.length)]; if (Math.random() < 0.5) pair.reverse();
+    const [a, b] = pair; const place = a.path.length ? 'hall' : placeOf(a.at) || (gameAt(a.at) || a.at.startsWith('court') ? 'play' : 'hall');
+    const line = (to) => { const list = TALK[place]; return list[Math.floor(Math.random() * list.length)].replace('{name}', AGENTS[to.id].name); };
+    const first = line(b); let answer = line(a); for (let i = 0; i < 6 && answer === first; i++) answer = line(a);
+    this.speak(a.id, first, 2.6); Object.assign(this.talk, { to: b, back: [b.id, answer, 2.4] });
+  }
+
   draw() {
     const t = this.t || 0;
     const still = this.still.matches;
     for (const [i, a] of this.agents.entries()) {
       const moving = a.path.length > 0;
       const rush = a.state === 'work' || a.hurry;
+      const spot = moving ? null : SPOTS[a.at];
+      a.act = spot?.act || '';
       a.court = !moving && a.at.startsWith('court');
-      a.garden = !moving && a.at.startsWith('garden') && a.at in REST;
+      a.garden = !moving && ((a.at.startsWith('garden') && a.at in REST) || a.act === 'water');
       a.game = moving ? '' : gameAt(a.at);
-      a.cafe = !moving && !a.garden && !a.game && a.at in REST;
+      a.cafe = !moving && !spot && !a.garden && !a.game && a.at in REST;
       a.typing = Boolean(!moving && (a.state === 'work' || (a.hurry && a.at === a.id)));
-      if (!moving) a.face = a.court ? (a.x < NET ? Math.PI / 2 : -Math.PI / 2) : a.cafe || a.garden || a.game ? Math.atan2(REST[a.at][0] - a.x, REST[a.at][1] - a.y) : 0;
-      a.lift = still ? 0 : a.typing ? Math.abs(Math.sin(t * 9 + i)) * 0.05 : a.court || a.game ? Math.abs(Math.sin(t * 5 + i)) * 0.06 : 0;
-      a.lean = moving ? (rush ? 0.24 : 0.13) : 0;
-      a.mood = a.court || a.cafe || a.garden || a.game ? 'happy' : moving && rush ? 'busy' : 'calm';
+      if (!moving) { const look = spot?.look || REST[a.at]; a.face = a.court ? (a.x < NET ? Math.PI / 2 : -Math.PI / 2) : look && a.at !== a.id ? Math.atan2(look[0] - a.x, look[1] - a.y) : 0; }
+      if (this.talk && !moving && !['watch', 'run', 'lift', 'ball', 'sit', 'lead'].includes(a.act) && !a.court && !a.game) { const other = this.talk.to === a ? this.talk.a : this.talk.a === a ? this.talk.to : null; if (other) a.face = Math.atan2(other.x - a.x, other.y - a.y); }
+      const beat = { run: [11, 0.1], lift: [2, 0.02], box: [6, 0.05], ball: [4, 0.22], curl: [3, 0.03] }[a.act];
+      a.lift = still ? 0 : a.typing ? Math.abs(Math.sin(t * 9 + i)) * 0.05 : beat ? Math.abs(Math.sin(t * beat[0] + i)) * beat[1] : a.court || a.game ? Math.abs(Math.sin(t * 5 + i)) * 0.06 : 0;
+      a.lean = moving ? (rush ? 0.24 : 0.13) : a.act === 'run' ? 0.17 : 0;
+      a.mood = a.act === 'lift' || a.act === 'run' || a.act === 'box' ? 'busy' : a.court || a.cafe || a.garden || a.game || a.act ? 'happy' : moving && rush ? 'busy' : 'calm';
+      const now = this.doing(a); if (now !== a.now) { a.now = now; a.note.textContent = (!moving && spot?.tag) || SHORT[now] || 'Walking'; a.tag.setAttribute('aria-label', `${AGENTS[a.id].name}, ${AGENTS[a.id].role}: ${now}`); this.board.now(a.id, now); }
       for (const c of ['court', 'garden', 'typing']) a.tag.classList.toggle(c, a[c]);
       a.tag.classList.toggle('coffee', a.cafe);
     }
     if (!this.host.classList.contains('charted')) this.scene?.draw(this.agents, this.shot, t, this.dt, still);
-    for (const a of this.agents) if (!a.bang.hidden && this.scene) a.bang.style.transform = `${a.tag.style.transform} translateY(-22px)`; // just above the name
+    for (const a of this.agents) if (!a.bang.hidden && this.scene) a.bang.style.transform = `${a.tag.style.transform} translateY(-34px)`; // just above the name
+    if (this.talk && this.scene) this.host.querySelector('.said').style.transform = `${this.talk.a.tag.style.transform} translateY(-34px)`;
   }
 }

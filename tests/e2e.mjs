@@ -259,7 +259,10 @@ await shot('10-connected');
 await page.click('.tabs [data-v=connect]'); await shot('10b-claude'); await page.click('.tabs [data-v=publish]');
 // Pag-post: export muna, saka pipili ng account; ang pumalya lang ang puwedeng ulitin
 Object.assign(social, { facebook: 'connected', tiktok: 'connected' });
-await page.click('.tabs [data-v=office]'); await page.click('.tabs [data-v=publish]');
+await page.click('.tabs [data-v=office]');
+// Sinehan: ang sariling video ang palabas, may tunog, at tumitigil pag-alis sa Office
+await page.click('.send'); await page.click('[data-place=film]'); await page.waitForSelector('#toast:has-text("Now showing")'); await page.waitForSelector('#v-video.playing', { state: 'attached' });
+await page.click('.tabs [data-v=publish]'); await page.waitForSelector('#v-video:not(.playing)', { state: 'attached' });
 await page.waitForSelector('#post-export');
 await page.click('#post-export');
 await page.waitForSelector('#post-form:visible', { timeout: 60000 });

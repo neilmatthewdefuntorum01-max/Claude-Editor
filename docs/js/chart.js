@@ -9,7 +9,7 @@ const LINKS = [['nofie', 'sachi'], ['cloud', 'sachi'], ['sachi', 'bruno'], ['sac
 export class Chart {
   constructor(host, onTap, onAlert) {
     const count = Object.keys(AGENTS).length;
-    const card = (id) => { const a = AGENTS[id]; return `<div class="slot"><button type="button" class="card-bot" data-bot="${id}" style="--c:${a.color}"><span class="head">${avatar(id)}</span><span class="tag-bot"><i>${icon(a.icon)}</i><b>${a.name}</b><small>${a.role.replace('&', '&amp;')}</small></span><span class="skills">${a.skills.join(' • ')}</span><span class="busy-now">Working</span></button><button type="button" class="bang" data-alert="${id}" data-tone="gray"><b>!</b><em></em></button></div>`; };
+    const card = (id) => { const a = AGENTS[id]; return `<div class="slot"><button type="button" class="card-bot" data-bot="${id}" style="--c:${a.color}"><span class="head">${avatar(id)}</span><span class="tag-bot"><i>${icon(a.icon)}</i><b>${a.name}</b><small>${a.role.replace('&', '&amp;')}</small></span><span class="skills">${a.skills.join(' • ')}</span><span class="busy-now">At the desk</span></button><button type="button" class="bang" data-alert="${id}" data-tone="gray"><b>!</b><em></em></button></div>`; };
     this.box = Object.assign(document.createElement('div'), { className: 'chart' });
     this.box.innerHTML = `<div class="chart-top"><span class="dots" aria-hidden="true"></span><span>AI Office Canvas</span><span class="pill">${count} Active Bots</span></div>
       <div class="tree"><svg class="links" aria-hidden="true"></svg><div class="tier">${card('nofie')}${card('cloud')}</div><div class="tier boss">${card('sachi')}</div><div class="tier">${card('bruno')}${card('oreo')}${card('tofu')}</div></div>
@@ -25,6 +25,9 @@ export class Chart {
   set(id, state) {
     this.each(id, (n) => { if (state !== 'work' && n.classList.contains('on')) n.classList.add('ok'); n.classList.toggle('on', state === 'work'); });
   }
+
+  /** What they are doing right now, on their card. */
+  now(id, text) { this.box.querySelector(`[data-bot=${id}] .busy-now`).textContent = text; }
 
   /** A new job: nobody has finished their part yet. */
   reset() { this.box.querySelectorAll('.ok').forEach((n) => n.classList.remove('ok')); }

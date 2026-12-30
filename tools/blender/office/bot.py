@@ -2,14 +2,15 @@ import sys,bpy,math; from lib import *
 SK={'sachi':'#f2b632','nofie':'#4b86dc','cloud':'#8f5fd6','bruno':'#ee7343','oreo':'#e8629b','tofu':'#35a56c'}
 R=math.radians; ONLY=sys.argv[1:] or list(SK)
 def cyl(x,y,z,r,d,m,axis='X',v=48,bev=.02,parent=None,r2=None):
-    if r2 is None: bpy.ops.mesh.primitive_cylinder_add(vertices=v,radius=r,depth=d,location=(x,y,z))
-    else: bpy.ops.mesh.primitive_cone_add(vertices=v,radius1=r,radius2=r2,depth=d,location=(x,y,z))
-    o=bpy.context.object
+    import bmesh; q=bmesh.new(); bmesh.ops.create_cone(q,cap_ends=True,segments=v,radius1=r,radius2=r if r2 is None else r2,depth=d); me=bpy.data.meshes.new('c'); q.to_mesh(me); q.free()
+    o=bpy.data.objects.new('c',me); bpy.context.scene.collection.objects.link(o); o.location=(x,y,z)
     o.rotation_euler={'X':(0,R(90),0),'Y':(R(90),0,0),'Z':(0,0,0)}[axis]; o.data.materials.append(m); o.parent=parent
     if bev: b=o.modifiers.new('b','BEVEL'); b.width=bev; b.segments=3
     for p in o.data.polygons: p.use_smooth=len(p.vertices)==4
     return o
-def ball(x,y,z,r,m,p=None): bpy.ops.mesh.primitive_uv_sphere_add(radius=r,location=(x,y,z),segments=32,ring_count=16); o=bpy.context.object; o.data.materials.append(m); o.parent=p; bpy.ops.object.shade_smooth(); return o
+def ball(x,y,z,r,m,p=None):
+    import bmesh; q=bmesh.new(); bmesh.ops.create_uvsphere(q,u_segments=32,v_segments=16,radius=r); me=bpy.data.meshes.new('u'); q.to_mesh(me); q.free(); me.materials.append(m); [setattr(f,'use_smooth',True) for f in me.polygons]
+    o=bpy.data.objects.new('u',me); bpy.context.scene.collection.objects.link(o); o.location=(x,y,z); o.parent=p; return o
 MOOD={'calm':['.###.','#####','#####','.###.'],'happy':['..#..','.###.','##.##','#...#'],'busy':['##...','####.','#####','.###.'],'shut':['.....','.....','#####','.....']}
 def build(id):
     s=reset(280,280,40); s.world.node_tree.nodes['Background'].inputs[1].default_value=.7

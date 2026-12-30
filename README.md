@@ -1,6 +1,6 @@
 # AI Office
 
-A phone app with six AI agents in a living office. Say a title or topic and they make you a video. When they have no task, they get coffee at one of three stations, play pickleball, water the garden, or head to the game zone: a PlayStation lounge, an arcade, and a track for remote control cars, each as big as the pickleball court. It is always night there: a lamp on every desk, street lights along every path. The office is a floating 3D island: drag to turn it 360°, pinch to zoom, tap a robot or its room to talk to it, or use the chat button to show or hide the chat.
+A phone app with six AI agents in a living office. Say a title or topic and they make you a video. When they have no task, they get coffee at one of three stations, play pickleball, water the garden, or head to the game zone: a PlayStation lounge, an arcade, and a track for remote control cars, each as big as the pickleball court. The east side has five more places: a meeting room, a cafeteria, a rooftop garden with a city view, a cinema and a gym. It is always night there: a lamp on every desk, street lights along every path. The office is a floating 3D island: drag to turn it 360°, pinch to zoom, tap a robot or its room to talk to it, or use the chat button to show or hide the chat.
 
 | Agent | Job |
 |---|---|
@@ -58,6 +58,11 @@ Raise `VERSION_CODE` in `build.sh` for each update and always sign with the same
 - “Edit the script: make it funnier” (needs an AI key)
 - “Stop”
 
+**Places.** Tap the pin button, or the place itself, to send everyone who is free there. Whoever gets a task runs straight back to the desk. Each name tag shows what that agent is doing, and agents who share a place talk to each other.
+
+- **Team meeting:** Sachi calls everyone in, and each one reports the real state of your video on the screen. The whiteboard lists what waits for you. You can also say “call a meeting”.
+- **Movie time:** your own video plays on the cinema screen. Without one, the team watches a short cartoon.
+
 Tagalog commands work too. Choose Filipino under **Settings → Listening language**.
 
 ## 2D animations
@@ -68,13 +73,16 @@ Videos are animated shorts by default: flat 2D characters in a 3D world, with wo
 
 **3D models.** Nine GLB vehicles are built in: jeepney, tuktuk, sedan, AE86, R1M, classic motorcycle, delivery scooter, flatbed and trailer truck. There is no model list to manage. A vehicle appears only when your request or the story calls for it, and only then is its file loaded. You can also say “add a jeepney to scene 2”, “remove the car” or “replace the car with a tricycle”. To prepare another model from its original GLB, see `tools/models/slim.py`. The claude.ai edition also expects `models/supra.glb` and `models/zx6r.glb`, which aren't in this repository.
 
-## Use your Claude plan, no API key
+## Sign in with Google, no API key
 
-**Connect → Connect Claude** opens the office on claude.ai, where Claude answers with the plan of the signed-in account. On the claude.ai sign-in page, choose Google and pick your account. Anthropic doesn't let other apps offer claude.ai sign-in themselves, so this runs on claude.ai instead of inside the app.
+The **Connect** tab has two buttons. Each opens the service's own sign-in page, where you choose Google and your Gmail, and then you come straight back to AI Office.
 
-**Voice:** in that edition, **Connect ElevenLabs** uses the ElevenLabs connector of the same claude.ai account, so there is no API key: sign in to ElevenLabs with Google when it asks. In the Video tab, pick a narrator, check the price (free), then tap again to make the voice. It uses your ElevenLabs credits. A claude.ai page can't download from other sites, so `docs/js/eleven.js` has the ElevenLabs sandbox hand the audio over in small pieces.
+- **Team brain:** [OpenRouter](https://openrouter.ai). Free models cost nothing. Claude models are in the same list and use OpenRouter credits; a Claude Pro or Max plan can't be used, because Anthropic doesn't let other apps sign in with one.
+- **Narrator voice:** [ElevenLabs](https://elevenlabs.io). In the Video tab, pick a narrator, check the price (free), then tap again to make the voice. It uses your ElevenLabs credits.
 
-That edition makes 2D animations and can search the web for facts, but can't download pictures or connect social accounts. Voice and finger snaps need a browser, not the Claude app. The page in `docs/index.html` is private to its owner: to use your own copy, run `node tools/claude/build.mjs`, publish `out/claude` as an artifact with the `sample` (web search), `speech`, `microphone`, `downloads` and `mcp` (server `Elevenlabs MCP`, the tools named in `docs/js/eleven.js`) capabilities, and put its link in `docs/index.html`.
+Both use OAuth with PKCE (`docs/js/signin.js`). They return to `/signin` on the website, which hands the Android app its answer through `aioffice://signin`, so the Worker must be deployed for sign-in to work. The keys stay on the phone; **Disconnect** removes them.
+
+**claude.ai edition.** `node tools/claude/build.mjs` makes `out/claude`, a copy that runs as a claude.ai artifact on the signed-in person's own plan. It needs the `sample` (web search), `speech`, `microphone`, `downloads` and `mcp` (server `Elevenlabs MCP`, the tools named in `docs/js/eleven.js`) capabilities. It makes 2D animations but can't download pictures or connect social accounts.
 
 ## Finger snaps
 
@@ -161,6 +169,8 @@ npm run test:e2e   # full flow in a browser (needs playwright and ffmpeg)
 npm run test:native # the parts only the Android app uses
 node tests/snap.mjs  # finger snap, with a fake microphone
 npm run test:office # the 3D office: turning, taps, and no WebGL
+node tests/places.mjs # meeting room, cafeteria, rooftop, cinema and gym
+node tests/signin.mjs # Google sign-in that returns to the app, with mock services
 node tests/claude.mjs # claude.ai edition, with a mock account
 npm run vendor     # rebundle the Anthropic SDK
 npm run vendor:office # rebundle the 3D office after changing office3d/ (models: tools/blender/office)

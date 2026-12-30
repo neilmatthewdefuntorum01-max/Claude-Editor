@@ -5,7 +5,7 @@ from mathutils import Vector
 OUT=sys.argv[1]; sys.argv=['x']
 src=open(B+'bot.py').read().split('for i in ONLY')[0]
 i=src.index('def parts'); parts_src=src[i:]; src=src[:i]
-src=src.replace("s=reset(280,280,40); s.world.node_tree.nodes['Background'].inputs[1].default_value=.7","s=bpy.context.scene").replace("    T=1.32","    TOPS[id]=set(bpy.data.objects); T=1.32").replace("v=48","v=20").replace("b.segments=3","b.segments=1").replace("segments=32,ring_count=16","segments=12,ring_count=8")
+src=src.replace("s=reset(280,280,40); s.world.node_tree.nodes['Background'].inputs[1].default_value=.7","s=bpy.context.scene").replace("    T=1.32","    TOPS[id]=set(bpy.data.objects); T=1.32").replace("v=48","v=20").replace("b.segments=3","b.segments=1").replace("u_segments=32,v_segments=16","u_segments=12,v_segments=8")
 src=src.replace('.044,led,.006','.044,led,0'); src=src[:src.index("    root.rotation_euler=(0,0,R(24))")]+"    return root,eyes\n"
 TOPS={}; exec(src)
 reset(8,8); S=bpy.context.scene
@@ -13,7 +13,7 @@ for o in list(S.objects): bpy.data.objects.remove(o)
 OUTC={}
 def color(m): return tuple(m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value)
 vc=bpy.data.materials.new('solid'); vc.use_nodes=True; n=vc.node_tree.nodes.new('ShaderNodeVertexColor'); n.layer_name='Col'; vc.node_tree.links.new(n.outputs[0],vc.node_tree.nodes['Principled BSDF'].inputs['Base Color']); vc.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value=.75
-KEEP=('atlas','skin','led','neonp','neonb','s','glass','tv')
+KEEP=('atlas','skin','led','neonp','neonb','lit','s','glass','tv')
 def join(name,obs,origin=None):
     obs=[o for o in obs if o.type=='MESH']; dg=bpy.context.evaluated_depsgraph_get(); new=[]
     for o in obs:
@@ -48,13 +48,13 @@ for k,id in enumerate(SK):
         join('body',body)
     wipe()
 parts_src=parts_src.replace("s=reset(200,200,40); ","").split("    cam(")[0]+"    K=mat('can','#2f9e8f',.5); W=[cyl(0,0,-.02,.13,.26,K,'Z',r2=.11),box(0,-.2,-.02,.05,.24,.05,K,.01,rot=(R(-35),0,0)),cyl(0,-.31,.09,.03,.08,K,'Z',r2=.075),box(0,.17,.0,.03,.03,.2,K,.01),box(0,.1,.17,.03,.17,.03,K,.01)]; bpy.context.view_layer.update()\n    join('arm',A); join('paddle',P); join('cup',C); join('can',W)\n"
-bpy.context.view_layer.update(); exec(parts_src); parts(); wipe(); exec(open(B+'games.py').read()); toys(); wipe()
+bpy.context.view_layer.update(); exec(parts_src); parts(); wipe(); exec(open(B+'games.py').read()); toys(); wipe(); exec(open(B+'places.py').read()); gear(); wipe()
 # ---------- office (metres; z runs toward the viewer) ----------
 def P(n,x,z,h=0,r=0,sc=1): return prop('Prop_'+n,x,-z,h,r,sc)
 def bx(x0,z0,x1,z1,h0,h1,m,bev=0): return box((x0+x1)/2,-(z0+z1)/2,h0,x1-x0,z1-z0,h1-h0,m,bev)
 white=mat('white','#f4f2ee'); wood=mat('wood','#c99e6c'); gap=mat('gap','#a97f52')
 # Map in metres. Keep it in step with NODES and ROOMS in docs/js/office.js and MAP in office3d/index.js
-W,D,RW,RD,Z2=14.4,35.6,4.8,3.8,5.8
+W,D,RW,RD,Z2=14.4,35.6,4.8,3.8,5.8; IW=22.8 # W is the first half of the island, IW all of it
 ROOM={'sachi':(0,0,'#dcb765'),'nofie':(RW,0,'#7ea3da'),'cloud':(2*RW,0,'#a493d6'),'bruno':(0,Z2,'#dd9b78'),'oreo':(RW,Z2,'#e3a2b5'),'tofu':(2*RW,Z2,'#83bd97')}
 F=.06; back=[]; H=2.3
 def cobj(*e): return [o for x in e for o in ([x] if x.type=='MESH' else kids(x))]
@@ -143,7 +143,7 @@ for x in (9.32,11.42):
     for z in (15.28,16.2): bx(x,z,x+.06,z+.06,.03,2.05,white)
 for k in range(8): bx(9.2+k*.3,15.15,9.5+k*.3,16.5,2.05,2.12,red if k%2 else white); bx(9.2+k*.3,16.5,9.5+k*.3,16.54,1.85,2.12,red if k%2 else white)
 bx(9.75,16.3,11.05,16.36,2.14,2.56,mat('sgn','#2f5d50'),.01); words('COFFEE',10.4,16.375,2.35,.27,cream)
-games()
+games(); places(); SEG[0]=4
 # lamps for the night: the places are shared with office3d/index.js, which lights them
 import json
 LIT=json.load(open(os.path.join(HERE,'../../../office3d/lights.json')))
@@ -161,13 +161,13 @@ def rock(r0,h0,r1,h1,m,j=0,n=28):
     for q,(r,h) in enumerate(rings):
         for k in range(n):
             a=2*math.pi*k/n; e=.14 if r>5 else .8; cx,cy=math.cos(a),math.sin(a); f=1+(random.uniform(-j,j) if q else 0)
-            vs.append((W/2+math.copysign(abs(cx)**e,cx)*r*f,-D/2+math.copysign(abs(cy)**e,cy)*r*(D/2+.65)/7.9*f,h+(random.uniform(-j,j)*1.5 if q else 0)))
+            vs.append((IW/2+math.copysign(abs(cx)**e,cx)*r*(IW/2+.7)/7.9*f,-D/2+math.copysign(abs(cy)**e,cy)*r*(D/2+.65)/7.9*f,h+(random.uniform(-j,j)*1.5 if q else 0)))
         if q: fs+=[((q-1)*n+k,q*n+k,q*n+(k+1)%n,(q-1)*n+(k+1)%n) for k in range(n)]
     fs.append(tuple(range(n))); fs.append(tuple(reversed(range(len(vs)-n,len(vs)))))
     me=bpy.data.meshes.new('r'); me.from_pydata(vs,[],fs); me.materials.append(m); o=bpy.data.objects.new('r',me); S.collection.objects.link(o)
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
 rock(7.9,0,7.9,-.35,mat('grass','#7fb069')); rock(7.8,-.35,7.4,-.9,mat('soil','#8a5f3f')); rock(7.35,-.9,1.7,-5.2,mat('stone','#8b8f99'),.09)
-for x,z in ((-.4,.5),(W+.4,3),(-.4,9.6),(W+.4,9.8)): P('Plant_01',x,z,0,random.randint(0,360),.85)
+for x,z in ((-.4,.5),(IW+.35,3),(-.4,9.6),(IW+.35,9.8)): P('Plant_01',x,z,0,random.randint(0,360),.85)
 bpy.context.view_layer.update()
 sc_objs=[o for _,v in scrs for o in v]
 join('walls',back); [join('screen-'+id,v) for id,v in scrs]

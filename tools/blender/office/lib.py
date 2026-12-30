@@ -21,11 +21,15 @@ def atlas(t='01_A'):
     if m: return m
     m=bpy.data.materials.new(n); m.use_nodes=True; nt=m.node_tree; i=nt.nodes.new('ShaderNodeTexImage'); i.image=bpy.data.images.load(SRC+'Textures/PolygonOffice_Texture_'+t+'.png')
     nt.links.new(i.outputs[0],nt.nodes['Principled BSDF'].inputs['Base Color']); nt.nodes['Principled BSDF'].inputs['Roughness'].default_value=.7; return m
+KIT={}; SEG=[4] # how round a bevelled box is
 def prop(name,x=0,y=0,z=0,rot=0,scale=1,tex='01_A'):
-    bpy.ops.object.select_all(action='DESELECT')
-    bpy.ops.wm.obj_import(filepath=SRC+'OBJ/SM_'+name+'.obj',global_scale=.01,forward_axis='NEGATIVE_Z',up_axis='Y')
-    obs=[o for o in bpy.context.selected_objects]
-    e=bpy.data.objects.new(name,None); bpy.context.scene.collection.objects.link(e)
+    if name not in KIT: # each model is read once; copies share it
+        bpy.ops.object.select_all(action='DESELECT')
+        bpy.ops.wm.obj_import(filepath=SRC+'OBJ/SM_'+name+'.obj',global_scale=.01,forward_axis='NEGATIVE_Z',up_axis='Y'); obs=list(bpy.context.selected_objects); KIT[name]=[(o.name,o.data,o.matrix_world.copy()) for o in obs]
+        for _,me,_ in KIT[name]: me.use_fake_user=True
+        for o in obs: bpy.data.objects.remove(o)
+    e=bpy.data.objects.new(name,None); bpy.context.scene.collection.objects.link(e); obs=[]
+    for n,me,at in KIT[name]: o=bpy.data.objects.new(n,me.copy()); o.matrix_basis=at; bpy.context.scene.collection.objects.link(o); obs.append(o)
     for o in obs:
         for sl in range(max(1,len(o.data.materials))):
             old=o.data.materials[sl].name.lower() if o.data.materials and o.data.materials[sl] else ''
@@ -36,9 +40,10 @@ def prop(name,x=0,y=0,z=0,rot=0,scale=1,tex='01_A'):
     e.location=(x,y,z); e.rotation_euler=(0,0,math.radians(rot)); e.scale=(scale,)*3
     return e
 def box(x,y,z,w,d,h,m,bev=0,rot=(0,0,0),parent=None):
-    bpy.ops.mesh.primitive_cube_add(size=1,location=(x,y,z+h/2)); o=bpy.context.object; o.scale=(w,d,h); bpy.ops.object.transform_apply(location=False,rotation=False)
+    me=bpy.data.meshes.new('b'); me.from_pydata([(i*w/2,j*d/2,k*h/2) for i in (-1,1) for j in (-1,1) for k in (-1,1)],[],[(0,1,3,2),(2,3,7,6),(6,7,5,4),(4,5,1,0),(2,6,4,0),(7,3,1,5)])
+    o=bpy.data.objects.new('b',me); bpy.context.scene.collection.objects.link(o); o.location=(x,y,z+h/2)
     o.rotation_euler=rot; o.data.materials.append(m)
-    if bev: b=o.modifiers.new('b','BEVEL'); b.width=bev; b.segments=4; [setattr(p,'use_smooth',True) for p in o.data.polygons]
+    if bev: b=o.modifiers.new('b','BEVEL'); b.width=bev; b.segments=SEG[0]; [setattr(p,'use_smooth',True) for p in o.data.polygons]
     if parent: o.parent=parent
     return o
 def cam(x,y,z,scale,elev):

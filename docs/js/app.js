@@ -5,6 +5,7 @@ import { finishFor } from './finish.js';
 import { OWN, STYLES } from './styles.js';
 import { avatar } from './characters.js';
 import { Office } from './office.js';
+import { PLACES, placeAsked } from './places.js';
 import { blenderPrompt, opuscarPrompt, shortsPrompt } from './bridge.js';
 import { ACTS, CAMERAS, CAST, cleanShot, direct, dress, EFFECTS, ensureShots, MOODS, SETS, SKIES } from './director.js';
 import { MODELS as MODELS_3D } from './models.js';
@@ -70,7 +71,46 @@ const office = new Office($('floor'), (id) => {
   office.chat(true);
   $('say').value = a.starter;
   $('say').focus({ preventScroll: true });
-}, (id) => panel.open(id));
+}, (id) => panel.open(id), (id) => goTo(id));
+office.film = () => (player.playing ? player.canvas : null); // the cinema shows the user's video while it plays
+
+/** What each worker says in a meeting: the real state of the project, never a guess. */
+function report(id) {
+  const n = desk.of(id).length;
+  if (id !== 'sachi' && n) return `I need your answer: ${panel.view(desk.of(id)[0]).need}`;
+  const has = project?.scenes.length; const gaps = missingScenes().length;
+  return {
+    sachi: has ? `We're on “${project.title}”, ${project.scenes.length} scenes, ${Math.round(player.duration)} seconds.${n ? ` ${n} ${n > 1 ? 'questions are' : 'question is'} waiting for you.` : ''}` : 'No video yet. We are ready for a topic.',
+    nofie: has ? (project.sources?.length ? `Research is done, with ${project.sources.length} source${project.sources.length > 1 ? 's' : ''}.` : 'This video has no research sources.') : 'Ready to research your topic.',
+    cloud: has ? `The script has ${project.scenes.length} scenes.` : 'Ready to write the script.',
+    bruno: has ? (gaps ? `${gaps} scene${gaps > 1 ? 's still need' : ' still needs'} a picture or video.` : 'Every scene has its visuals.') : 'Ready to animate.',
+    oreo: has ? (project.cover ? 'The thumbnail is ready.' : 'No thumbnail yet.') : 'Ready to design the thumbnail.',
+    tofu: has ? (project.pack ? 'The captions and hashtags are ready.' : 'No captions or hashtags yet.') : 'Ready to publish.',
+  }[id];
+}
+/** Sends the team to a place. Sachi leads meetings; in the cinema the user's own video plays. Returns what Sachi says. */
+function goTo(place) {
+  if (job) { const r = 'The team is working right now. Try again when they finish, or tap Stop.'; toast(r); return r; }
+  if (settings.chart) { settings.chart = false; saveSettings(settings); showChart(false); }
+  if (place !== 'film' && player.playing) pause();
+  const { name } = PLACES[place];
+  if (place === 'meet') {
+    const notes = Object.keys(AGENTS).map((id) => [id, report(id)]);
+    if (!office.meet(project?.scenes.length ? project.title : 'Team meeting', notes)) return '';
+    $('log').append(el('div', { className: 'msg notes' }, el('div', {}, el('b', { textContent: 'Meeting notes' }), ...notes.map(([id, line]) => el('p', { textContent: `${AGENTS[id].name}: ${line}` })))));
+    toast('Sachi called a meeting.'); $('log').scrollTop = $('log').scrollHeight;
+    return 'Team, meeting room please!';
+  }
+  if (!office.send(place)) return '';
+  if (place === 'film') {
+    const own = Boolean(project?.scenes.length);
+    toast(own ? `Now showing: ${project.title}` : 'Movie time! Make a video and it plays here.');
+    if (own && !player.playing) play();
+    return own ? `Now showing ${project.title}.` : 'Movie time!';
+  }
+  toast(`The team is going to the ${name.toLowerCase()}.`);
+  return `Okay, everyone to the ${name.toLowerCase()}!`;
+}
 
 function showChart(on) {
   office.chart(on);
@@ -118,6 +158,8 @@ async function command(text) {
     const r = 'The team is still working. Say stop to cancel.';
     bubble('sachi', r); return r;
   }
+  const place = placeAsked(text);
+  if (place) { const r = goTo(place); bubble('sachi', r); return r; }
   // “Approve” sa boses o chat: sagot sa itinatanong ngayon
   const open = desk.task?.waiting && desk.list.find((a) => TASKS.includes(a.type));
   if (open && /^(?:yes|yeah|oo|opo|sige|ok(?:ay)?|approved?|select|continue|go(?: ahead)?|proceed|ituloy(?: mo)?)[.! ]*$/i.test(text)) return (await VIEWS[open.type](open).buttons[0][1]('')) || '';
@@ -230,6 +272,7 @@ const needing = (alert) => `${AGENTS[alert.agent].name}: ${panel.view(alert).ask
 function showAlerts() {
   const n = desk.list.length;
   office.alerts(Object.fromEntries(Object.keys(AGENTS).map((id) => [id, { tone: desk.tone(id), count: desk.of(id).length }])));
+  office.todo(desk.list.slice(0, 5).map((a) => `${AGENTS[a.agent].name}: ${panel.view(a).need}`));
   $('office-badge').hidden = !n; $('office-badge').textContent = n; $('office-badge').setAttribute('aria-label', `${n} pending`);
   if (panel.box.open) panel.render();
 }
