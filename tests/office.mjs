@@ -9,7 +9,10 @@ const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 
 const server = createServer(async (q, r) => { const p = q.url.slice(1).split('?')[0] || 'index.html'; try { const b = await readFile(`${root}docs/${p}`); r.setHeader('content-type', types[p.split('.').pop()] || 'application/octet-stream'); r.end(b); } catch { r.statusCode = 404; r.end(); } }).listen(0);
 const visit = async (args, ready) => {
   const browser = await chromium.launch({ args }); const page = await browser.newPage({ viewport: { width: 390, height: 844 } }); page.errors = []; page.on('pageerror', (e) => page.errors.push(e.message));
-  await page.route(/^https:/, (r) => r.abort()); await page.goto(`http://localhost:${server.address().port}/`); await page.waitForSelector(ready, { timeout: 40000 }); return page;
+  await page.route(/^https:/, (r) => r.abort());
+  // Nakaupo muna sila sa desk: kung naka-break, puwedeng magkapalit ng puwesto sina Sachi at Cloud habang sinusukat ang ikot
+  await page.route('**/js/office.js', async (r) => { const f = await r.fetch(); const body = (await f.text()).replace('this.nextBreak = 2.5', 'this.nextBreak = 1e9'); assert.match(body, /nextBreak = 1e9/); await r.fulfill({ response: f, body }); });
+  await page.goto(`http://localhost:${server.address().port}/`); await page.waitForSelector(ready, { timeout: 40000 }); return page;
 };
 const turning = async () => {
   const page = await visit(['--use-angle=swiftshader', '--enable-unsafe-swiftshader'], '.floor.ready');
