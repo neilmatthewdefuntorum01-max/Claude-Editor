@@ -15,7 +15,16 @@ Tap **Team chart** to see who does what and who is working.
 
 Tap **POV** to walk around the office yourself. You are a seventh robot, white with a top hat, that only you control: use the round pad (or W A S D) to walk and drag to look around. Walls and furniture stop you, and you can climb to the rooftop. Stand beside a bot and tap **Talk to** to open its panel. **See my bot** shows you from behind. The app never gives this robot any work. Walkable ground is read from the 3D model itself (`office3d/walk.js`).
 
-The app is made for a phone held sideways: the Android app stays in landscape, and a browser follows how you hold the phone.
+Walk up to a game and tap the white button to play it yourself (`docs/js/play.js`):
+
+- **Arcade**: Race, Alien, Punch and Space run on the cabinets' own screens. Your best scores stay on the phone.
+- **PlayStation, RC cars and pickleball**: a free bot comes over and plays with you. Bots that are working stay at their desks, and a bot that gets a task leaves the game.
+- **Gym**: treadmill, weights, dumbbells, punching bag and gym ball. Your robot moves only as fast as you tap.
+- Sit down in the cinema, cafeteria, meeting room or on the rooftop, have coffee, or water the plants.
+
+On a keyboard: arrows to steer, Space for the red button, Escape to stop.
+
+The app is made for a phone held sideways: the Android app stays in landscape, and a browser follows how you hold the phone. The arrow at the edge hides the tabs and fills the whole screen.
 
 ## The “!” above a robot
 
@@ -189,6 +198,7 @@ npm run test:office # the 3D office: turning, taps, and no WebGL
 node tests/places.mjs # meeting room, cafeteria, rooftop, cinema and gym
 node tests/signin.mjs # Google sign-in that returns to the app, with mock services
 node tests/pov.mjs    # walking around as the owner, and the landscape layout
+node tests/play.mjs   # playing with the bots in POV, and full screen (add a or b for one half)
 node tests/board.mjs  # production board: tasks, reviews, knowledge, versions
 node tests/claude.mjs # claude.ai edition, with a mock account
 npm run vendor     # rebundle the Anthropic SDK

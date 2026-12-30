@@ -139,6 +139,14 @@ function showChart(on) {
   $('chart-toggle').textContent = on ? '3D office' : 'Team chart';
 }
 $('chart-toggle').onclick = () => { settings.chart = !settings.chart; saveSettings(settings); showChart(settings.chart); };
+office.notify = (text) => toast(text);
+/** Landscape: the arrow hides the tabs and fills the whole screen. */
+function rail(off) { document.documentElement.classList.toggle('no-rail', off); $('rail').setAttribute('aria-expanded', !off); $('rail').setAttribute('aria-label', off ? 'Show the tabs' : 'Hide the tabs'); }
+$('rail').onclick = () => {
+  settings.noRail = !settings.noRail; saveSettings(settings); rail(settings.noRail);
+  const root = document.documentElement; Promise.resolve(settings.noRail ? !document.fullscreenElement && root.requestFullscreen?.({ navigationUI: 'hide' }) : document.fullscreenElement && document.exitFullscreen()).catch(() => {}); // not every browser or frame allows it
+};
+rail(Boolean(settings.noRail));
 office.onReady = () => { $('pov-toggle').hidden = false; }; // only with the 3D office
 $('pov-toggle').onclick = () => { if (settings.chart) { settings.chart = false; saveSettings(settings); showChart(false); } office.walk(!office.walking); };
 showChart(Boolean(settings.chart));

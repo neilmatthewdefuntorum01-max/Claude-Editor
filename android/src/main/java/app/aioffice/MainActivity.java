@@ -66,6 +66,13 @@ public class MainActivity extends Activity {
     private OutputStream out;
     private long lastCrash;
 
+    /** The whole screen for the office; a swipe from the edge still shows Android's own bars. */
+    private void fill() {
+        getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+    }
+    @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) fill(); }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         voice = new TextToSpeech(this, (status) -> runOnUiThread(() -> {

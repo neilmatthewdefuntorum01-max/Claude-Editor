@@ -3,6 +3,7 @@ import { AGENTS } from './agents.js';
 import { Chart } from './chart.js';
 import { avatar } from './characters.js';
 import { ROOMS, ROOM } from './office-map.js';
+import { FUN } from './play.js';
 import { EDGES as EAST, NODES as EASTERN, PLACES, SPOTS, TALK, placeOf } from './places.js';
 
 const SPEED = { stroll: 1, walk: 2.6, run: 8 }; // metres a second
@@ -61,18 +62,25 @@ export function route(from, to) {
 }
 
 /** Where agents without a task spend their break. Pickleball needs two or four players; the others often go somewhere together, or each picks a place. */
-export function breakPlan(free, random = Math.random) {
+export function breakPlan(free, random = Math.random, taken = '') {
   const ids = [...free].sort(() => random() - 0.5);
-  const players = ids.length >= 4 && random() > 0.6 ? 4 : ids.length >= 2 && random() > 0.45 ? 2 : 0;
-  const spots = Object.keys(REST).sort(() => random() - 0.5);
+  const players = taken.startsWith('court') ? 0 : ids.length >= 4 && random() > 0.6 ? 4 : ids.length >= 2 && random() > 0.45 ? 2 : 0;
+  const spots = Object.keys(REST).filter((s) => s !== taken).sort(() => random() - 0.5);
   const together = ['eat', 'roof', 'film', 'gym'][Math.floor(random() * 4)];
   if (random() > 0.35) spots.sort((a, b) => (placeOf(b) === together) - (placeOf(a) === together));
   return Object.fromEntries(ids.map((id, i) => [id, i < players ? `court${i + 1}` : spots[i]]));
 }
 
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+/** The owner's best scores, kept on this phone. */
+function best(spot, score) {
+  try { const all = JSON.parse(localStorage.getItem('office-best') || '{}'); if (score === undefined) return all[spot] || 0; localStorage.setItem('office-best', JSON.stringify({ ...all, [spot]: score })); } catch { /* no storage: only this round counts */ }
+  return 0;
+}
+
 export class Office {
   constructor(host, onTap, onAlert, onPlace, onWalk = () => {}) {
-    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}<small></small></span><i></i></button><button type="button" class="bang" data-alert="${id}" hidden><b>!</b><em></em></button>`).join('') + '<button type="button" class="chat" aria-label="Chat with Sachi" aria-expanded="false" aria-controls="log composer"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="talk-on" d="M4 5h16v11H10l-5 4v-4H4z"/><path class="talk-off" d="M6 9l6 6 6-6"/></svg></button><button type="button" class="send" aria-label="Send the team somewhere" aria-expanded="false" aria-controls="places"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.400"/></svg></button><div class="places" id="places" hidden></div><span class="you" hidden>You</span><div class="walk" hidden><div class="walk-top"><button type="button" data-walk="third" aria-pressed="false">See my bot</button></div><button type="button" class="near" hidden></button><div class="stick" aria-hidden="true"><i></i></div></div><p class="said" aria-hidden="true" hidden></p><p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
+    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}<small></small></span><i></i></button><button type="button" class="bang" data-alert="${id}" hidden><b>!</b><em></em></button>`).join('') + '<button type="button" class="chat" aria-label="Chat with Sachi" aria-expanded="false" aria-controls="log composer"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="talk-on" d="M4 5h16v11H10l-5 4v-4H4z"/><path class="talk-off" d="M6 9l6 6 6-6"/></svg></button><button type="button" class="send" aria-label="Send the team somewhere" aria-expanded="false" aria-controls="places"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.400"/></svg></button><div class="places" id="places" hidden></div><span class="you" hidden>You</span><div class="walk" hidden><div class="walk-top"><button type="button" data-walk="stop" hidden>Stop</button><button type="button" data-walk="third" aria-pressed="false">See my bot</button></div><div class="walk-do"><button type="button" class="near" hidden></button><button type="button" class="do" hidden></button></div><div class="hud" hidden><b role="status"></b><span class="meter" hidden><i></i><u></u></span></div><button type="button" class="hit" hidden></button><div class="stick" aria-hidden="true"><i></i></div></div><p class="said" aria-hidden="true" hidden></p><p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
     this.host = host;
     this.board = new Chart(host, onTap, onAlert);
     this.agents = Object.keys(AGENTS).map((id, i) => ({ id, x: NODES[id][0], y: NODES[id][1], h: 0, at: id, path: [], state: 'idle', face: 0, swing: 0, phase: i * 1.1, tag: host.querySelector(`[data-agent=${id}]`), bang: host.querySelector(`[data-alert=${id}]`) }));
@@ -127,31 +135,106 @@ export class Office {
     const hush = (n) => { for (const type of ['pointerdown', 'wheel', 'click']) n.addEventListener(type, (e) => e.stopPropagation()); };
     q('[data-walk=third]').addEventListener('click', (e) => { this.owner.third = !this.owner.third; e.currentTarget.setAttribute('aria-pressed', this.owner.third); e.currentTarget.textContent = this.owner.third ? 'My eyes' : 'See my bot'; });
     q('.near').addEventListener('click', () => { if (this.beside) onTalk(this.beside.id); });
+    q('.do').addEventListener('click', () => { if (this.offer) this.begin(this.offer); }); q('[data-walk=stop]').addEventListener('click', () => this.stop());
+    const hit = q('.hit'); hit.addEventListener('pointerdown', (e) => { e.preventDefault(); this.press(true); }); for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'contextmenu']) hit.addEventListener(type, (e) => { if (type === 'contextmenu') e.preventDefault(); this.press(false); });
     const lean = (e) => { const r = stick.getBoundingClientRect(); const max = r.width / 2 - 14; let x = e.clientX - r.left - r.width / 2; let y = e.clientY - r.top - r.height / 2; const l = Math.hypot(x, y); if (l > max) { x *= max / l; y *= max / l; } knob.style.transform = `translate(${x}px,${y}px)`; this.push = l < 7 ? [0, 0] : [x / max, -y / max]; };
-    this.rest0 = () => { finger = null; this.push = [0, 0]; this.keys.clear(); knob.style.transform = ''; };
+    this.rest0 = () => { finger = null; this.push = [0, 0]; this.held = false; this.keys.clear(); knob.style.transform = ''; };
     stick.addEventListener('pointerdown', (e) => { finger = e.pointerId; try { stick.setPointerCapture(finger); } catch { /* the finger is already up */ } lean(e); });
     stick.addEventListener('pointermove', (e) => { if (e.pointerId === finger) lean(e); });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(type, (e) => { if (e.pointerId === finger) this.rest0(); });
-    for (const n of [q('.walk-top'), q('.near'), stick]) hush(n);
+    for (const n of [q('.walk-top'), q('.walk-do'), hit, stick]) hush(n);
     const KEYS = { ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'tl', ArrowRight: 'tr', KeyA: 'l', KeyD: 'r' };
     addEventListener('keydown', (e) => {
       if (!this.walking || !host.offsetParent || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
-      if (e.key === 'Escape') { this.walk(false); return; }
+      if (e.key === 'Escape') { if (this.fun) this.stop(); else this.walk(false); return; }
+      if (this.fun?.game && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); if (!e.repeat) this.press(true); return; }
       if (KEYS[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); this.keys.add(KEYS[e.code]); }
     });
-    addEventListener('keyup', (e) => this.keys.delete(KEYS[e.code])); addEventListener('blur', () => this.rest0());
+    addEventListener('keyup', (e) => { this.keys.delete(KEYS[e.code]); if (e.code === 'Space' || e.code === 'Enter') this.press(false); }); addEventListener('blur', () => this.rest0());
   }
 
   walk(on) {
     if (on === this.walking || (on && !this.scene)) return;
-    this.walking = on; this.rest0(); this.beside = null; this.host.querySelector('.near').hidden = true;
+    this.stop(); this.walking = on; this.offer = null; this.host.querySelector('.do').hidden = true; this.rest0(); this.beside = null; this.host.querySelector('.near').hidden = true;
     this.host.classList.toggle('walking', on); this.host.querySelector('.walk').hidden = !on; this.shown = true; this.scene.pov(on ? this.owner : null);
     if (on) this.scene.view.touched = true;
     this.onWalk(on);
   }
 
+  /* ---------- What the owner can do at a spot ---------- */
+  headed(a) { return a.path.at(-1) || a.at; }
+
+  /** The free spot next to the owner that offers something. */
+  chance() {
+    const o = this.owner; const floor = o.floor ?? o.h;
+    return Object.keys(FUN).map((id) => [id, Math.hypot(NODES[id][0] - o.x, NODES[id][1] - o.y)]).filter(([id, d]) => d < 1.25 && Math.abs((NODES[id][2] || 0) - floor) < 0.5 && !this.agents.some((a) => this.headed(a) === id)).sort((a, b) => a[1] - b[1])[0]?.[0] || null;
+  }
+
+  begin(spot) {
+    const f = FUN[spot]; const o = this.owner; const left = (id) => id === 'court1' || id === 'court3'; let mate = null;
+    if (f.mate) {
+      const there = this.agents.find((a) => (f.kind === 'court' ? this.headed(a).startsWith('court') && left(this.headed(a)) !== left(spot) : this.headed(a) === f.mate));
+      const [m] = NODES[f.mate] ? [NODES[f.mate]] : []; mate = there || this.agents.filter((a) => a.state === 'idle').sort((a, b) => Math.hypot(a.x - m[0], a.y - m[1]) - Math.hypot(b.x - m[0], b.y - m[1]))[0] || null;
+      if (!mate && f.needs) { this.notify?.('Everyone is working. Ask again when someone is free.'); return; }
+      if (mate && !there) { this.meeting = null; mate.hurry = true; this.go(mate, f.mate); this.speak(mate.id, "I'm coming, boss!", 2.4); }
+    }
+    const [x, y, h = 0] = NODES[spot]; const s = SPOTS[spot]; const look = s?.look || REST[spot];
+    this.fun = { spot, f, mate, spotOf: mate && this.headed(mate), back: { x: o.x, y: o.y, h: o.h, floor: o.floor, third: o.third, yaw: o.yaw, pitch: o.pitch } };
+    o.face = f.kind === 'court' ? (x < NET ? Math.PI / 2 : -Math.PI / 2) : Math.atan2(look[0] - x, look[1] - y);
+    Object.assign(o, { x, y, h, floor: h, at: spot, path: [], act: s?.act || '', game: gameAt(spot), court: f.kind === 'court', garden: spot.startsWith('garden') || s?.act === 'water', cafe: /^sta(tion|nd)/.test(spot), yaw: o.face, pitch: s?.act === 'watch' ? 0.1 : f.kind === 'court' ? 0.05 : -0.14, since: 9, third: f.kind === 'gym' || (!f.make && o.third) });
+    this.rest0(); this.host.classList.add('playing'); this.host.classList.toggle('close', Boolean(f.screen)); this.round();
+  }
+
+  /** A new game at the same spot. */
+  round() {
+    const { fun } = this; const { f } = fun; fun.ended = 0; fun.game = f.make ? f.make(fun.mate ? AGENTS[fun.mate.id].name : 'Computer') : null; if (!fun.mate && f.kind === 'arc') fun.game.rival = null;
+    this.scene.close = f.screen || (f.kind === 'rc' ? 'rc' : null); this.scene.game = f.screen ? fun.game : null; this.scene.rc = fun.game?.rc || null;
+  }
+
+  press(on) {
+    const g = this.fun?.game; if (!g) return; this.held = on; if (!on) return;
+    if (g.over) { if (this.fun.ended > 0.7) this.round(); return; }
+    if (this.ready()) g.tap();
+  }
+
+  /** Everyone who plays along is at their spot. */
+  ready() { const { mate, spotOf } = this.fun; return !mate || (mate.at === spotOf && !mate.path.length); }
+
+  stop() {
+    if (!this.fun) return; const { back, mate } = this.fun; const o = this.owner; if (mate) mate.hurry = false;
+    this.fun = null; Object.assign(this.scene, { close: null, game: null, rc: null }); Object.assign(o, back, { at: 'owner', act: '', game: '', court: false, garden: false, cafe: false, lift: 0, swing: 0 }); delete o.beat; delete o.pace;
+    this.host.classList.remove('playing', 'close'); this.rest0(); for (const c of ['.hud', '.hit', '[data-walk=stop]']) this.host.querySelector(c).hidden = true;
+    this.host.querySelector('.stick').hidden = false; this.host.querySelector('[data-walk=third]').hidden = false;
+  }
+
+  /** One moment of play. */
+  enjoy(dt) {
+    const { fun, owner: o } = this; const { f, game: g } = fun; const q = (s) => this.host.querySelector(s); const name = fun.mate && AGENTS[fun.mate.id].name;
+    if (fun.mate && (fun.mate.state === 'work' || this.headed(fun.mate) !== fun.spotOf)) { // called to work, or sent somewhere else
+      if (f.needs) { this.stop(); this.notify?.(`${name} has to go. Nice game!`); return; }
+      fun.mate.hurry = false; fun.mate = null;
+    }
+    const on = this.ready(); const k = this.keys; const x = clamp(this.push[0] + (k.has('tr') || k.has('r') ? 1 : 0) - (k.has('tl') || k.has('l') ? 1 : 0), -1, 1);
+    if (g && on) {
+      g.step(dt, { x, held: this.held }); o.swing = Math.max(0, o.swing - dt * 3.5); if (g.beat !== undefined) { o.beat = g.beat; o.pace = g.v ?? 1; }
+      o.lift = o.act === 'run' ? Math.abs(Math.sin(o.beat * 11)) * 0.1 : o.act === 'ball' ? Math.abs(Math.sin(o.beat * 4 + 1.6)) * 0.22 : 0;
+      if (g.said) { g.said = false; if (!this.talk) this.speak(fun.mate.id, g.last ? 'Nice shot, boss!' : 'My point!', 1.5); }
+      if (g.over && !fun.ended) {
+        fun.ended = dt; this.held = false; fun.best = '';
+        if (g.score !== undefined && f.kind !== 'ps') { const old = best(fun.spot); if (g.score > old) best(fun.spot, g.score); fun.best = g.score > old ? ' · New best!' : ` · Best ${old}`; }
+        if (fun.mate) this.speak(fun.mate.id, g.won ? 'You are good, boss!' : 'Rematch, boss?', 3);
+      } else if (fun.ended) fun.ended += dt;
+    }
+    const text = !on ? `${name} is coming…` : !g ? SPOTS[fun.spot]?.doing || (o.garden ? 'Watering the garden' : 'Having coffee') : g.over ? g.over + (fun.best || '') : g.hud;
+    const hud = q('.hud'); hud.hidden = false; if (hud.firstChild.textContent !== text) hud.firstChild.textContent = text;
+    const m = g && on && !g.over ? g.meter ?? null : null; const bar = q('.meter'); bar.hidden = m === null; if (m !== null) { bar.lastChild.style.left = `${clamp(m, 0, 1) * 100}%`; const [a, b] = g.green || [0, 0]; Object.assign(bar.firstChild.style, { left: `${a * 100}%`, width: `${(b - a) * 100}%` }); }
+    const hit = q('.hit'); const label = g?.over ? 'PLAY AGAIN' : g?.label; hit.hidden = !g; if (g && hit.textContent !== label) hit.textContent = label;
+    q('.stick').hidden = !g?.stick; q('[data-walk=stop]').hidden = false; q('[data-walk=third]').hidden = Boolean(g);
+  }
+
   /** Moves the owner; walls and furniture stop them, but they slide along instead of sticking. */
   stride(dt) {
+    if (this.fun) { this.enjoy(dt); return; }
     const o = this.owner; const k = this.keys; const has = (n) => (k.has(n) ? 1 : 0); o.yaw += (has('tl') - has('tr')) * 2.1 * dt;
     let [side, ahead] = this.push; side += has('r') - has('l'); ahead += has('f') - has('b'); const l = Math.hypot(side, ahead); const go = Math.min(1, l) * 3 * dt; const moving = go > 1e-4; o.path = moving ? ['walk'] : [];
     if (moving) {
@@ -161,6 +244,7 @@ export class Office {
       o.face = o.third ? Math.atan2(dx, dy) : o.yaw;
     } else if (!o.third) o.face = o.yaw;
     o.h += ((o.floor ?? 0) - o.h) * (1 - Math.exp(-12 * dt)); o.lean = moving && o.third ? 0.13 : 0;
+    const offer = this.chance(); if (offer !== this.offer) { this.offer = offer; const b = this.host.querySelector('.do'); b.hidden = !offer; if (offer) b.textContent = FUN[offer].ask; }
     // Whoever is beside the owner says hello and can be talked to
     const [near] = this.agents.map((a) => [a, Math.hypot(a.x - o.x, a.y - o.y) + Math.abs(a.h - o.h)]).filter(([, d]) => d < 2.3).sort((a, b) => a[1] - b[1]); const a = near?.[0] || null;
     if (a !== this.beside) { this.beside = a; const b = this.host.querySelector('.near'); b.hidden = !a; if (a) b.textContent = `Talk to ${AGENTS[a.id].name}`; }
@@ -192,7 +276,7 @@ export class Office {
     const free = this.agents.filter((a) => a.state === 'idle').sort((a, b) => (b.id === 'sachi') - (a.id === 'sachi'));
     if (!free.length) return 0;
     this.meeting = null; this.hold = false; this.nextBreak = 60;
-    free.forEach((a, i) => { a.hurry = false; this.go(a, Object.keys(PLACES[place].spots)[i]); });
+    const spots = Object.keys(PLACES[place].spots).filter((s) => s !== this.fun?.spot); free.slice(0, spots.length).forEach((a, i) => { a.hurry = false; this.go(a, spots[i]); });
     const [x0, y0, x1, y1] = PLACES[place].area; this.scene?.look((x0 + x1) / 2, (y0 + y1) / 2);
     return free.length;
   }
@@ -279,7 +363,7 @@ export class Office {
     if (!this.hold && !this.meeting && (this.nextBreak -= dt) <= 0) {
       for (const a of this.agents) a.hurry = false;
       this.nextBreak = 44 + Math.random() * 12; // long enough to reach the race track and enjoy it
-      const plan = breakPlan(this.agents.filter((a) => a.state === 'idle').map((a) => a.id));
+      const { fun } = this; const plan = breakPlan(this.agents.filter((a) => a.state === 'idle' && a !== fun?.mate && !(fun?.f.kind === 'court' && this.headed(a).startsWith('court'))).map((a) => a.id), Math.random, fun?.spot);
       for (const a of this.agents) if (plan[a.id]) this.go(a, plan[a.id]);
     }
     if (this.walking) this.stride(dt);
@@ -290,18 +374,19 @@ export class Office {
   }
 
   play(dt) {
-    const team = (...slots) => this.agents.filter((a) => !a.path.length && slots.includes(a.at));
+    const match = this.fun?.f.kind === 'court' && this.fun.game; const team = (...slots) => (match ? [...this.agents, this.owner] : this.agents).filter((a) => !a.path.length && slots.includes(a.at));
     const L = team('court1', 'court3');
     const R = team('court2', 'court4');
     const on = L.length && R.length && !this.still.matches;
-    this.shot = null;
+    this.shot = null; const hand = (a) => a.x + (a.x < NET ? 0.75 : -0.75);
+    const fly = (r) => [hand(r.from) + (hand(r.to) - hand(r.from)) * r.k, 0.95 + 1.5 * 4 * r.k * (1 - r.k), r.from.y + (r.to.y - r.from.y) * r.k];
+    if (match) { this.rally = null; const r = this.ready() && match.fly(dt, L, R, this.owner); if (r) this.shot = fly(r); return; }
     if (!on) { this.rally = null; return; }
     const any = (list) => list[Math.floor(Math.random() * list.length)];
     if (!this.rally || ![...L, ...R].includes(this.rally.to)) this.rally = { from: any(L), to: any(R), k: 0 };
     const r = this.rally;
     if ((r.k += dt / 0.95) >= 1) { const hitter = r.to; hitter.swing = 1; Object.assign(r, { from: hitter, to: any(L.includes(hitter) ? R : L), k: 0 }); }
-    const hand = (a) => a.x + (a.x < NET ? 0.75 : -0.75);
-    this.shot = [hand(r.from) + (hand(r.to) - hand(r.from)) * r.k, 0.95 + 1.5 * 4 * r.k * (1 - r.k), r.from.y + (r.to.y - r.from.y) * r.k];
+    this.shot = fly(r);
   }
 
   /** The meeting: they sit down, everyone reports in turn, then it's over. */

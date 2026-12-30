@@ -105,7 +105,7 @@ export async function openOffice(host, glb, ids) {
   const big = PLAY.arcadeSize;
   const shows = [[race(), PLAY.tvSize[0], PLAY.tvSize[1], PLAY.tv[0], PLAY.tvSize[2], PLAY.tv[1] + 0.036, 0, 'ps'], ...PLAY.arcade.map(([x, z], i) => [i ? arcade(i) : race(), 0.66 * big, 0.5 * big, x, 0.04 + 1.26 * big, z + 0.372 * big, -0.227, `arc${i + 1}`])].map(([game, w, h, x, y, z, tilt, who], i) => {
     const map = new THREE.CanvasTexture(game.canvas); map.magFilter = THREE.NearestFilter; map.colorSpace = THREE.SRGBColorSpace;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map })); m.position.set(x, y, z); m.rotation.x = tilt; place.add(m); return { game, map, who, next: i * 0.03 };
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map })); m.position.set(x, y, z); m.rotation.x = tilt; place.add(m); return { game, map, who, mesh: m, next: i * 0.03 };
   });
   // The east side: slides, whiteboard, cinema, treadmill belts and the punching bag
   const sheet = (art, w, h, smooth) => { const map = new THREE.CanvasTexture(art.canvas); map.colorSpace = THREE.SRGBColorSpace; if (!smooth) map.magFilter = THREE.NearestFilter; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map })); return { art, map, m, next: 0 }; };
@@ -123,12 +123,27 @@ export async function openOffice(host, glb, ids) {
   });
   /** Height above the road: the ramp, then a jump off its top. */
   const hop = (x, back) => { const d = Math.abs(x - T.x); return back && d < T.run ? T.ramp * 0.6 * (1 - d / T.run) : 0; };
-  const drive = (car, on, dt) => {
-    car.v += ((on ? car.pace : 0) - car.v) * (1 - Math.exp(-2.2 * dt)); const a = T.a + car.side; const b = T.b + car.side;
+  const drive = (car, pace, dt) => {
+    car.v += (pace - car.v) * (1 - Math.exp(-2.2 * dt)); const a = T.a + car.side; const b = T.b + car.side;
     const s = Math.sin(car.u); const c = Math.cos(car.u); car.u += (car.v * dt) / Math.hypot(a * s, b * c);
     const x = T.x + a * c; const z = T.z + b * s; const y = hop(x, s < 0); const dx = -a * s; const dz = b * c; const l = Math.hypot(dx, dz);
     car.air = Math.max(y, (car.air ?? y) - dt * 0.55); car.g.position.set(x, 0.055 + car.air, z); car.g.rotation.set(0, Math.atan2(dx, dz), 0, 'YXZ');
     car.g.rotation.x = -Math.atan2(hop(x + (dx / l) * 0.12, s < 0) - hop(x - (dx / l) * 0.12, s < 0), 0.24);
+  };
+
+  /** A race with the owner: r.gas drives their car; too fast in a bend and it spins. */
+  const compete = (r, dt) => cars.forEach((c, i) => {
+    if (!r.lined) { c.u = Math.PI / 2 - 0.35; c.v = 0; if (i) r.lined = true; }
+    const mine = i === r.mine; const from = c.u; if (mine && r.spun > 0) { r.spun -= dt; c.v = 0; } else if (mine && r.go && c.v > 3.9 && Math.abs(Math.cos(c.u)) > 0.84) { r.spun = 1.2; c.v = 0; }
+    drive(c, !r.go || (mine && r.spun > 0) ? 0 : mine ? (r.gas ? 5.6 : 1.8) : c.pace - 0.35, dt); r.laps[i] += (c.u - from) / (Math.PI * 2); if (mine && r.spun > 0) c.g.rotation.y += r.spun * 10;
+  });
+  const front = new THREE.Vector3();
+  /** Puts the camera right in front of the screen being played, or over the race track. */
+  const closeUp = (who) => {
+    const half = Math.tan((camera.fov * Math.PI) / 360); const s = shows.find((o) => o.who === who); let d;
+    if (s) { const { width, height } = s.mesh.geometry.parameters; aim.copy(s.mesh.position); front.set(0, 0, 1).applyEuler(s.mesh.rotation); d = Math.max(height / 0.7, width / (0.94 * camera.aspect)) / 2 / half; }
+    else { aim.set(T.x, 0.2, T.z + 0.25); front.set(0, 0.72, 0.69); d = Math.max(3.1, 5 / camera.aspect) / half; }
+    eye.copy(aim).addScaledVector(front, d); place.localToWorld(eye); place.localToWorld(aim); camera.position.copy(eye); camera.lookAt(aim);
   };
 
   // Night: lamp heads that glow, beams under the street lights, and the light they throw on everything
@@ -201,6 +216,8 @@ export async function openOffice(host, glb, ids) {
   };
   return {
     view, film: null,
+    /** While the owner plays: close = the screen (or 'rc') to look at, game = what draws on that screen, rc = the race. */
+    close: null, game: null, rc: null,
     /** The owner's eyes: { x, y, h, yaw, pitch, third }, or null for the view from above. */
     pov(owner) { pov = owner; if (owner) ground(); fingers.clear(); view.spin = 0; camera.near = owner ? 0.08 : 1; camera.updateProjectionMatrix(); canvas.setAttribute('aria-label', owner ? 'The office through your eyes. Arrow keys to walk, drag to look around, Escape to leave.' : 'The office in 3D. Drag or use the arrow keys to turn it, pinch to zoom.'); },
     /** The floor height where someone can stand, or null. */
@@ -235,6 +252,7 @@ export async function openOffice(host, glb, ids) {
         }
         place.localToWorld(eye); camera.position.copy(eye); camera.lookAt(eye.add(aim));
       }
+      if (pov && this.close) closeUp(this.close);
       camera.updateMatrixWorld(); stars.position.copy(camera.position); night.bob.value = island.position.y;
       // Seen from behind, the tall walls sink so you still see inside
       const up = pov || Math.cos(yaw) > -0.12 ? 1 : 0.05; walls.scale.y += (up - walls.scale.y) * (still ? 1 : 1 - Math.exp(-9 * dt)); walls.position.y = FLOOR * (1 - walls.scale.y);
@@ -246,7 +264,7 @@ export async function openOffice(host, glb, ids) {
         const up = (seated ? 0.3 : 0.36) + a.lift + (still ? 0 : Math.sin(t * 2.1 + a.phase) * (seated ? 0.012 : 0.07)); b.body.position.y = up; b.spot.position.y = 0.03; b.spot.scale.setScalar(1.18 - up * 0.5); b.body.rotation.x = a.lean;
         const shut = a.mood === 'calm' && !still && (t + a.x) % 4.4 < 0.13;
         for (const [m, o] of Object.entries(b.moods)) o.visible = m === (shut ? 'shut' : a.mood);
-        const beat = still ? 0 : t + a.phase; const bite = a.act === 'eat' || a.act === 'drink' || a.act === 'vend' ? Math.max(0, Math.sin(beat * 1.5)) ** 3 : 0;
+        const beat = a.beat ?? (still ? 0 : t + a.phase); const bite = a.act === 'eat' || a.act === 'drink' || a.act === 'vend' ? Math.max(0, Math.sin(beat * 1.5)) ** 3 : 0;
         const both = ['curl', 'box', 'ball', 'run', 'lead'].includes(a.act); b.left.visible = both;
         const has = { snack: a.act === 'eat' || (a.act === 'pick' && a.since > 2), soda: a.act === 'drink' || (a.act === 'vend' && a.since > 2), popcorn: a.act === 'watch', barbell: a.act === 'lift' };
         for (const [n, on] of Object.entries(has)) b.held[n].visible = on;
@@ -263,12 +281,12 @@ export async function openOffice(host, glb, ids) {
         a.tag.style.transform = `translate(${(((p.x + 1) / 2) * host.clientWidth).toFixed(1)}px,${(((1 - p.y) / 2) * host.clientHeight).toFixed(1)}px) translate(-50%,-100%)`; a.tag.style.zIndex = Math.round((1 - p.z) * 1e4);
       }
       const busy = (at) => agents.some((a) => a.game && a.at.startsWith(at));
-      for (const s of shows) { const on = !still && busy(s.who); if (t >= s.next) { s.next = t + (on ? 0.07 : 0.4); s.game.draw(still ? 0 : t, on); s.map.needsUpdate = true; } }
-      const at = (id) => !still && agents.some((a) => a.act && a.at === id);
-      for (const b of belts) if (at(b.who)) b.map.offset.y += Math.min(dt || 0, 0.05) * 1.6;
-      bag.rotation.z += ((at('gym5') ? Math.sin(t * 6) * 0.13 - 0.05 : 0) - bag.rotation.z) * 0.3;
+      for (const s of shows) { if (this.game && s.who === this.close) { this.game.draw(s.game.canvas.getContext('2d'), s.game.canvas.width, s.game.canvas.height); s.map.needsUpdate = true; continue; } const on = !still && busy(s.who); if (t >= s.next) { s.next = t + (on ? 0.07 : 0.4); s.game.draw(still ? 0 : t, on); s.map.needsUpdate = true; } }
+      const at = (id) => { const a = !still && agents.find((o) => o.act && o.at === id); return a ? a.pace ?? 1 : 0; }; // the owner's own pace moves the belt
+      for (const b of belts) b.map.offset.y += Math.min(dt || 0, 0.05) * 1.6 * at(b.who);
+      bag.rotation.z += ((at('gym5') > 0.05 ? Math.sin(t * 6) * 0.13 - 0.05 : 0) - bag.rotation.z) * 0.3;
       if (t >= movie.next) { const seen = agents.some((a) => a.act === 'watch'); const shown = this.film?.(); movie.next = t + (shown || seen ? 0.09 : 1); movie.art.draw(still ? 0 : t, seen && !still, shown); movie.map.needsUpdate = true; }
-      for (const c of cars) drive(c, !still && busy(c.driver), Math.min(dt || 0, 0.05));
+      if (this.rc) compete(this.rc, Math.min(dt || 0, 0.05)); else for (const c of cars) drive(c, !still && busy(c.driver) ? c.pace : 0, Math.min(dt || 0, 0.05));
       ball.visible = Boolean(shot); if (shot) ball.position.set(...shot);
       frame += 1; if (frame < 3 || (ease < 2 && frame % 2)) gl.shadowMap.needsUpdate = true; // every other frame is enough for shadows
       gl.render(world, camera);
