@@ -131,8 +131,7 @@ summary{min-height:44px;font-weight:700;cursor:pointer}
 .loglist{list-style:none;margin:0 0 10px;padding:0;max-height:38vh;overflow-y:auto;font-size:14px}.loglist li{padding:6px 0;border-bottom:1px solid var(--line)}.loglist .bad{color:var(--red)}
 @media(max-height:700px){.floor svg{max-height:46vh}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
-.plan{flex:none;margin:0 16px 4px;padding:12px 16px;border-radius:16px;background:var(--ube);color:#fff;text-decoration:none;display:grid;gap:2px}
-.plan[hidden]{display:none}
+.plan{margin:0 0 16px;padding:12px 16px;border-radius:16px;background:var(--ube);color:#fff;text-decoration:none;display:grid;gap:2px}
 .plan span{font-size:14px;color:#dccff0}
 [data-home=claude] .away,html:not([data-home]) .home{display:none!important}
 [data-home=claude] .tabs{grid-template-columns:repeat(4,1fr)}

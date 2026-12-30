@@ -60,7 +60,7 @@ Videos are animated shorts by default: flat 2D characters in a 3D world, with wo
 
 ## Use your Claude plan, no API key
 
-**Continue with Claude** opens the office on claude.ai, where Claude answers with the plan of the signed-in account. On the claude.ai sign-in page, choose Google and pick your account. Anthropic doesn't let other apps offer claude.ai sign-in themselves, so this runs on claude.ai instead of inside the app.
+**Connect → Connect Claude** opens the office on claude.ai, where Claude answers with the plan of the signed-in account. On the claude.ai sign-in page, choose Google and pick your account. Anthropic doesn't let other apps offer claude.ai sign-in themselves, so this runs on claude.ai instead of inside the app.
 
 That edition makes 2D animations and can search the web for facts, but can't download pictures or connect social accounts. Voice and finger snaps need a browser, not the Claude app. The page in `docs/index.html` is private to its owner: to use your own copy, run `node tools/claude/build.mjs`, publish `out/claude` as an artifact with the `sample` (web search), `speech`, `microphone` and `downloads` capabilities, and put its link in `docs/index.html`.
 

@@ -246,6 +246,8 @@ page.once('dialog', (d) => d.accept());
 await page.click('[aria-label="Disconnect YouTube"]');
 await page.waitForSelector('[aria-label="Connect YouTube"]');
 assert.ok(!/tamang-password/.test(await page.evaluate(() => localStorage.getItem('ai-office-log'))));
+assert.match(await page.locator('#v-connect #plan').getAttribute('href'), /^https:\/\/claude\.ai\/artifact\//);
+assert.equal(await page.locator('#plan').isVisible(), true);
 step('connect tab: password, ikonekta, bumalik, alisin');
 
 assert.deepEqual(errors, []);

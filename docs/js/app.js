@@ -6,7 +6,7 @@ import { ACTS, CAMERAS, CAST, cleanShot, direct, EFFECTS, ensureShots, MOODS, SE
 import { isMine, MODELS as MODELS_3D, readGLB, setMine } from './models.js';
 import { creditsText, readSeconds } from './brain.js';
 import { HOME, ready, saveAccountFile } from './account.js';
-import { explain, keyOf, modelOf, PROVIDERS, testKey } from './ai.js';
+import { explain, modelOf, PROVIDERS, testKey } from './ai.js';
 import { MODELS } from './claude.js';
 import { audioSeconds, Player, toon } from './editor.js';
 import { download, PLATFORMS, searchMedia } from './media.js';
@@ -560,7 +560,7 @@ $('settings').onsubmit = () => {
   if (!HOME) keepDraft();
   Object.assign(settings, draft, { pexelsKey: $('set-pexels').value.trim(), voiceLang: $('set-lang').value, snaps: $('set-snaps').checked, speak: $('set-speak').checked, handsFree: $('set-hands').checked, grafana: $('set-grafana').checked });
   setGrafana(settings.grafana);
-  showPlan(); noEar = false; minding();
+  noEar = false; minding();
   toast(saveSettings(settings) ? 'Saved.' : "This browser can't save settings; they last while the app is open.");
 };
 function renderLog() {
@@ -637,9 +637,6 @@ async function backFromLogin() {
 }
 
 /* ---------- Simula ---------- */
-// Walang key: ialok ang claude.ai edition, na gumagamit ng plan ng user.
-const showPlan = () => { $('plan').hidden = HOME || Boolean(keyOf(settings)); };
-showPlan();
 if (HOME) ready().then((ok) => { if (!ok) bubble('sachi', "Claude isn't available here. Open this page in claude.ai while signed in.", { warn: true }); });
 bubble('sachi', 'Hi! Say or type a title or topic, like “Make a video about Mayon Volcano.” Snap your fingers and we all run to our desks.');
 renderModels();

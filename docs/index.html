@@ -24,7 +24,6 @@
       <div id="floor" class="floor"></div>
     </header>
     <div id="log" class="log" role="log" aria-live="polite"></div>
-    <a id="plan" class="plan" href="https://claude.ai/artifact/QsPU32j44XtX1KLLUw2wYF" target="_blank" rel="noopener" hidden><b>Continue with Claude</b><span>No API key. Opens your office on claude.ai; choose Google there and pick your account.</span></a>
     <form id="composer" class="composer">
       <input id="say" type="text" autocomplete="off" enterkeyhint="send" placeholder="Say or type a topic" aria-label="Message the team">
       <button id="mic" type="button" class="btn alt mic" aria-label="Talk to Sachi"><svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zm7-4a7 7 0 0 1-6 6.9V21h-2v-3.1A7 7 0 0 1 5 11h2a5 5 0 0 0 10 0z"/></svg></button>
@@ -87,6 +86,7 @@
 
   <section id="v-connect" class="view" hidden>
     <header class="top"><h2>Your accounts</h2><p>You log in on each site itself. This app never sees those passwords.</p></header>
+    <a id="plan" class="plan" href="https://claude.ai/artifact/QsPU32j44XtX1KLLUw2wYF" target="_blank" rel="noopener"><b>Connect Claude</b><span>No API key. Opens your office on claude.ai; choose Google there and pick your account.</span></a>
     <form id="pass-form" class="card">
       <label id="server-box" hidden>Server address<input id="server" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="ai-office.your-name.workers.dev"></label>
       <label>Office password<input id="office-pass" type="password" autocomplete="current-password" required></label>
@@ -118,7 +118,7 @@
 <dialog id="settings">
   <form method="dialog">
     <h2>Settings</h2>
-    <p class="hint away">Have a Claude plan? <a href="https://claude.ai/artifact/QsPU32j44XtX1KLLUw2wYF" target="_blank" rel="noopener">Continue with Claude</a> on claude.ai, no API key needed.</p>
+    <p class="hint away">Have a Claude plan? <a href="https://claude.ai/artifact/QsPU32j44XtX1KLLUw2wYF" target="_blank" rel="noopener">Connect Claude</a> on claude.ai, no API key needed.</p>
     <p class="hint home">Claude answers with the plan of the account signed in to claude.ai. No API key.</p>
     <div class="away stack">
     <label>Team brain<select id="set-ai"></select></label>
