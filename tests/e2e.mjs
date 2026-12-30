@@ -103,7 +103,7 @@ const step = (s) => console.log('ok -', s);
 
 await page.goto(base);
 await page.waitForSelector('.walker');
-assert.equal(await page.locator('.walker').count(), 6);
+assert.equal(await page.locator('.walker').count(), 10);
 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 await shot('1-opisina');
 assert.doesNotMatch(await page.evaluate(() => document.documentElement.innerHTML), /\b(ang|ng|mga|hindi|walang)\b/i, 'English lang ang app');
@@ -164,6 +164,7 @@ await page.locator('.scene').first().getByText('Record voice').click();
 await page.waitForTimeout(1300);
 await page.getByText('Finish', { exact: true }).click();
 await page.waitForSelector('text=Voice: redo');
+assert.notEqual(await page.inputValue('#music-pick'), '', 'may musika si Bitong'); assert.equal(await page.inputValue('#sfx'), '1');
 await page.setInputFiles('#music', new URL('tone.wav', out).pathname);
 await page.waitForSelector('#music-off:not([hidden])');
 step('edit, record ng boses at music');
@@ -187,8 +188,16 @@ assert.ok(Number(vol.match(/max_volume: (-?[\d.]+)/)[1]) > -40, 'may naririnig')
 execFileSync('ffmpeg', ['-y', '-v', 'error', '-ss', '2.8', '-i', file, '-frames:v', '1', new URL('5-export-frame.png', out).pathname]);
 step(`export: ${dl.suggestedFilename()} ${v.codec_name} ${v.nb_read_packets} frames`);
 
+// Bitong at Casper: sariling musika sa totoong export, at subtitles
+await page.click('#music-off'); await page.selectOption('#music-pick', 'epic'); await page.waitForFunction(() => document.getElementById('music-pick').value === 'epic' && document.getElementById('music-off').hidden);
+{ const [d] = await Promise.all([page.waitForEvent('download'), page.click('#srt')]); assert.match(d.suggestedFilename(), /\.srt$/); assert.match(await readFile(await d.path(), 'utf8'), /^1\n00:00:00,000 --> /); }
+await page.click('#export'); await page.waitForFunction(() => document.getElementById('save-file')?.isConnected && document.getElementById('busy').hidden, null, { timeout: 60000 });
+{ const [d] = await Promise.all([page.waitForEvent('download'), page.click('#save-file')]); const f = new URL(`own-${d.suggestedFilename()}`, out).pathname; await d.saveAs(f); const loud = execFileSync('sh', ['-c', `ffmpeg -i "${f}" -af "lowpass=f=300,volumedetect" -f null - 2>&1`]).toString(); assert.ok(Number(loud.match(/max_volume: (-?[\d.]+)/)[1]) > -32, `naririnig ang bass ng musika: ${loud.match(/max_volume.*/)[0]}`); }
+step('sariling musika, sound effects at subtitles');
+
 await page.click('[data-v=publish]');
 await page.waitForSelector('#pack >> text=Credits');
+assert.match(await page.textContent('#report'), /Fluppy's report[\s\S]*words a minute[\s\S]*Views and likes are not connected/);
 assert.match(await page.textContent('#pack'), /Sketchfab|Wikimedia/);
 // Walang studio card sa interface; sa utos lang lumalabas ang file para sa buong render
 assert.doesNotMatch(await page.textContent('body'), /Lemo|Copy for/);

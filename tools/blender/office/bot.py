@@ -1,5 +1,5 @@
 import sys,bpy,math; from lib import *
-SK={'sachi':'#f2b632','nofie':'#4b86dc','cloud':'#8f5fd6','bruno':'#ee7343','oreo':'#e8629b','tofu':'#35a56c'}
+SK={'sachi':'#f2b632','nofie':'#4b86dc','cloud':'#8f5fd6','bruno':'#ee7343','oreo':'#e8629b','tofu':'#35a56c','bitong':'#17b3b8','casper':'#2f9df4','cooper':'#5b57d6','fluppy':'#86dcae'}
 R=math.radians; ONLY=sys.argv[1:] or list(SK)
 def cyl(x,y,z,r,d,m,axis='X',v=48,bev=.02,parent=None,r2=None):
     import bmesh; q=bmesh.new(); bmesh.ops.create_cone(q,cap_ends=True,segments=v,radius1=r,radius2=r if r2 is None else r2,depth=d); me=bpy.data.meshes.new('c'); q.to_mesh(me); q.free()
@@ -46,6 +46,23 @@ def build(id):
     if id=='tofu':
         box(0,0,T-.02,.56,.2,.05,blk,.015,parent=root)
         for k,h in enumerate((.14,.25,.38)): box((k-1)*.17,0,T+.02,.12,.12,h,wh,.015,parent=root)
+    if id=='bitong': # headphones
+        pts=[(.6*math.cos(R(a)),T-.36+.52*math.sin(R(a))) for a in range(0,181,15)]
+        for (x0,z0),(x1,z1) in zip(pts,pts[1:]): box((x0+x1)/2,0,(z0+z1)/2-.035,math.hypot(x1-x0,z1-z0)+.03,.13,.07,wh,.01,rot=(0,-math.atan2(z1-z0,x1-x0),0),parent=root)
+        for s_ in (-1,1): cyl(s_*.6,0,T-.4,.19,.14,wh,'X',parent=root); cyl(s_*.68,0,T-.4,.12,.03,blk,'X',parent=root)
+    if id=='casper': # a screen with a play button, and film holes
+        box(0,0,T-.01,.62,.1,.42,blk,.04,parent=root); [box(x_,-.055,T+z_,.05,.012,.05,wh,.004,parent=root) for x_ in (-.255,.255) for z_ in (.05,.17,.29)]
+        o=cyl(-.02,-.06,T+.2,.15,.03,wh,'Y',3,0,parent=root); o.rotation_euler=(R(90),R(90),0)
+    if id=='cooper': # a shield with a check mark
+        import bmesh; pr=[(0,.5),(.24,.42),(.24,.2),(.17,.06),(0,-.04),(-.17,.06),(-.24,.2),(-.24,.42)]
+        for k_,(q_,m_,d_) in enumerate(((1,wh,.12),(.76,skin,.15))):
+            me=bpy.data.meshes.new('sh'); n_=8; me.from_pydata([(x*q_,y,T+.03+.23+(z-.23)*q_) for y in (-d_/2,d_/2) for x,z in pr],[],[tuple(range(n_-1,-1,-1)),tuple(range(n_,2*n_))]+[(k,(k+1)%n_,(k+1)%n_+n_,k+n_) for k in range(n_)]); me.materials.append(m_); bm_=bmesh.new(); bm_.from_mesh(me); bmesh.ops.recalc_face_normals(bm_,faces=bm_.faces); bm_.to_mesh(me); bm_.free(); o=bpy.data.objects.new('sh',me); s.collection.objects.link(o); o.parent=root
+        box(-.06,-.085,T+.16,.13,.02,.045,wh,.004,rot=(0,R(45),0),parent=root); box(.045,-.085,T+.2,.24,.02,.045,wh,.004,rot=(0,R(-52),0),parent=root)
+    if id=='fluppy': # a pie chart with one slice pulled out
+        import bmesh
+        for a0,a1,m_,dx,dz in ((90,330,wh,0,0),(330,390,mat('pie','#ffb81c',.5),.03,0),(30,90,mat('pie2','#ff6f91',.5),.045,.06)):
+            arc=[(.27*math.cos(R(a)),.27*math.sin(R(a))) for a in range(a0,a1+1,15)]; pr=[(0,0)]+arc; n_=len(pr); me=bpy.data.meshes.new('pie'); me.from_pydata([(x+dx,y,T+.26+z+dz) for y in (-.06,.06) for x,z in pr],[],[tuple(range(n_-1,-1,-1)),tuple(range(n_,2*n_))]+[(k,(k+1)%n_,(k+1)%n_+n_,k+n_) for k in range(n_)]); me.materials.append(m_); bm_=bmesh.new(); bm_.from_mesh(me); bmesh.ops.recalc_face_normals(bm_,faces=bm_.faces); bm_.to_mesh(me); bm_.free(); o=bpy.data.objects.new('pie',me); s.collection.objects.link(o); o.parent=root
+        box(0,0,T-.03,.3,.16,.06,blk,.015,parent=root)
     root.rotation_euler=(0,0,R(24))
     cam(0,0,.78,2.1,28)
     for n in MOOD:

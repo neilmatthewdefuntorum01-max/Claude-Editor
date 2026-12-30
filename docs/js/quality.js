@@ -72,6 +72,16 @@ const RULES = {
     const lost = vehicles.filter((v) => !s.some((x) => x.shot?.vehicle === v));
     return { completeness: [share(got, n), `${n - got} of ${n} scenes have no visual`], creativity: [flat ? Math.min(100, 40 + new Set(s.map((x) => `${x.shot?.set}${x.shot?.sky}`)).size * 12 + new Set(s.map((x) => x.shot?.camera)).size * 10) : unique(s.map((x) => x.media?.id || '')), flat ? 'Many scenes share the same place and camera' : 'Some visuals repeat'], ...(flat && { consistency: [share(lead, n) >= 60 ? 100 : 50 + share(lead, n) / 2, 'The main character is missing from many scenes'] }), requirements: [lost.length ? 40 : 100, `Missing from the scenes: ${lost.join(', ')}`] };
   },
+  sound({ sound, scenes }) {
+    const n = scenes.length; const rushed = scenes.filter((s) => words(s.narration).length / s.seconds > 3.4).length;
+    return { completeness: [(sound.music ? 60 : 20) + (sound.sfx ? 40 : 0), sound.music ? 'The sound effects are off' : 'There is no music'], consistency: [100 - share(rushed, n), `${rushed} line${rushed === 1 ? ' is' : 's are'} too long for the time ${rushed === 1 ? 'it has' : 'they have'}`] };
+  },
+  edit({ project }) {
+    const s = project.scenes; const n = s.length; const rushed = s.filter((x) => words(x.narration).length / x.seconds > 3.4).length; const total = s.reduce((t, x) => t + x.seconds, 0); const bare = s.filter((x) => !x.caption?.trim()).length;
+    return { completeness: [100 - share(bare, n), `${bare} scene${bare === 1 ? ' has' : 's have'} no caption`], creativity: [Math.min(100, 40 + new Set(s.map((x) => `${x.fx}${x.cut || ''}`)).size * 20), 'Every scene moves the same way'], consistency: [100 - share(rushed, n), `${rushed} scene${rushed === 1 ? ' is' : 's are'} too short for ${rushed === 1 ? 'its' : 'their'} line`], requirements: [total >= 25 && total <= 75 ? 100 : 60, `The video is ${Math.round(total)} seconds; aim for 40 to 60`] };
+  },
+  facts({ proof }) { return { accuracy: [proof.researched ? 100 - share(proof.bad.length, proof.lines.length) : 40, proof.researched ? `The research doesn't confirm scene ${proof.bad.join(', ')}` : 'There is no research to check against'], completeness: [100, ''] }; },
+  report() { return { completeness: [100, ''] }; },
   cover({ covers, project, facts }) {
     const heads = covers.map((c) => c.headline); const text = `${facts?.text || ''} ${project.title} ${project.scenes.map((s) => s.narration).join(' ')}`;
     const wrong = heads.filter((h) => (h.match(/\d[\d,.]*/g) || []).some((n) => !text.includes(n))).length; const long = heads.filter((h) => words(h).length > 6).length;

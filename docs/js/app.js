@@ -3,7 +3,10 @@ import { Board, factBox, qualityBox, versionText } from './board.js';
 import { perform, plan as planTasks, snapshot, taskFor, track } from './crew.js';
 import { checkFacts, inspect } from './quality.js';
 import { KINDS, Studio } from './studio.js';
+import { CUTS, FX, planEdit, subtitles } from './cuts.js';
 import { Desk } from './desk.js';
+import { reportRows } from './report.js';
+import { TRACKS } from './sound.js';
 import { Panel } from './panel.js';
 import { finishFor } from './finish.js';
 import { OWN, STYLES } from './styles.js';
@@ -50,12 +53,12 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && rec
 const booted = loadRecord().catch(() => null).then((d) => studio.load(d));
 const cfg = () => ({ ...settings, signal: job?.signal, portrait: (project?.ratio || '9:16') === '9:16', guide: (id) => studio.guide(id), past: studio.know.filter((k) => k.type === 'project').slice(-4).map((k) => k.text).join(' ') });
 const jobId = () => (project.id ||= studio.id('job'));
-/** Isang gawaing hindi bahagi ng anim na hakbang, may sariling tala. */
+/** Isang gawaing hindi bahagi ng mga hakbang, may sariling tala. */
 const logged = (kind, fn) => (signal) => track(studio, studio.add(kind, { job: jobId(), title: project.title }), signal, fn);
 /** Itinatago ang binago mismo ng user bilang bagong bersyon. */
 function keepMine() {
   if (!project || job || !studio.ready) return;
-  for (const kind of ['script', 'style', 'video', 'cover', 'pack']) {
+  for (const kind of ['script', 'sound', 'style', 'video', 'cover', 'edit', 'pack']) {
     const data = project.scenes.length ? snapshot(kind, null, project) : null; if (!data) continue;
     const first = !studio.history(jobId(), kind).length;
     studio.keep(kind, { job: project.id, by: first ? '' : 'me', note: first ? 'As it was when saving versions began.' : 'Edited by you.', data });
@@ -108,6 +111,10 @@ function report(id) {
     cloud: has ? `The script has ${project.scenes.length} scenes.` : 'Ready to write the script.',
     bruno: has ? (gaps ? `${gaps} scene${gaps > 1 ? 's still need' : ' still needs'} a picture or video.` : 'Every scene has its visuals.') : 'Ready to animate.',
     oreo: has ? (project.cover ? 'The thumbnail is ready.' : 'No thumbnail yet.') : 'Ready to design the thumbnail.',
+    bitong: has ? `${project.music ? 'Your own music is in' : project.sound?.music ? `${TRACKS[project.sound.music].name} music is in` : 'There is no music'}. ${project.scenes.filter((s) => s.voice).length} of ${project.scenes.length} scenes have a recorded voice.` : 'Ready to mix the sound.',
+    casper: has ? (project.scenes.some((s) => s.fx) ? `The edit is done, ${Math.round(player.duration)} seconds.` : 'Not edited yet.') : 'Ready to edit.',
+    cooper: has ? (!project.proof ? 'I have not checked this video yet.' : !project.proof.researched ? 'No research to check it against.' : project.proof.bad.length ? `The research doesn't confirm scene ${project.proof.bad.join(', ')}.` : 'Every line matched the research.') : 'Ready to check the facts.',
+    fluppy: has ? (project.report ? `${project.report.pace} words a minute${project.report.quality === null ? '' : `, average quality ${project.report.quality}/100`}.` : 'No report yet.') : 'Ready to count the results.',
     tofu: has ? (project.pack ? 'The captions and hashtags are ready.' : 'No captions or hashtags yet.') : 'Ready to publish.',
   }[id];
 }
@@ -232,7 +239,7 @@ async function act(plan, text) {
     return r;
   };
   const reply2 = (r) => { plan.reply = ''; return reply(r); };
-  const NEEDS_PROJECT = ['scene_media', 'edit_script', 'publish', 'captions', 'thumbnail', 'studio', 'preview', 'export', 'style'];
+  const NEEDS_PROJECT = ['scene_media', 'edit_script', 'publish', 'captions', 'thumbnail', 'studio', 'preview', 'export', 'style', 'sound', 'edit', 'facts', 'report'];
   if (NEEDS_PROJECT.includes(action) && !project?.scenes.length) return reply2("We don't have a video yet. Give me a topic first.");
 
   switch (action) {
@@ -282,6 +289,7 @@ async function act(plan, text) {
       studio.verdict(t, 'revision', note);
       Object.assign(project, out, { lang, pack: null });
       if (project.format === '2d') { ensureShots(project); dress(project, text); }
+      if (project.scenes.some((s) => s.fx)) { const cuts = planEdit(project); project.scenes.forEach((s, i) => { if (!s.fx) Object.assign(s, cuts[i]); }); }
       const q = inspect('script', { draft: project, facts: project.facts, topic: project.title });
       Object.assign(t, { score: q.score, output: studio.keep('script', { job: project.id, by: 'cloud', note: `You asked: ${note}`, data: snapshot('script', null, project), quality: q }).id });
       if (project.scenes.some((x) => needsMedia(project, x))) await work('', logged('media', () => visuals(cfg(), project, say)));
@@ -303,6 +311,19 @@ async function act(plan, text) {
       reply("Okay, Tofu's on it.");
       await makePack(topic);
       return 'Captions and hashtags are ready.';
+    case 'sound':
+      reply("Okay, Bitong's on it.");
+      if (project.music && !/effects?|sfx/i.test(text)) project.music = null; // a new track replaces the uploaded one
+      return (await redo2('sound', topic || text, 'video')) ? 'The sound is changed. Play it in the Video tab.' : '';
+    case 'edit':
+      reply("Okay, Casper's on it.");
+      return (await redo2('edit', topic || text, 'video')) ? 'The edit is changed. Play it in the Video tab.' : '';
+    case 'facts':
+      reply("Okay, Cooper's on it.");
+      return checkAgain();
+    case 'report':
+      reply("Okay, Fluppy's on it.");
+      return (await redo2('report', '', 'publish')) ? 'The report is in the Publish tab.' : '';
     case 'thumbnail':
       reply("Okay, Oreo's on it.");
       await makeCover(topic);
@@ -329,7 +350,7 @@ async function act(plan, text) {
 
 /* ---------- Mga alert: ang hinihintay ng bawat bot sa user ---------- */
 const NAMES = Object.fromEntries([...OWN, ...STYLES]);
-const TASKS = ['topic', 'language', 'script', 'style', 'assets', 'cover', 'failed', 'resume'];
+const TASKS = ['topic', 'language', 'script', 'style', 'assets', 'cover', 'facts', 'failed', 'resume'];
 const needing = (alert) => `${AGENTS[alert.agent].name}: ${panel.view(alert).ask || panel.view(alert).need}`;
 function showAlerts() {
   const n = desk.list.length;
@@ -361,11 +382,12 @@ async function runTask() {
       const { step } = task;
       // Laging tinatanong ni Cloudy ang wika bago sumulat, kahit tuloy-tuloy ang trabaho.
       if (step === 'script' && !LANGS[task.lang]) { ask = { agent: 'cloud', type: 'language', tone: 'yellow', pick: langAsked(task.wish || '') }; task.waiting = true; return true; }
+      if (step === 'facts' && task.auto) task.fix = true; // nobody is asked, so Cooper corrects what the research doesn't support
       const t = await perform(cfg(), studio, task, project, say, (p) => { project = p; changed(); });
       signal.throwIfAborted();
       if (step === 'cover') { project.cover = task.auto ? { ...project.covers[0] } : null; studio.version(t.output).data = snapshot('cover', task, project); }
       if (!task.auto) {
-        ask = { research: { agent: 'nofie', type: 'topic', tone: 'yellow' }, script: { agent: 'cloud', type: 'script', tone: 'green' }, style: task.format === '2d' && { agent: t.agent, type: 'style', tone: 'yellow', pick: task.style }, video: missingScenes().length > 0 && !HOME && { agent: 'bruno', type: 'assets', tone: 'yellow' }, cover: { agent: t.agent, type: 'cover', tone: 'green', pick: 0 } }[step] || null;
+        ask = { research: { agent: 'nofie', type: 'topic', tone: 'yellow' }, script: { agent: 'cloud', type: 'script', tone: 'green' }, style: task.format === '2d' && { agent: t.agent, type: 'style', tone: 'yellow', pick: task.style }, video: missingScenes().length > 0 && !HOME && { agent: 'bruno', type: 'assets', tone: 'yellow' }, cover: { agent: t.agent, type: 'cover', tone: 'green', pick: 0 }, facts: project?.proof?.researched && project.proof.bad.length > 0 && { agent: 'cooper', type: 'facts', tone: 'yellow' } }[step] || null;
         if (ask || step === 'pack') studio.set(t, 'approval');
         if (ask) { task.waiting = true; return true; }
       }
@@ -479,6 +501,12 @@ const VIEWS = {
     buttons: [['Select', answer(async () => { project.cover = { ...project.covers[a.pick || 0] }; const t = judged('cover', 'approved', a.pick ? `Chose the thumbnail “${project.cover.headline}” over “${project.covers[0].headline}”` : ''); if (t) t.output = studio.keep('cover', { job: jobId(), by: 'me', note: 'You chose the thumbnail.', data: snapshot('cover', null, project), quality: studio.version(t.output)?.quality }).id; desk.resolve(a); if (desk.task?.step === 'cover') return goOn(); await changed(); toast('The thumbnail is set.'); return ''; }), 'main'],
       ['Regenerate', answer((t) => { judged('cover', 'revision', t); if (desk.task?.step === 'cover') { desk.task.note = t; return goOn('cover'); } return makeCover(t); })],
       ['Reject', answer(() => { judged('cover', 'rejected'); project.cover = null; desk.resolve(a); save(); if (desk.task?.step === 'cover') return goOn(); renderCover(); return ''; })]] }),
+  facts: (a) => { const { bad } = project.proof; const many = bad.length > 1; const mine = desk.task?.step === 'facts'; const brain = Boolean(keyOf(cfg()));
+    const fix = ['Correct', answer(() => { if (!mine) return checkAgain(true); desk.task.fix = true; return goOn('facts'); }), 'main']; const keep = ['Keep as it is', answer(() => { judged('facts', 'approved'); desk.resolve(a); return mine ? goOn() : ''; }), brain ? '' : 'main'];
+    return {
+      need: `The research doesn't confirm ${bad.length} line${many ? 's' : ''}.`, ask: brain ? `Should I correct ${many ? 'them' : 'it'}?` : `Keep ${many ? 'them' : 'it'}, or fix ${many ? 'them' : 'it'} in the Video tab and check again?`,
+      body: el('ol', { className: 'rows' }, ...bad.filter((n) => project.scenes[n - 1]).map((n) => { const s = project.scenes[n - 1]; return el('li', { className: 'line' }, el('span', {}, `Scene ${n}: ${s.narration}`, el('small', { className: 'doubt', textContent: s.check?.why || '' }))); })),
+      buttons: [...(brain ? [fix, keep] : [keep]), ['Check again', answer(() => (mine ? goOn('facts') : checkAgain()))]] }; },
   publish: (a) => { const at = project.pack.at; const waits = a.approved && !a.due && at && new Date(at) > new Date(); return {
     need: a.due ? `It is time to post “${project.title}”.` : waits ? `Scheduled for ${nice(at)}. Keep the app open and I will call you then.` : a.approved ? 'Approved, but not posted yet.' : 'The post is ready for publishing.', ask: waits ? '' : a.approved ? 'Should I post it now?' : 'Do you approve this post?',
     body: el('div', {}, postEditor(a), checked('pack')), reply: 'What should I rewrite?',
@@ -496,7 +524,7 @@ async function tell(agent, text) {
   if (agent === 'sachi' || (agent === 'cloud' && langAnswer(text))) { await command(text); return; }
   bubble('me', text); office.board.reset(); office.chat(true);
   const plan = parseCommand(text); const topic = extractTopic(text) || text;
-  const as = { nofie: { action: 'research', topic }, cloud: { action: 'edit_script', topic: text }, bruno: ['scene_media', 'edit_script'].includes(plan.action) ? plan : { action: 'find_media', topic }, oreo: { action: 'thumbnail', topic: text }, tofu: { action: 'captions', topic: text } }[agent];
+  const as = { nofie: { action: 'research', topic }, cloud: { action: 'edit_script', topic: text }, bruno: ['scene_media', 'edit_script'].includes(plan.action) ? plan : { action: 'find_media', topic }, oreo: { action: 'thumbnail', topic: text }, tofu: { action: 'captions', topic: text }, bitong: { action: 'sound', topic: text }, casper: { action: 'edit', topic: text }, cooper: { action: 'facts', topic: '' }, fluppy: { action: 'report', topic: '' } }[agent];
   await act({ reply: '', scene: 0, ...as }, text);
 }
 const panel = new Panel($('panel'), desk, { view: (a) => VIEWS[a.type](a), tell, busy: () => Boolean(job) });
@@ -506,7 +534,7 @@ const panel = new Panel($('panel'), desk, { view: (a) => VIEWS[a.type](a), tell,
 function reviewCard(t) {
   const v = studio.version(t.output); const { kind } = t; const name = KINDS[kind].label.toLowerCase();
   const say2 = (verdict, note = '') => { judged(kind, verdict, note); toast(verdict === 'approved' ? 'Approved.' : 'Marked as rejected. Nothing was deleted.'); return ''; };
-  const redo = { script: (x) => act({ action: 'edit_script', topic: x, scene: 0, reply: '' }, x), cover: (x) => makeCover(x), pack: (x) => makePack(x), video: project.format === '2d' && redraw,
+  const redo = { script: (x) => act({ action: 'edit_script', topic: x, scene: 0, reply: '' }, x), cover: (x) => makeCover(x), pack: (x) => makePack(x), sound: (x) => redo2('sound', x), edit: (x) => redo2('edit', x), video: project.format === '2d' && redraw,
     style: project.format === '2d' && (async (x) => { const s = finishFor(x); const same = !CARTOON.includes(s) || s === project.style; if (same) { toast('Name a style, like pixel, crayon, paper or anime.'); studio.set(t, 'done'); return ''; } Object.assign(project, { style: s, look: 'auto' }); t.output = studio.keep('style', { job: project.id, by: 'me', note: `You asked: ${x}`, data: { style: s } }).id; studio.set(t, 'done'); await changed(); return ''; }) }[kind];
   const card = panel.make(t.agent, { ask: `Do you approve the ${name}?`, need: `${KINDS[kind].label} for “${project.title}”, ${t.id}.${t.note ? ` ${t.note}` : ''}`, tone: 'green', state: v?.quality && !v.quality.pass ? 'Needs a look' : 'Finished', key: t.id,
     body: el('div', {}, el('p', { className: 'saved', textContent: versionText(kind, v?.data) }), kind === 'research' && project.facts ? factBox(project.facts) : '', qualityBox(v?.quality)), reply: redo ? 'What should change?' : '',
@@ -524,6 +552,8 @@ function restore(v) {
   if (v.kind === 'research') { if (early) task.facts = data; if (project?.id === v.job) Object.assign(project, { facts: data, sources: data.sources }); }
   else if (v.kind === 'script') { if (early) task.draft = data; else { Object.assign(project, { title: data.title, lang: data.lang || project.lang, scenes: mergeScenes(project.scenes, data.scenes).map((s, i) => ({ ...s, seconds: s.voice ? s.seconds : data.scenes[i].seconds })) }); extra = project.pack ? ' Check that the captions still fit.' : ''; } }
   else if (v.kind === 'style') { if (early) task.style = data.style; else Object.assign(project, { style: data.style, look: 'auto' }); }
+  else if (v.kind === 'sound') { if (early) task.sound = data; else Object.assign(project, { sound: data, musicVolume: data.volume }); }
+  else if (v.kind === 'edit') project.scenes.forEach((s, i) => Object.assign(s, data.edits[i]));
   else if (v.kind === 'video') project.scenes.forEach((s, i) => { const shot = data.scenes[i]?.shot; if (shot) s.shot = shot; });
   else if (v.kind === 'cover') Object.assign(project, { covers: data.covers, cover: data.cover || { ...data.covers[0] } });
   else project.pack = { ...data, ...(project.pack?.at && { at: project.pack.at }) };
@@ -549,7 +579,7 @@ setInterval(checkTime, 15000);
 /** Pagbukas ulit ng app: ituloy ang hindi natapos, at alisin ang alert na wala nang gawain. */
 function wakeDesk() {
   if (desk.task?.built && !project) desk.task.built = false;
-  if (['cover', 'pack'].includes(desk.task?.step) && !project) desk.task.step = 'video';
+  if (['cover', 'edit', 'facts', 'pack', 'report'].includes(desk.task?.step) && !project) desk.task.step = 'video';
   desk.prune(project);
   if (desk.task && !desk.list.some((a) => TASKS.includes(a.type))) desk.add({ agent: 'sachi', type: 'resume', tone: 'yellow', text: `“${desk.task.topic}” was interrupted.` });
   showAlerts(); checkTime();
@@ -661,7 +691,7 @@ $('media-kind').onclick = (e) => {
   for (const x of $('media-kind').children) x.setAttribute('aria-pressed', x === b);
   if ($('media-q').value.trim()) findMedia($('media-q').value.trim());
 };
-const blankProject = (title = 'New video', format = 'footage') => ({ title, format, ratio: '9:16', look: format === '2d' ? 'auto' : 'natural', sources: [], music: null, musicVolume: 0.25, pack: null, style: 'caption-news', scenes: [] });
+const blankProject = (title = 'New video', format = 'footage') => ({ title, format, ratio: '9:16', look: format === '2d' ? 'auto' : 'natural', sources: [], music: null, sound: null, musicVolume: 0.25, pack: null, style: 'caption-news', scenes: [] });
 const blankScene = () => ({ narration: '', caption: '', query: '', seconds: 4, media: null, voice: null, trim: 0 });
 async function place(items) {
   project ||= blankProject($('media-q').value.trim() || undefined);
@@ -723,6 +753,7 @@ function render() {
   if (!any) return;
   $('title').value = project.title; $('format').value = project.format || 'footage'; $('ratio').value = project.ratio; setLooks();
   $('music-vol').value = project.musicVolume; $('music-off').hidden = !project.music;
+  $('music-pick').replaceChildren(...[...(project.music ? [['own', 'My file']] : []), ['', 'No music'], ...Object.entries(TRACKS).map(([k, v]) => [k, v.name])].map(([value, textContent]) => el('option', { value, textContent }))); $('music-pick').value = project.music ? 'own' : project.sound?.music || ''; $('sfx').value = project.sound?.sfx ? '1' : '';
   const flat = project.format === '2d';
   if (flat) ensureShots(project);
   $('fill').hidden = !project.scenes.some((s) => needsMedia(project, s)); showEleven();
@@ -741,6 +772,8 @@ function render() {
     if (s.voice) acts.append(el('button', { className: 'btn alt', textContent: 'Remove voice', onclick: () => { s.voice = null; changed(); } }));
     if (flat && s.shot.board) acts.append(el('button', { className: 'btn alt', textContent: s.media ? 'Change picture' : 'Choose picture', onclick: choose }));
     if (s.media?.kind === 'video') acts.append(el('label', {}, 'Clip start', el('input', { type: 'number', min: 0, step: 0.5, value: s.trim || 0, onchange: (e) => { s.trim = Math.max(0, Number(e.target.value) || 0); const v = player.els.get(s)?.el; if (v) { s.trim = Math.min(s.trim, Math.max(0, v.duration - 0.5) || 0); v.currentTime = s.trim; } changed(); } })));
+    const choice = (label, map, key, now) => { const sel = el('select', { ariaLabel: `${label}, scene ${i + 1}`, onchange: () => { s[key] = sel.value; changed(); } }, ...Object.entries(map).map(([value, textContent]) => el('option', { value, textContent }))); sel.value = s[key] || now; return el('label', {}, label, sel); };
+    acts.append(choice('Effect', FX, 'fx', 'none')); if (!flat && i) acts.append(choice('Transition', CUTS, 'cut', 'fade'));
     const move = (d) => () => { project.scenes.splice(i, 1); project.scenes.splice(i + d, 0, s); changed(); };
     acts.append(
       el('button', { className: 'btn alt', textContent: 'Move up', disabled: i === 0, onclick: move(-1) }),
@@ -812,9 +845,9 @@ $('eleven-go').onclick = async () => {
     showEleven(); return;
   }
   pause();
-  await work('Cloudy: Making the ElevenLabs voice…', logged('voice', async () => {
+  await work('Bitong: Making the ElevenLabs voice…', logged('voice', async () => {
     const { signal } = job;
-    say('cloud', 'Making the voice…', 'work');
+    say('bitong', 'Making the voice…', 'work');
     let flow = list.find(spoken)?.eleven.flow || price?.flow;
     for (const [i, s] of list.entries()) {
       if (!spoken(s)) {
@@ -828,7 +861,7 @@ $('eleven-go').onclick = async () => {
     $('busy-bar').value = 0.4;
     const blobs = await eleven.fetchLines(flow, list.map((s) => s.eleven.id), signal, (x) => { $('busy-bar').value = 0.4 + 0.6 * x; });
     for (const [i, s] of list.entries()) await setVoice(s, blobs[i]);
-    studio.keep('script', { job: p.id, by: 'cloud', note: 'Timed to the narrator voice.', data: snapshot('script', null, p) });
+    studio.keep('script', { job: p.id, by: 'bitong', note: 'Timed to the narrator voice.', data: snapshot('script', null, p) });
     toast('The ElevenLabs voice is in your video.');
   }), fail);
   price = null;
@@ -871,13 +904,16 @@ $('ratio').onchange = (e) => { project.ratio = e.target.value; changed(); };
 $('look').onchange = (e) => { const [kind, id] = e.target.value.split(':'); if (id) project.style = id; project.look = id ? 'auto' : kind; changed(); };
 $('music-vol').onchange = (e) => { project.musicVolume = Number(e.target.value); save(); };
 $('music').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) { project.music = f; changed(); } };
+$('music-pick').onchange = (e) => { const v = e.target.value; if (v === 'own') return; project.music = null; project.sound = { sfx: false, ...project.sound, music: v, volume: project.musicVolume }; changed(); };
+$('sfx').onchange = (e) => { project.sound = { music: '', ...project.sound, sfx: Boolean(e.target.value), volume: project.musicVolume }; changed(); };
+$('srt').onclick = () => { const text = subtitles(project); if (text) saveOut(new Blob([text], { type: 'text/plain' }), `${project.title.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 50) || 'video'}.srt`); else toast('Write the narration first. The subtitles come from it.'); };
 $('music-off').onclick = () => { project.music = null; changed(); };
 $('fill').onclick = async () => { await work('', logged('media', () => visuals(cfg(), project, say))); changed(); };
 
 $('export').onclick = async () => {
   if (recording) return toast('Finish the recording first.');
   pause();
-  const blob = await work('Bruno: Exporting the video. Please stay on this screen.', logged('export', () => player.export((p) => { $('busy-bar').value = p; }, job.signal)));
+  const blob = await work('Casper: Exporting the video. Please stay on this screen.', logged('export', () => player.export((p) => { $('busy-bar').value = p; }, job.signal)));
   await refresh();
   if (!blob) { toast("The export didn't finish. See Sachi's message in the Office."); return; }
   finished = { blob, name: `${project.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 50) || 'video'}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}` };
@@ -903,7 +939,13 @@ async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('Copied.'); } catch { toast("Couldn't copy. Press and hold the text instead."); }
 }
 /** Isang hakbang na hiningi nang direkta: iisang pagsusuri at tala gaya ng sa buong video. */
-const again = (step, note) => { keepMine(); const task = { step, job: jobId(), topic: project.title, wish: project.wish, facts: project.facts, built: true, note: typeof note === 'string' ? note : '' }; return work('', () => perform(cfg(), studio, task, project, say, () => {})); };
+const again = (step, note, more) => { keepMine(); const task = { step, job: jobId(), topic: project.title, wish: project.wish, facts: project.facts, built: true, note: typeof note === 'string' ? note : '', ...more }; return work('', () => perform(cfg(), studio, task, project, say, () => {})); };
+async function redo2(step, note, view = '') { const t = await again(step, note); if (t) { await changed(); if (view) show(view); } return t; }
+async function checkAgain(fix = false) {
+  const t = await again('facts', '', { fix }); if (!t) return '';
+  await changed(); const { bad, researched } = project.proof; if (researched && bad.length) return raise({ agent: 'cooper', type: 'facts', tone: 'yellow' });
+  desk.resolve('facts'); return researched ? 'Every line matches the research.' : 'This video has no research to check against.';
+}
 async function makePack(note) {
   const t = await again('pack', note);
   if (t && !desk.task) { if (settings.askMe) studio.set(t, 'approval'); desk.add({ agent: 'tofu', type: 'publish', tone: 'green', approved: false, due: false }); }
@@ -937,12 +979,18 @@ $('cover-new').onclick = makeCover;
 $('cover-text').onchange = $('cover-scene').onchange = () => { Object.assign(project.cover, { headline: $('cover-text').value.trim() || project.title, scene: Number($('cover-scene').value) }); save(); renderCover(); };
 $('cover-save').onclick = () => $('cover-pic').firstChild?.toBlob((b) => saveOut(b, `${project.title.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 50) || 'video'}-thumbnail.jpg`), 'image/jpeg', 0.92);
 
+function renderReport() {
+  const r = project?.report; $('report').hidden = !r; if (!r) return;
+  $('report').replaceChildren(el('h3', { textContent: "Fluppy's report" }), el('dl', { className: 'pairs' }, ...reportRows(r, project.posts).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: String(v) })])),
+    ...(r.tips.length ? [el('h3', { textContent: 'Next time' }), el('ul', {}, ...r.tips.map((t) => el('li', { textContent: t })))] : []),
+    el('p', { className: 'hint', textContent: `Counted on this phone on ${nice(r.at)}. Views and likes are not connected, so they are not shown.` }), el('button', { className: 'btn alt wide', textContent: 'Count again', onclick: () => redo2('report', '') }));
+}
 function renderPack() {
-  renderPost();
+  renderPost(); renderReport();
   const any = Boolean(project?.scenes.length);
   const p = project?.pack;
   if (!any || !p) {
-    $('pack').replaceChildren(any ? el('button', { className: 'btn wide', textContent: 'Make a publishing pack', onclick: makePack }) : el('p', { className: 'hint', textContent: "Oreo and Tofu will make the thumbnail and captions once there's a video." }));
+    $('pack').replaceChildren(any ? el('button', { className: 'btn wide', textContent: 'Make a publishing pack', onclick: makePack }) : el('p', { className: 'hint', textContent: "Oreo, Tofu and Fluppy will make the thumbnail, captions and report once there's a video." }));
     return;
   }
   const row = (text) => el('div', { className: 'copy' }, el('p', { textContent: text }), el('button', { className: 'btn alt', textContent: 'Copy', onclick: () => copy(text) }));
@@ -1084,7 +1132,7 @@ $('post').onsubmit = async (e) => {
       if (signal.aborted) break; // natatapos muna ang kasalukuyang account
       say('tofu', `Posting to ${ACCOUNTS[id].label}…`, 'work');
       let line;
-      try { line = await postVideo(settings.officeKey, id, video.blob, details); video.sent[id] = true; } catch (err) { if (!(err instanceof ConnectError)) throw err; line = err.message; }
+      try { line = await postVideo(settings.officeKey, id, video.blob, details); video.sent[id] = true; (project.posts ||= []).push({ to: ACCOUNTS[id].label, at: Date.now() }); save(); } catch (err) { if (!(err instanceof ConnectError)) throw err; line = err.message; }
       $('post-result').append(el('li', { textContent: `${ACCOUNTS[id].label}: ${line}`, className: video.sent[id] ? 'on' : 'bad' }));
     }
     const ok = to.filter((id) => video.sent[id]).length;
@@ -1141,7 +1189,7 @@ async function signIn(kind) {
 function showSignIn() {
   const on = Boolean(mind()); const heard = Boolean(settings.elevenAuth);
   $('brain-in').hidden = on; $('brain-out').hidden = $('brain-model-box').hidden = !on; $('voice-in').hidden = heard; $('voice-out').hidden = !heard;
-  $('brain-note').textContent = !on ? 'Your six workers think through OpenRouter. Free models cost nothing; Claude models use OpenRouter credits.' : CLAUDES.includes(modelOf(settings)) ? 'Connected. Claude uses the credits in your OpenRouter account.' : 'Connected. This model is free, about 50 calls a day.';
+  $('brain-note').textContent = !on ? 'Your ten workers think through OpenRouter. Free models cost nothing; Claude models use OpenRouter credits.' : CLAUDES.includes(modelOf(settings)) ? 'Connected. Claude uses the credits in your OpenRouter account.' : 'Connected. This model is free, about 50 calls a day.';
   $('voice-note').textContent = heard ? 'Connected. Choose the narrator in the Video tab.' : 'Real narration for your videos. Uses the credits in your ElevenLabs account; you see the price first.';
   if (!on) return;
   const ids = [...new Set([modelOf(settings), ...(settings.brains.length ? settings.brains : CLAUDES)])]; const claudes = ids.filter((id) => CLAUDES.includes(id));

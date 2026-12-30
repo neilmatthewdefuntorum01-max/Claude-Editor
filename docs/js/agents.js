@@ -1,4 +1,4 @@
-// Ang anim na empleyado at ang daloy ng trabaho nila.
+// Ang sampung empleyado at ang daloy ng trabaho nila.
 import { HOME } from './account.js';
 import { ask, canSearch, explain, keyOf } from './ai.js';
 import { offlinePack, offlineScript, parseCommand, readSeconds, sentences, suggestStyle } from './brain.js';
@@ -6,7 +6,10 @@ import { ACTS, CAMERAS, CAST, cleanShot, direct, EFFECTS, MOODS, SETS, SKIES } f
 import { articleImages, download, searchMedia, wikiFacts } from './media.js';
 import { finishFor } from './finish.js';
 import { MODELS, modelsIn } from './models.js';
+import { applyEdit, editFrom, planEdit } from './cuts.js';
 import { checkFacts, factText, readFacts } from './quality.js';
+import { analyse } from './report.js';
+import { soundFrom, TRACKS, trackFor } from './sound.js';
 import { OWN, STYLES } from './styles.js';
 
 // Kulay, icon at mga gawain ayon sa chart ng opisina. Ang kulay ay kapareho ng COLOR sa office3d/index.js.
@@ -15,13 +18,17 @@ export const AGENTS = {
   nofie: { name: 'Nofie', role: 'Research Specialist', starter: 'Research ', color: '#4b86dc', skills: ['Topics', 'Facts', 'Sources'], icon: 'M10.500 3a7.500 7.500 0 0 1 5.900 12.100l4.600 4.500-1.900 1.900-4.500-4.600A7.500 7.500 0 1 1 10.500 3zm0 2.500a5 5 0 1 0 0 10 5 5 0 0 0 0-10z' },
   cloud: { name: 'Cloudy', role: 'Scriptwriter', starter: 'Edit the script: ', color: '#8f5fd6', skills: ['Hooks', 'Scripts', 'Narration'], icon: 'M5 3h14v18H5zm3 4v1.800h8V7zm0 4v1.800h8V11zm0 4v1.800h5V15z' },
   bruno: { name: 'Bruno', role: 'Video Production Director', starter: 'Find videos and images of ', color: '#ee7343', skills: ['Scenes', 'Animation', 'Editing'], icon: 'M3 9.500h18V21H3zm7 2.700v6l5-3zM3 5l2.500-.5L8 8H3zm5.500-1l3-.5L14 8h-3zM15 3l3-.5L20 8h-3z' },
-  oreo: { name: 'Oreo', role: 'Creative Design', starter: 'Design a thumbnail for the video', color: '#e8629b', skills: ['Thumbnails', 'Graphics'], icon: 'M3 4h18v16H3zm2 2v10.500l4.500-5.500 3.500 4 2.500-3 3.500 4.500V6zm10.500 1.500a1.700 1.700 0 1 1 0 3.400 1.700 1.700 0 0 1 0-3.400z' },
+  oreo: { name: 'Oreo', role: 'Creative Designer', starter: 'Design a thumbnail for the video', color: '#e8629b', skills: ['Thumbnails', 'Graphics'], icon: 'M3 4h18v16H3zm2 2v10.500l4.500-5.500 3.500 4 2.500-3 3.500 4.500V6zm10.500 1.500a1.700 1.700 0 1 1 0 3.400 1.700 1.700 0 0 1 0-3.400z' },
   tofu: { name: 'Tofu', role: 'SEO & Publishing Specialist', starter: 'Write captions and hashtags for the video', color: '#35a56c', skills: ['Captions', 'Hashtags', 'Schedule'], icon: 'M4 14h4v7H4zm6-4h4v11h-4zm6-3h4v14h-4zM3 9.500l5.500-5 3 2.500L16 3h-2.500V1H19v5.500h-2V4.700L11.500 9.500l-3-2.500L4.300 11z' },
+  bitong: { name: 'Bitong', role: 'Audio Sound Engineer', starter: 'Change the sound: ', color: '#17b3b8', skills: ['Voice', 'Music', 'SFX'], icon: 'M2 10h2v4H2zm3.500-3h2v10h-2zM9 3h2v18H9zm3.500 5h2v8h-2zM16 5h2v14h-2zm3.500 5h2v4h-2z' },
+  casper: { name: 'Casper', role: 'Video Editor', starter: 'Change the edit: ', color: '#2f9df4', skills: ['Edit', 'Effects', 'Subtitles'], icon: 'M3 4h18v16H3zm2.200 2.200v11.600h13.600V6.200zM9.700 8.200l6.300 3.800-6.300 3.800z' },
+  cooper: { name: 'Cooper', role: 'Fact Checker', starter: 'Check the facts', color: '#5b57d6', skills: ['Verify', 'Validate', 'Correct'], icon: 'M12 2l8 3v6.500c0 5-3.400 8.700-8 10.500-4.600-1.800-8-5.500-8-10.500V5zm0 2.400L6.200 6.600v4.900c0 3.700 2.300 6.500 5.800 8.100 3.500-1.600 5.800-4.400 5.800-8.100V6.600zM11 15.600l-3.300-3.300 1.500-1.500L11 12.600l3.900-3.900 1.500 1.500z' },
+  fluppy: { name: 'Fluppy', role: 'Analytics Specialist', starter: 'Make the report', color: '#86dcae', skills: ['Insights', 'Reports', 'Growth'], icon: 'M4 13h4v8H4zm6-5h4v13h-4zm6-5h4v18h-4z' },
 };
-/** Ang pagkakasunod ng trabaho sa isang bagong video. */
-export const FLOW = ['nofie', 'cloud', 'sachi', 'bruno', 'oreo', 'tofu'];
+/** Ang pagkakasunod ng trabaho sa isang bagong video. Si Sachi ang nagbabantay sa bawat hakbang. */
+export const FLOW = ['nofie', 'cloud', 'bitong', 'bruno', 'oreo', 'casper', 'cooper', 'tofu', 'fluppy'];
 
-const HOUSE = 'You are part of AI Office, a six-person team that makes short vertical videos. Write in clear, natural English, even when the user speaks Tagalog or Taglish, unless they ask for another language. Never make up facts, quotes or numbers.';
+const HOUSE = 'You are part of AI Office, a ten-person team that makes short vertical videos. Write in clear, natural English, even when the user speaks Tagalog or Taglish, unless they ask for another language. Never make up facts, quotes or numbers.';
 /** The languages Cloudy offers before every new script. */
 export const LANGS = {
   en: { name: 'English', rule: 'write in clear, natural spoken English.' },
@@ -40,7 +47,7 @@ const SCENES = obj({
 });
 const ROUTE = obj({
   reply: str,
-  action: { type: 'string', enum: ['chat', 'make_video', 'research', 'find_media', 'edit_script', 'scene_media', 'publish', 'thumbnail', 'preview', 'export', 'studio', 'stop'] },
+  action: { type: 'string', enum: ['chat', 'make_video', 'research', 'find_media', 'edit_script', 'scene_media', 'publish', 'thumbnail', 'preview', 'export', 'studio', 'sound', 'edit', 'facts', 'report', 'stop'] },
   topic: str,
   scene: { type: 'integer' },
 });
@@ -76,7 +83,7 @@ export async function route(cfg, text, history, project, say) {
       effort: 'low', schema: ROUTE, signal: cfg.signal,
       system: `${house(cfg, 'sachi')} You are Sachi, the Bot Manager. Your "reply" is read aloud, so keep it to one or two short sentences with no markdown.
 Choose the "action":
-make_video: they gave a topic or title for a new video. research: they only want information. find_media: they only want images or videos. edit_script: change the current script, or add or remove a vehicle (put the instruction in topic). scene_media: replace one scene's visual (scene = number, topic = the replacement). publish: captions, hashtags, when to post, or posting. thumbnail: design or change the video's thumbnail. preview: play the video. export: save the video. studio: Blender, Three.js, Pinoy Animated Shorts or Lemo-Opuscar. stop: cancel the current work. chat: anything else, answered in reply.
+make_video: they gave a topic or title for a new video. research: they only want information. find_media: they only want images or videos. edit_script: change the current script, or add or remove a vehicle (put the instruction in topic). scene_media: replace one scene's visual (scene = number, topic = the replacement). publish: captions, hashtags, when to post, or posting. thumbnail: design or change the video's thumbnail. sound: music, sound effects or volume (put the request in topic). edit: transitions, zoom effects or pacing (put the request in topic). facts: check the facts of the open video. report: a report on the open video. preview: play the video. export: save the video. studio: Blender, Three.js, Pinoy Animated Shorts or Lemo-Opuscar. stop: cancel the current work. chat: anything else, answered in reply.
 "topic" is the clean subject without the command verb. "scene" is 0 if none was mentioned. Messages come from speech-to-text, so correct obvious mishearings. ${state}${cfg.past ? ` Earlier videos: ${cfg.past}` : ''}`,
       messages: [...history, { role: 'user', content: text }],
     });
@@ -138,7 +145,7 @@ export function mergeScenes(old, next) {
     const same = pool.find((o) => o.narration === s.narration);
     const vis = same || pool.find((o) => o.query === s.query);
     if (vis) pool.splice(pool.indexOf(vis), 1);
-    return { ...s, shot: s.shot || vis?.shot, media: vis?.media || null, trim: vis?.trim || 0, voice: null, ...(same && { voice: same.voice, eleven: same.eleven, seconds: same.seconds }) };
+    return { ...s, shot: s.shot || vis?.shot, ...(vis?.fx && { fx: vis.fx }), ...(vis?.cut && { cut: vis.cut }), media: vis?.media || null, trim: vis?.trim || 0, voice: null, ...(same && { voice: same.voice, eleven: same.eleven, seconds: same.seconds }) };
   });
 }
 
@@ -282,19 +289,57 @@ export async function marketing(cfg, project, say, note = '') {
   return pack;
 }
 
+/** Bitong: musika at sound effects na ginagawa sa phone. Walang bayad at walang AI. */
+function mix(cfg, { title, scenes, wish = '' }, now, say, note) {
+  say('bitong', 'Mixing the sound…', 'work');
+  const base = now || { music: trackFor(`${title} ${wish} ${scenes.map((s) => s.narration).join(' ')}`), sfx: true, volume: 0.25 };
+  const next = note ? soundFrom(note, base) : base;
+  if (!next) { say('bitong', `I can change the music (${Object.values(TRACKS).map((t) => t.name).join(', ')} or none), the sound effects and the volume. Which one?`, 'done'); return base; }
+  say('bitong', `The sound is mixed: ${next.music ? `${TRACKS[next.music].name} music` : 'no music'}, ${next.sfx ? 'with' : 'no'} sound effects.`, 'done');
+  return next;
+}
+const LINES = obj({ lines: { type: 'array', items: obj({ scene: { type: 'integer' }, narration: str, caption: str }) } });
+/** Cooper: bawat linya ng video laban sa research. Ang pagtatama ay isang tawag lang, at kapag pinili ng user. */
+async function verify(cfg, project, fix, say) {
+  say('cooper', 'Checking every line against the research…', 'work');
+  const { scenes, facts, title } = project;
+  const mark = () => checkFacts(scenes, facts, title).forEach((m, i) => { const s = scenes[i]; const kept = m.status === 'ok' && s.check?.line === s.narration ? s.check : m; s.check = { ...kept, line: s.narration }; }); // a teammate's doubt stays until the line changes
+  mark(); const wrong = () => scenes.map((s, i) => (s.check.status === 'ok' ? 0 : i + 1)).filter(Boolean); let fixed = 0;
+  if (fix && facts?.text && wrong().length && keyOf(cfg)) {
+    say('cooper', 'Correcting the lines…', 'work');
+    let data = {};
+    try { ({ data } = await ask(cfg, {
+      effort: 'low', schema: LINES, signal: cfg.signal,
+      system: `${house(cfg, 'cooper')} ${being('cooper')} Correct each listed line so that it says only what the research supports. Change as little as possible, keep its language, tone and length, and keep the caption under 8 words. Return only the listed scenes.`,
+      messages: [{ role: 'user', content: `Research:\n${factText(facts)}\n\nLines to correct:\n${wrong().map((n) => `Scene ${n}: ${scenes[n - 1].narration} | caption: ${scenes[n - 1].caption} | problem: ${scenes[n - 1].check.why}`).join('\n')}` }],
+    })); } catch (e) { if (cfg.signal?.aborted) throw e; say('cooper', `I couldn't correct the lines, so they stay as they are. ${await explain(e)}`, 'done'); } // a failed correction never stops the video
+    const asked = wrong();
+    for (const l of data?.lines || []) { const s = asked.includes(l.scene) && scenes[l.scene - 1]; if (!s || !l.narration?.trim() || l.narration.trim() === s.narration) continue; Object.assign(s, { narration: l.narration.trim(), caption: l.caption?.trim() || s.caption, voice: null, eleven: null, seconds: readSeconds(l.narration) }); fixed += 1; }
+    mark();
+  }
+  const bad = wrong();
+  say('cooper', !facts?.text ? 'This video has no research, so I have nothing to check it against.' : bad.length ? `${fixed ? `I corrected ${fixed}. ` : ''}The research doesn't confirm scene ${bad.join(', ')}.` : `${fixed ? `I corrected ${fixed} line${fixed > 1 ? 's' : ''}. ` : ''}Every line matches the research.`, 'done');
+  return { fixed, bad, researched: Boolean(facts?.text), lines: scenes.map((s) => ({ narration: s.narration, status: s.check.status, why: s.check.why })) };
+}
+
 /** Ang bawat hakbang ng isang video. Naka-save ang task, kaya naitutuloy ito pagkatapos ng sagot ng user o ng pag-restart ng app. */
 export const STEPS = {
   research: { next: 'script', async run(cfg, task, _, say) { task.facts = await research(cfg, task.topic, say); } },
-  script: { next: 'style', async run(cfg, task, _, say) {
+  script: { next: 'sound', async run(cfg, task, _, say) {
     task.draft = await script(cfg, task.topic, task.facts, say, task.note, task.from);
     task.note = '';
+  } },
+  sound: { next: 'style', async run(cfg, task, project, say, onProject) {
+    const p = task.built ? project : { ...task.draft, wish: task.wish }; const old = task.built ? p.sound && { ...p.sound, volume: p.musicVolume } : task.sound;
+    const sound = mix(cfg, p, old, say, task.note); task.note = '';
+    if (task.built) { Object.assign(p, { sound, musicVolume: sound.volume }); onProject(p); } else task.sound = sound;
   } },
   style: { next: 'video', async run(cfg, task, _, say) { task.style = await pickStyle(cfg, { ...task.draft, format: task.format, wish: task.wish }, say); } },
   video: { next: 'cover', async run(cfg, task, project, say, onProject) {
     let p = project;
     if (!task.built) {
       p = {
-        id: task.job, facts: task.facts, lang: task.draft.lang || task.lang, title: task.draft.title, wish: [modelsIn(task.wish).length ? task.wish : '', task.brief].filter(Boolean).join('; '), format: task.format, ratio: '9:16', look: task.format === '2d' ? 'auto' : 'natural', sources: task.facts.sources, music: null, musicVolume: 0.25, pack: null, style: task.style || 'caption-news',
+        id: task.job, facts: task.facts, lang: task.draft.lang || task.lang, title: task.draft.title, wish: [modelsIn(task.wish).length ? task.wish : '', task.brief].filter(Boolean).join('; '), format: task.format, ratio: '9:16', look: task.format === '2d' ? 'auto' : 'natural', sources: task.facts.sources, music: null, sound: task.sound || null, musicVolume: task.sound?.volume ?? 0.25, pack: null, style: task.style || 'caption-news',
         scenes: task.draft.scenes.map((s) => ({ ...s, media: null, voice: null, trim: 0 })),
       };
       if (p.format === '2d') await storyboard(cfg, p, say);
@@ -305,6 +350,19 @@ export const STEPS = {
     task.note = '';
     await visuals({ ...cfg, portrait: p.ratio === '9:16' }, p, say, { onScene: () => onProject(p), facts: task.facts });
   } },
-  cover: { next: 'pack', async run(cfg, task, project, say, onProject) { project.covers = await design(cfg, project, say, task.note); task.note = ''; onProject(project); } },
-  pack: { next: '', async run(cfg, task, project, say, onProject) { const at = project.pack?.at; project.pack = Object.assign(await marketing(cfg, project, say, task.note), at && { at }); task.note = ''; onProject(project); } },
+  cover: { next: 'edit', async run(cfg, task, project, say, onProject) { project.covers = await design(cfg, project, say, task.note); task.note = ''; onProject(project); } },
+  edit: { next: 'facts', async run(cfg, task, project, say, onProject) {
+    say('casper', task.note ? 'Changing the edit…' : 'Editing the video…', 'work');
+    const fresh = !project.scenes.some((s) => s.fx); const done = applyEdit(project, fresh ? planEdit(project) : project.scenes.map(() => ({}))); const ok = !task.note || editFrom(task.note, project);
+    const extra = [done.paced && `gave ${done.paced} line${done.paced > 1 ? 's' : ''} more time`, done.captions && `shortened ${done.captions} caption${done.captions > 1 ? 's' : ''}`].filter(Boolean).join(' and ');
+    say('casper', ok ? `The edit is done${extra ? `. I ${extra}` : ''}. The subtitles follow the new timing.` : `I can change the ${project.format === '2d' ? '' : 'transitions (fade, slide, flash, straight cut), the '}effects (zoom in, zoom out, impact, none) and the pace (faster, slower).`, 'done');
+    task.note = ''; onProject(project);
+  } },
+  facts: { next: 'pack', async run(cfg, task, project, say, onProject) { project.proof = await verify(cfg, project, task.fix, say); task.fix = false; task.note = ''; onProject(project); } },
+  pack: { next: 'report', async run(cfg, task, project, say, onProject) { const at = project.pack?.at; project.pack = Object.assign(await marketing(cfg, project, say, task.note), at && { at }); task.note = ''; onProject(project); } },
+  report: { next: '', async run(cfg, task, project, say, onProject) {
+    say('fluppy', 'Counting the numbers…', 'work'); task.note = '';
+    const r = project.report = analyse(project, cfg.record, cfg.kinds); onProject(project);
+    say('fluppy', `The report is ready: ${r.seconds} seconds, ${r.pace} words a minute${r.quality === null ? '' : `, average quality ${r.quality}/100`}.${r.tips.length ? ` ${r.tips[0]}` : ''}`, 'done');
+  } },
 };

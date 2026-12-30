@@ -54,8 +54,8 @@ def P(n,x,z,h=0,r=0,sc=1): return prop('Prop_'+n,x,-z,h,r,sc)
 def bx(x0,z0,x1,z1,h0,h1,m,bev=0): return box((x0+x1)/2,-(z0+z1)/2,h0,x1-x0,z1-z0,h1-h0,m,bev)
 white=mat('white','#f4f2ee'); wood=mat('wood','#c99e6c'); gap=mat('gap','#a97f52')
 # Map in metres. Keep it in step with NODES and ROOMS in docs/js/office.js and MAP in office3d/index.js
-W,D,RW,RD,Z2=14.4,35.6,4.8,3.8,5.8; IW=22.8 # W is the first half of the island, IW all of it
-ROOM={'sachi':(0,0,'#dcb765'),'nofie':(RW,0,'#7ea3da'),'cloud':(2*RW,0,'#a493d6'),'bruno':(0,Z2,'#dd9b78'),'oreo':(RW,Z2,'#e3a2b5'),'tofu':(2*RW,Z2,'#83bd97')}
+W,D,RW,RD,Z2,Z3,X4=14.4,35.6,4.8,3.8,5.8,-5.8,15.8; IW=22.8 # W is the first half of the island, IW all of it
+ROOM={'sachi':(0,0,'#dcb765'),'nofie':(RW,0,'#7ea3da'),'cloud':(2*RW,0,'#a493d6'),'bruno':(0,Z2,'#dd9b78'),'oreo':(RW,Z2,'#e3a2b5'),'tofu':(2*RW,Z2,'#83bd97'),'bitong':(0,Z3,'#6fbfc4'),'casper':(RW,Z3,'#82b7e6'),'cooper':(2*RW,Z3,'#9a9ade'),'fluppy':(X4,Z3,'#a6d8bd')}
 F=.06; back=[]; H=2.3
 def cobj(*e): return [o for x in e for o in ([x] if x.type=='MESH' else kids(x))]
 def wall(n,x,z,h,sc=1): e=P(n,x,z+.09,h,0,sc); back.extend(cobj(e)); return e
@@ -74,13 +74,21 @@ for id,(x,z,c) in ROOM.items():
         for a in (dl-.04,dr): back.append(bx(a,z-.03,a+.05,z+.15,F,F+2.05,white))
         back.append(bx(dl-.04,z-.03,dr+.05,z+.15,F+2.0,F+2.06,white))
 for x in (RW,2*RW):
-    for z in (0,Z2): bx(x-.05,z,x+.05,z+RD,F,1.0,white,.02)
+    for z in (0,Z2,Z3): bx(x-.05,z,x+.05,z+RD,F,1.0,white,.02)
+for x in (W,X4,X4+RW): bx(x-.05,Z3,x+.05,Z3+RD,F,1.0,white,.02)
 B1,B2,C1=RW,2*RW,2*RW
 P('Trophy_01',.4,.5,F,0,1.3); P('Cabinets_01',3.7,.45,F); P('Plant_04',4.35,.5,F); wall('Poster_Stocks_01',1.4,0,1.5,1.5); wall('Clock_01',3.0,0,1.65,1.4)
 P('Shelf_05',B1+1.1,.42,F); [P('Book_Group_0%d'%(1+k%6),B1+.78+k%3*.32,.42,F+.46+.33*(k//3),0,.8) for k in range(9)]; P('Globe_01',B1+2.25,.5,F,0,1.5); P('Plant_10',B1+4.35,.5,F,0,1.3); wall('CorkBoard_02',B1+3.2,0,1.35,.85)
 wall('Whiteboard_01',B2+1.5,0,1.45,1.4); P('Chair_BeanBag_01',B2+3.0,.6,F,0,.95); P('Plant_02',B2+4.35,.5,F); P('Plant_09',B2+.4,.5,F,0,1.8)
 wall('Poster_01',B1+.85,Z2,1.95,.95); wall('Poster_03',B1+2.15,Z2,1.8,1.4); P('Plant_09',B1+.4,Z2+.45,F,0,1.7); P('Balloon_01',B1+3.2,Z2+.4,F+.95,0,.9)
 P('Camera_Tripod_01',.5,Z2+.7,F,30); P('Speaker_Bluetooth_01',3.1,Z2+.4,F,0,2.4)
+# the back row, beside the six: Bitong's studio, Casper's edit room, Cooper's fact library, Fluppy's numbers
+for x in (.55,3.2): P('Speaker_Bluetooth_01',x,Z3+.4,F,0,2.6)
+[back.append(bx(1.0+k*.5,Z3+.12,1.44+k*.5,Z3+.2,1.25+.12*(k%2),1.75+.12*(k%2),mat('foam%d'%(k%2),('#2b4a55','#17858c')[k%2]),.02)) for k in range(5)]; P('Plant_09',.4,Z3+3.4,F,0,1.5)
+wall('Poster_03',B1+2.75,Z3,1.75,1.3); P('Camera_Tripod_01',B1+3.2,Z3+.75,F,-20); P('Plant_10',B1+.4,Z3+.5,F,0,1.2)
+P('Shelf_05',C1+1.1,Z3+.42,F); [P('Book_Group_0%d'%(1+(k+3)%6),C1+.78+k%3*.32,Z3+.42,F+.46+.33*(k//3),0,.8) for k in range(9)]; P('Globe_01',C1+2.2,Z3+.5,F,0,1.4); wall('CorkBoard_02',C1+2.85,Z3,1.4,.8)
+[back.append(bx(X4+.6+k*.34,Z3+.12,X4+.84+k*.34,Z3+.18,1.0,1.0+h,mat('bar%d'%k,c),.01)) for k,(h,c) in enumerate(((.35,'#ffb81c'),(.55,'#ff6f91'),(.45,'#4b86dc'),(.8,'#35a56c'),(1.0,'#8f5fd6')))]; back.append(bx(X4+.5,Z3+.12,X4+2.3,Z3+.17,.94,1.0,white)); P('Cabinets_01',X4+2.95,Z3+.45,F); P('Plant_04',X4+.4,Z3+3.35,F)
+bx(0,Z3+RD,W,0,0,F,mat('hall','#e4ddd2')); [bx(i*1.2,Z3+RD,i*1.2+.03,0,F,F+.005,mat('tile','#cfc6b8')) for i in range(1,12)]; bx(X4,Z3+RD,IW,0,0,.045,mat('path','#d8c8ac')); bx(X4+RW,Z3,IW,Z3+RD,0,.04,mat('lawn','#8fc46d')); P('Tree_Round_01',21.8,-3.2,.03,30,1.2); P('Benchseat_01',21.7,-4.9,.03,-90,.8)
 scrs=[]
 def screen(e,img,strength=1):
     m=bpy.data.materials.new('s'); m.use_nodes=True; nt=m.node_tree; b=nt.nodes['Principled BSDF']; i=nt.nodes.new('ShaderNodeTexImage'); i.image=bpy.data.images.load(B+'s-%s.png'%img); b.inputs['Base Color'].default_value=(.01,.01,.015,1); nt.links.new(i.outputs[0],b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value=1; b.inputs['Roughness'].default_value=.3
@@ -99,12 +107,12 @@ def screen(e,img,strength=1):
         for l in me.loops: u.data[l.index].uv=us[l.vertex_index]
         me.materials.append(m); q=bpy.data.objects.new('scr',me); S.collection.objects.link(q); out.append(q)
     return out
-tv=wall('TV_Wall_01',1.75,Z2,1.5,1.25); tvs=screen(tv,'bruno'); back+=tvs
+tv=wall('TV_Wall_01',1.75,Z2,1.5,1.25); tvs=screen(tv,'bruno'); tv=wall('TV_Wall_01',B1+1.45,Z3,1.5,1.1); tvs+=screen(tv,'casper'); back+=tvs
 for id,(x,z,c) in ROOM.items():
     P('Desk_03',x+2.0,z+2.6,F); bx(x+.99,z+2.95,x+3.01,z+3.0,F+.1,F+.7,mat('dark','#3b3f47'))
     m=P('Computer_Monitor_01',x+2.67,z+2.65,F+.75,150); scrs.append((id,screen(m,id)))
     P('Computer_Keyboard_01',x+2.12,z+2.4,F+.75,180); P('Cup_02',x+1.3,z+2.85,F+.75,0,1.5)
-    n_,sc,r={'sachi':('Phone_Desk_01',1.2,0),'nofie':('Book_Group_02',1,0),'cloud':('Typewriter_01',.9,180),'bruno':('Headphones_01',1.2,0),'oreo':('Flowers_01',1,0),'tofu':('Calculator_01',1.5,0)}[id]; P(n_,x+1.57,z+2.7,F+.75,r,sc)
+    n_,sc,r={'sachi':('Phone_Desk_01',1.2,0),'nofie':('Book_Group_02',1,0),'cloud':('Typewriter_01',.9,180),'bruno':('Headphones_01',1.2,0),'oreo':('Flowers_01',1,0),'tofu':('Calculator_01',1.5,0),'bitong':('Headphones_01',1.2,0),'casper':('Phone_Desk_01',1.2,0),'cooper':('Book_Group_03',1,0),'fluppy':('Calculator_01',1.5,0)}[id]; P(n_,x+1.57,z+2.7,F+.75,r,sc)
 wall('Calender_01',C1+.75,Z2,1.55,1.7); wall('Poster_Stocks_01',C1+2.0,Z2,1.55,1.5); P('Cabinets_01',C1+2.95,Z2+.45,F); P('Plant_04',C1+.4,Z2+.5,F)
 # coffee station 1: at the end of the hall
 P('Kitchen_Counter_01',.08,4.3,F,90); P('CoffeeMachine_Small_01',.55,4.55,F+.95,90,.75); P('Coffee_Tray_01_Full',.62,5.05,F+.95,90); bx(.04,4.25,.1,5.4,1.55+F,2.0+F,mat('sgn','#2f5d50'),.01); words('COFFEE',.115,4.82,1.78+F,.24,cream,90); bx(.05,4.28,.09,4.34,F,1.6,white); bx(.05,5.31,.09,5.37,F,1.6,white)
@@ -161,13 +169,13 @@ def rock(r0,h0,r1,h1,m,j=0,n=28):
     for q,(r,h) in enumerate(rings):
         for k in range(n):
             a=2*math.pi*k/n; e=.14 if r>5 else .8; cx,cy=math.cos(a),math.sin(a); f=1+(random.uniform(-j,j) if q else 0)
-            vs.append((IW/2+math.copysign(abs(cx)**e,cx)*r*(IW/2+.7)/7.9*f,-D/2+math.copysign(abs(cy)**e,cy)*r*(D/2+.65)/7.9*f,h+(random.uniform(-j,j)*1.5 if q else 0)))
+            vs.append((IW/2+math.copysign(abs(cx)**e,cx)*r*(IW/2+.7)/7.9*f,-(D+Z3)/2+math.copysign(abs(cy)**e,cy)*r*((D-Z3)/2+.65)/7.9*f,h+(random.uniform(-j,j)*1.5 if q else 0)))
         if q: fs+=[((q-1)*n+k,q*n+k,q*n+(k+1)%n,(q-1)*n+(k+1)%n) for k in range(n)]
     fs.append(tuple(range(n))); fs.append(tuple(reversed(range(len(vs)-n,len(vs)))))
     me=bpy.data.meshes.new('r'); me.from_pydata(vs,[],fs); me.materials.append(m); o=bpy.data.objects.new('r',me); S.collection.objects.link(o)
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
 rock(7.9,0,7.9,-.35,mat('grass','#7fb069')); rock(7.8,-.35,7.4,-.9,mat('soil','#8a5f3f')); rock(7.35,-.9,1.7,-5.2,mat('stone','#8b8f99'),.09)
-for x,z in ((-.4,.5),(IW+.35,3),(-.4,9.6),(IW+.35,9.8)): P('Plant_01',x,z,0,random.randint(0,360),.85)
+for x,z in ((-.4,Z3+.5),(IW+.35,3),(-.4,9.6),(IW+.35,9.8)): P('Plant_01',x,z,0,random.randint(0,360),.85)
 bpy.context.view_layer.update()
 sc_objs=[o for _,v in scrs for o in v]
 join('walls',back); [join('screen-'+id,v) for id,v in scrs]

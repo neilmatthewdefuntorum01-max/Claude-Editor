@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8080 -d docs",
-    "test": "node --test tests/unit.test.js tests/studio.test.js tests/play.test.js tests/lang.test.js tests/sign.test.js tests/server.test.js",
+    "test": "node --test tests/unit.test.js tests/studio.test.js tests/play.test.js tests/lang.test.js tests/sign.test.js tests/crew10.test.js tests/server.test.js",
     "test:e2e": "node tests/e2e.mjs",
     "test:office": "node tests/office.mjs",
     "test:native": "node tests/native.mjs",

@@ -115,10 +115,10 @@ test('bagong istilo: pixel, cartoon sa 3D, at Pinoy short', () => {
 });
 
 test('office: everyone can walk anywhere, and nobody shares a spot on break', () => {
-  const spots = ['sachi', 'nofie', 'cloud', 'bruno', 'oreo', 'tofu', 'station1', 'station2', 'stand1', 'stand2', 'garden1', 'garden2', 'ps1', 'ps2', 'arc1', 'arc2', 'arc3', 'arc4', 'rc1', 'rc2', 'court1', 'court2', 'court3', 'court4', ...Object.keys(SPOTS)];
+  const spots = ['sachi', 'nofie', 'cloud', 'bruno', 'oreo', 'tofu', 'bitong', 'casper', 'cooper', 'fluppy', 'station1', 'station2', 'stand1', 'stand2', 'garden1', 'garden2', 'ps1', 'ps2', 'arc1', 'arc2', 'arc3', 'arc4', 'rc1', 'rc2', 'court1', 'court2', 'court3', 'court4', ...Object.keys(SPOTS)];
   for (const a of spots) for (const b of spots) { const p = route(a, b); assert.equal(p[0], a); assert.equal(p.at(-1), b); }
   for (let i = 0; i < 200; i++) {
-    const free = spots.slice(0, 1 + (i % 6));
+    const free = spots.slice(0, 1 + (i % 10));
     const plan = Object.values(breakPlan(free));
     assert.equal(new Set(plan).size, free.length);
     assert.ok(plan.every((p) => spots.includes(p)), plan.join());
@@ -129,10 +129,10 @@ test('office: everyone can walk anywhere, and nobody shares a spot on break', ()
 
 test('mga bagong lugar: anim na puwesto bawat isa, at tamang utos lang ang nagpapadala', () => {
   for (const [id, p] of Object.entries(PLACES)) {
-    const at = Object.values(p.spots).map((s) => s.at); assert.equal(at.length, 6, id);
+    const at = Object.values(p.spots).map((s) => s.at); assert.equal(at.length, id === 'meet' ? 10 : 6, id);
     for (const [i, a] of at.entries()) { const [x0, y0, x1, y1] = p.area; assert.ok(a[0] > x0 && a[0] < x1 && a[1] > y0 && a[1] < y1, id); for (const b of at.slice(i + 1)) assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.95, `${id}: nagkakapatong`); }
   }
-  for (const [x, y, h = 0] of Object.values(EAST_NODES)) assert.ok(x > 14.4 && x < 22.6 && y > 0 && y < 35.6 && h >= 0);
+  for (const [x, y, h = 0] of Object.values(EAST_NODES)) assert.ok(x > 14.4 && x < 22.6 && y > -5.8 && y < 35.6 && h >= 0);
   for (const [say, id] of [['Call a meeting', 'meet'], ['Sachi, call a team meeting!', 'meet'], ['mag-meeting tayo', 'meet'], ['Movie time', 'film'], ['go to the gym', 'gym'], ['kain muna kayo', 'eat'], ['Send everyone to the rooftop garden', 'roof'],
     ['Make a video about a meeting', ''], ['gym', ''], ['Gumawa ng video tungkol sa gym', ''], ['lunch box history', ''], ['movie about a rooftop', '']]) assert.equal(placeAsked(say), id, say);
 });

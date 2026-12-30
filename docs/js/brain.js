@@ -17,7 +17,7 @@ export function sceneNumber(text) {
 
 const LEAD = new RegExp('^(?:' + [
   'hey', 'hi', 'hello', 'ok', 'okay', 'sige', 'please', 'paki', 'pwede(?: ba| bang)?', 'puwede(?: ba| bang)?',
-  'sachi', 'nofie', 'bruno', '(?:cloudy?|oreo|tofu)(?=,)', 'can you', 'could you',
+  'sachi', 'nofie', 'bruno', '(?:cloudy?|oreo|tofu|bitong|casper|cooper|fluppy)(?=,)', 'can you', 'could you',
 ].join('|') + ')[\\s,.!]+', 'i');
 
 // Tinatanggal ang utos para paksa na lang ang matira.
@@ -54,6 +54,11 @@ export function parseCommand(text) {
   if (has(t, /^(?:i-?|pa)?(?:play|preview)\b|panoorin|ipakita mo ang video/)) return { action: 'preview', topic: '', scene: 0 };
   if (has(t, /\bi?-?(?:export|download|save)\b/)) return { action: 'export', topic: '', scene: 0 };
   if (has(t, /blender|opuscar|three\.?js/) || (has(t, /animated shorts|\b3d\b/) && !has(t, /\babout\b|tungkol/))) return { action: 'studio', topic: '', scene: 0 };
+  const plain2 = !has(t, /\babout\b|tungkol/);
+  if (plain2 && has(t, /^(?:please |paki)?(?:check|verify|suriin|i-?check)\b.*\bfacts?\b|fact.?check/)) return { action: 'facts', topic: '', scene: 0 };
+  if (plain2 && has(t, /^(?:please |paki)?(?:add|put|remove|change|make|use|turn|no|walang|lagyan|palitan|tanggal\w*|alis\w*|lakasan|hinaan)\b.*\b(?:music|musika|sound ?effects?|sfx|volume)\b/)) return { action: 'sound', topic: text, scene: 0 };
+  if (plain2 && has(t, /^(?:please |paki)?(?:add|put|remove|change|use|make|no|walang|lagyan|palitan|tanggal\w*|alis\w*)\b.*\b(?:transitions?|zoom|video effects?)\b/)) return { action: 'edit', topic: text, scene: 0 };
+  if (plain2 && has(t, /^(?:please |paki)?(?:make|show|give|create|gawa\w*|gawan)\b.*\b(?:report|analytics)\b/)) return { action: 'report', topic: '', scene: 0 };
   if (has(t, /thumbnail/) && !has(t, /\babout\b|tungkol/)) return { action: 'thumbnail', topic: '', scene: 0 };
   if (has(t, /hashtag|caption para|captions? for|i-?publish|i-?post|description|marketing/)) return { action: 'publish', topic: '', scene: 0 };
   const media = has(t, /hanap|kuha|kunan|kumuha|\bfind\b|\blook for\b|\bsearch\b|\bget\b/) && has(t, /video|image|larawan|litrato|picture|photo|clip|footage|bidyo/);

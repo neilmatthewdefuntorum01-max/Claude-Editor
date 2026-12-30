@@ -4,6 +4,7 @@ import { canSearch, explain, keyOf } from './ai.js';
 import { styleNamed } from './finish.js';
 import { modelsIn } from './models.js';
 import { factText, fixNote, inspect, withReview } from './quality.js';
+import { KINDS } from './studio.js';
 import { STYLES } from './styles.js';
 
 const FIXES = ['script', 'cover', 'pack']; // one more call each; the others go to the user as they are
@@ -13,13 +14,17 @@ const wantsReview = (cfg, kind) => Boolean(keyOf(cfg)) && (cfg.reviews === 'full
 const spoken = (scenes) => scenes.map((s, i) => `${i + 1}. ${s.narration}`).join('\n');
 /** The part of the work a version keeps. No video or sound files, so it stays small. */
 export function snapshot(kind, task, project) {
-  const bare = (s) => ({ narration: s.narration, caption: s.caption, query: s.query, seconds: s.seconds, ...(s.check && { check: s.check }) });
+  const bare = (s) => ({ narration: s.narration, caption: s.caption, query: s.query, seconds: s.seconds, ...(s.check && { check: { status: s.check.status, why: s.check.why } }) });
   if (kind === 'research') return task?.facts || project?.facts || null;
   if (kind === 'script') { const p = task && !task.built ? task.draft : project; return p?.scenes?.length ? { title: p.title, ...(p.lang && { lang: p.lang }), scenes: p.scenes.map(bare) } : null; }
+  if (kind === 'sound') { const sound = task && !task.built ? task.sound : project?.sound && { ...project.sound, volume: project.musicVolume }; return sound || null; }
   if (kind === 'style') { const style = task && !task.built ? task.style : project?.style; return style ? { style } : null; }
   if (!project) return null;
   if (kind === 'video') return { scenes: project.scenes.map((s) => ({ shot: s.shot || null, media: s.media?.title || '' })) };
   if (kind === 'cover') return project.covers?.length ? { covers: [...project.covers], cover: project.cover || null } : null;
+  if (kind === 'edit') return project.scenes.some((s) => s.fx || s.cut) ? { edits: project.scenes.map((s) => ({ fx: s.fx || 'none', ...(s.cut && { cut: s.cut }) })) } : null;
+  if (kind === 'facts') return project.proof || null;
+  if (kind === 'report') return project.report || null;
   if (kind !== 'pack' || !project.pack) return null;
   const { at, ...pack } = project.pack; return pack; // the posting time is not part of the text
 }
@@ -28,6 +33,10 @@ function material(kind, task, project) {
   switch (kind) {
     case 'research': return { check: { facts, topic: task.topic }, output: factText(facts), brief: `Topic: ${task.topic}` };
     case 'script': return { check: { draft: task.draft, facts, topic: task.topic }, output: `${task.draft.title}\n${spoken(task.draft.scenes)}`, brief: `Topic: ${task.topic}\n\nResearch:\n${facts ? factText(facts) : 'none'}` };
+    case 'sound': return { check: { sound: task.built ? project.sound : task.sound, scenes: (task.built ? project : task.draft).scenes } };
+    case 'edit': return { check: { project } };
+    case 'facts': return { check: { proof: project.proof } };
+    case 'report': return { check: { report: project.report } };
     case 'style': return { check: { style: task.style, asked: task.format === '2d' ? styleNamed(task.wish || '') : '', valid: task.format === '2d' ? CARTOON.includes(task.style) : STYLES.some(([id]) => id === task.style) }, output: `Style: ${task.style}`, brief: `The user asked: ${task.wish}\n\nScript:\n${spoken(task.draft.scenes)}` };
     case 'video': return { check: { project, vehicles: project.format === '2d' ? modelsIn(`${project.wish || ''}; ${project.title}`) : [] }, output: project.scenes.map((s, i) => `${i + 1}. ${s.narration} -> ${s.shot ? `${s.shot.set}, ${s.shot.sky}, ${s.shot.cast.map((c) => `${c.who} ${c.act}`).join(' and ')}, camera ${s.shot.camera}` : s.media?.title || 'no visual'}`).join('\n'), brief: `Title: ${project.title}` };
     case 'cover': return { check: { covers: project.covers, project, facts }, output: project.covers.map((c) => `Scene ${c.scene + 1}: “${c.headline}”`).join('\n'), brief: `Title: ${project.title}\n\nScript:\n${spoken(project.scenes)}` };
@@ -60,7 +69,7 @@ export async function perform(cfg, studio, task, project, say, onProject) {
   let p = project; const got = (x) => { p = x; onProject(x); };
   await track(studio, t, cfg.signal, async () => {
     let fell = ''; t.note = '';
-    const mine = { ...cfg, who: t.agent, lang: ['script', 'cover', 'pack'].includes(kind) ? (kind === 'script' ? task.lang : p?.lang) : '', fell: (why) => { fell = why; } };
+    const mine = { ...cfg, record: studio, kinds: KINDS, who: t.agent, lang: ['script', 'cover', 'facts', 'pack'].includes(kind) ? (kind === 'script' ? task.lang : p?.lang) : '', fell: (why) => { fell = why; } };
     const run = (more) => STEPS[kind].run({ ...mine, ...more }, task, p, say, got);
     await run(); cfg.signal?.throwIfAborted();
     if (asked && kind === 'script' && !keyOf(cfg)) { t.note = 'No brain is connected, so I could not follow your note.'; say(t.agent, `${t.note} Connect one, or edit the lines yourself in the Video tab.`, 'done'); }
@@ -80,7 +89,8 @@ export async function perform(cfg, studio, task, project, say, onProject) {
         t.note = `The fix didn't work, so the first draft stays: ${await explain(e)}`; say(t.agent, t.note, 'done');
       } finally { task.note = ''; task.from = ''; }
     }
-    if (kind === 'script' && q.pass) say('sachi', 'The script is approved. Bruno, it is yours.', 'done');
+    if (kind === 'script' && q.pass) say('sachi', 'The script is approved. Bitong, it is yours.', 'done');
+    if (kind === 'edit' || (kind === 'facts' && p.proof.fixed)) studio.keep('script', { job: task.job, by: t.agent, note: kind === 'edit' ? 'Timing and captions from the edit.' : 'Corrected after the fact check.', data: snapshot('script', null, p) });
     const v = studio.keep(kind, { job: task.job, by: t.agent, note: asked ? `You asked: ${asked}` : q.fixed ? `Fixed: ${q.fixed}` : '', data: snapshot(kind, task, p), quality: q });
     Object.assign(t, { output: v.id, score: q.score });
   });
@@ -92,11 +102,11 @@ async function judge(cfg, kind, task, project, t, studio, say, review) {
   const author = t.agent;
   const m = material(kind, task, project); const lang = LANGS[kind === 'script' ? task.draft.lang : project?.lang]; if (lang && ['script', 'cover', 'pack'].includes(kind)) m.brief += `\n\nThe user chose this language: ${lang.name}. Reject the work if it is in another one.`; let q = inspect(kind, m.check);
   if (!review || !wantsReview(cfg, kind)) return q;
-  const who = studio.reviewer(kind, author); if (!who) return q;
+  const who = studio.reviewer(kind, author, t); if (!who) return q;
   say(who, `Reviewing ${AGENTS[author].name}'s work…`, 'work');
   try {
     const r = await peerReview(cfg, kind, m, author, who); q = withReview(q, r, who); (t.reviewers ||= []).push(who);
-    if (kind === 'script') for (const n of Array.isArray(r.unsupported) ? r.unsupported : []) { const s = task.draft.scenes[n - 1]; if (s && (!s.check || s.check.status === 'ok')) s.check = { status: 'unverified', why: `${AGENTS[who].name} couldn't find this in the research.` }; }
+    if (kind === 'script') for (const n of Array.isArray(r.unsupported) ? r.unsupported : []) { const s = task.draft.scenes[n - 1]; if (s && (!s.check || s.check.status === 'ok')) s.check = { status: 'unverified', why: `${AGENTS[who].name} couldn't find this in the research.`, line: s.narration }; }
     say(who, `I checked ${AGENTS[author].name}'s work: ${q.score}/100.`, 'done');
   } catch (e) {
     if (cfg.signal?.aborted) throw e;

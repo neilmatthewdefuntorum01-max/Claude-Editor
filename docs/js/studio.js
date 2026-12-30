@@ -2,14 +2,18 @@
 // Everything here comes from work that really happened. Kept on the phone (IndexedDB), never sent anywhere except the guidance the brain needs.
 export const KINDS = {
   research: { label: 'Research', skill: { nofie: 10 }, review: ['cloud', 'sachi'], minutes: 5 },
-  script: { label: 'Script', skill: { cloud: 10 }, review: ['nofie', 'sachi'], minutes: 5 },
+  script: { label: 'Script', skill: { cloud: 10 }, review: ['cooper', 'nofie', 'sachi'], minutes: 5 },
+  sound: { label: 'Voice, music and effects', skill: { bitong: 10 }, minutes: 3 },
   style: { label: 'Animation style', skill: { bruno: 10, oreo: 6 }, review: ['cloud', 'oreo', 'bruno'], minutes: 3 },
   video: { label: 'Storyboard and visuals', skill: { bruno: 10 }, review: ['cloud', 'oreo'], minutes: 10 },
   cover: { label: 'Thumbnail', skill: { oreo: 10, bruno: 6 }, review: ['tofu', 'cloud'], minutes: 5 },
-  pack: { label: 'Captions and hashtags', skill: { tofu: 10, cloud: 6 }, review: ['nofie', 'oreo'], minutes: 5 },
+  edit: { label: 'Edit', skill: { casper: 10 }, minutes: 3 },
+  facts: { label: 'Fact check', skill: { cooper: 10 }, minutes: 5 },
+  pack: { label: 'Captions and hashtags', skill: { tofu: 10, cloud: 6 }, review: ['cooper', 'nofie', 'oreo'], minutes: 5 },
+  report: { label: 'Report', skill: { fluppy: 10 }, minutes: 3 },
   media: { label: 'Media', skill: { bruno: 10 }, minutes: 10 },
-  voice: { label: 'Narrator voice', skill: { cloud: 10 }, minutes: 10 },
-  export: { label: 'Export', skill: { bruno: 10 }, minutes: 15 },
+  voice: { label: 'Narrator voice', skill: { bitong: 10 }, minutes: 10 },
+  export: { label: 'Export', skill: { casper: 10 }, minutes: 15 },
 };
 export const STATUS = { queued: 'Queued', working: 'Working', approval: 'Needs approval', approved: 'Approved', done: 'Done', revision: 'Revising', rejected: 'Rejected', failed: 'Failed', stopped: 'Stopped', cancelled: 'Cancelled' };
 const OPEN = ['queued', 'working', 'approval', 'revision'];
@@ -53,9 +57,9 @@ export class Studio {
     return { agent: best.agent, why };
   }
   /** Who checks it: never the author, and the least busy of those who can. */
-  reviewer(kind, author) {
+  reviewer(kind, author, task) {
     const list = (KINDS[kind].review || []).filter((a) => a !== author);
-    return list.map((a, i) => ({ a, n: this.open(a).length * 2 + i })).sort((x, y) => x.n - y.n)[0]?.a || '';
+    return list.map((a, i) => ({ a, n: this.open(a, task).length * 2 + i })).sort((x, y) => x.n - y.n)[0]?.a || '';
   }
   add(kind, { job = '', title = '', agent, why } = {}) {
     const pick = agent ? { agent, why: why || 'You asked this agent directly' } : this.assign(kind);

@@ -9,9 +9,9 @@ import { arcade, film, race, slides, whiteboard } from './screens.js';
 import { ledSign } from '../docs/js/sign.js';
 import { ROOMS, ROOM } from '../docs/js/office-map.js';
 
-const COLOR = { sachi: '#f2b632', nofie: '#4b86dc', cloud: '#8f5fd6', bruno: '#ee7343', oreo: '#e8629b', tofu: '#35a56c', owner: '#eef0f4' };
+const COLOR = { sachi: '#f2b632', nofie: '#4b86dc', cloud: '#8f5fd6', bruno: '#ee7343', oreo: '#e8629b', tofu: '#35a56c', bitong: '#17b3b8', casper: '#2f9df4', cooper: '#5b57d6', fluppy: '#86dcae', owner: '#eef0f4' };
 const FLOOR = 0.06;
-const MAP = [22.8, 35.6]; // metres, as built in tools/blender/office
+const MAP = [22.8, 41.4]; const TOP = -5.8; // metres, as built in tools/blender/office; the back row of offices starts behind zero
 const HALF = [MAP[0] / 2 + 1.1, MAP[1] / 2 + 0.6]; // the island with its grass edge
 const FOV = 30;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -36,7 +36,7 @@ const EDGE = 1.5; const ACROSS = [MAP[0] + EDGE * 2, MAP[1] + EDGE * 2];
 /** The light of all the lamps, painted once as a plan of the island. One look-up per pixel, however many lamps there are. */
 function lightPlan(list) {
   const k = 32; const c = document.createElement('canvas'); c.width = ACROSS[0] * k; c.height = ACROSS[1] * k; const g = c.getContext('2d');
-  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.scale(k, k); g.translate(EDGE, EDGE); g.globalCompositeOperation = 'lighter';
+  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.scale(k, k); g.translate(EDGE, EDGE - TOP); g.globalCompositeOperation = 'lighter';
   for (const l of list) {
     const r = g.createRadialGradient(l.x, l.z, 0, l.x, l.z, l.reach);
     for (let i = 0; i <= 8; i++) { const f = l.power * 0.5 * (1 - (i / 8) ** 2) ** 2; r.addColorStop(i / 8, `rgb(${(l.tint || [255, 196, 120]).map((v) => v * f | 0).join()})`); }
@@ -66,12 +66,12 @@ export async function openOffice(host, glb, ids) {
   const island = new THREE.Group(); world.add(island);
   world.add(new THREE.HemisphereLight('#93a8ee', '#3a3558', 0.8));
   const sun = new THREE.DirectionalLight('#a9bdff', 0.95); sun.position.set(-9.6, 20.4, 12); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
-  Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 21, bottom: -21, near: 1, far: 62 }); island.add(sun, sun.target); // the light turns with nothing: only the camera moves
-  const under = shade(); under.scale.set(30, 40, 1); under.position.y = -8.4; world.add(under);
+  Object.assign(sun.shadow.camera, { left: -23, right: 23, top: 24, bottom: -24, near: 1, far: 70 }); island.add(sun, sun.target); // the light turns with nothing: only the camera moves
+  const under = shade(); under.scale.set(30, 47, 1); under.position.y = -8.4; world.add(under);
 
   const part = Object.fromEntries(kit.children.map((o) => [o.name, o]));
   kit.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.name === 'solid') o.material.vertexColors = true; } });
-  const place = new THREE.Group(); place.position.set(-MAP[0] / 2, 0, -MAP[1] / 2); island.add(place); // the map starts at its back left corner
+  const place = new THREE.Group(); place.position.set(-MAP[0] / 2, 0, -MAP[1] / 2 - TOP); island.add(place);
   const stars = sky(); world.add(stars);
   const { office, walls } = part; place.add(office, walls);
   const screens = {};
@@ -121,7 +121,7 @@ export async function openOffice(host, glb, ids) {
   const bar = (geometry, material, x, y, z) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; (y > 3 ? head : sign).add(m); return m; };
   const post = bar(new THREE.CylinderGeometry(0.17, 0.22, 3.8, 14).translate(0, 1.9, 0), steel, 0, 0, 0); bar(new THREE.CylinderGeometry(0.42, 0.5, 0.24, 18), steel, 0, 0.1, 0); bar(new THREE.BoxGeometry(5.4, 0.12, 0.5), steel, 0, 3.82, 0); bar(new THREE.BoxGeometry(6.9, 3.6, 0.3), black, 0, 5.7, 0);
   for (const back of [0, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 3.3), new THREE.MeshBasicMaterial({ map: ledMap })); m.position.set(0, 5.7, back ? -0.156 : 0.156); m.rotation.y = back * Math.PI; head.add(m); signs.push(m); }
-  let signNext = 0; const stage = (wide) => { sign.position.set(wide ? 23.3 : 22.95, 0, wide ? 31.9 : -0.05); sign.rotation.y = wide ? -1.4 : -0.5; sign.scale.setScalar(wide ? 1.35 : 1.25); head.position.y = wide ? -2.5 : 0; post.scale.y = wide ? 0.34 : 1; };
+  let signNext = 0; const stage = (wide) => { sign.position.set(wide ? 23.3 : 22.95, 0, wide ? 31.9 : TOP - 0.05); sign.rotation.y = wide ? -1.4 : -0.5; sign.scale.setScalar(wide ? 1.35 : 1.25); head.position.y = wide ? -2.5 : 0; post.scale.y = wide ? 0.34 : 1; };
   const tread = document.createElement('canvas'); tread.width = 8; tread.height = 64; const tg = tread.getContext('2d'); tg.fillStyle = '#20232b'; tg.fillRect(0, 0, 8, 64); tg.fillStyle = '#5b6270'; for (let i = 0; i < 4; i++) tg.fillRect(0, i * 16, 8, 3);
   const belts = EAST.belts.map(([x, z], i) => { const map = new THREE.CanvasTexture(tread); map.wrapT = THREE.RepeatWrapping; map.repeat.y = 2; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 1.72), new THREE.MeshStandardMaterial({ map, roughness: 0.9 })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.256, z + 0.02); m.receiveShadow = true; place.add(m); return { map, who: `gym${i + 1}` }; });
   const bag = new THREE.Group(); bag.add(part.bag); part.bag.position.set(0, 0, 0); bag.position.set(EAST.bag[0], 2.34, EAST.bag[1]); place.add(bag);
@@ -183,7 +183,7 @@ export async function openOffice(host, glb, ids) {
   place.add(bulbs, beams);
 
   // Looking around
-  const view = { yaw: -0.2, pitch: 0.92, zoom: 0.93, spin: 0, x: 0, y: 0, touched: false };
+  const view = { yaw: -0.2, pitch: 0.92, zoom: 0.89, spin: 0, x: 0, y: 0, touched: false };
   let pov = null; let map = null; const eye = new THREE.Vector3(); const aim = new THREE.Vector3(); // walking as the owner
   const fingers = new Map(); let moved = 0; let gap = 0;
   const turn = (dx, dy) => { if (pov) { pov.yaw -= dx * 0.0062; pov.pitch = clamp(pov.pitch - dy * 0.005, -1.1, 0.9); return; } view.yaw -= dx * 0.0085; view.pitch = clamp(view.pitch + dy * 0.006, 0.12, 1.45); };
@@ -212,7 +212,7 @@ export async function openOffice(host, glb, ids) {
   let slow = 0; let ease = 0; let frame = 0;
   const lighten = (dt) => { slow = dt > 0.06 ? slow + 1 : Math.max(0, slow - 1); if (slow < 15 || ease > 1) return; slow = 0; ease += 1; if (ease === 1) { gl.setPixelRatio(1); size(); } };
   let across = null; // on a wide screen the island lies across it, with the city behind
-  const size = () => { const w = host.clientWidth; const h = host.clientHeight; if (w && h) { gl.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); const now = w > h; if (now !== across) { across = now; stage(now); Object.assign(view, now ? { yaw: -Math.PI / 2 + 0.16, pitch: 0.86, zoom: 0.92 } : { yaw: -0.2, pitch: 0.92, zoom: 0.93 }, { x: 0, y: 0, spin: 0, goal: null }); } } };
+  const size = () => { const w = host.clientWidth; const h = host.clientHeight; if (w && h) { gl.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); const now = w > h; if (now !== across) { across = now; stage(now); Object.assign(view, now ? { yaw: -Math.PI / 2 + 0.16, pitch: 0.86, zoom: 0.92 } : { yaw: -0.2, pitch: 0.92, zoom: 0.89 }, { x: 0, y: 0, spin: 0, goal: null }); } } };
   new ResizeObserver(size).observe(host); size();
   const ray = new THREE.Raycaster(); const p = new THREE.Vector3(); const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -221,7 +221,7 @@ export async function openOffice(host, glb, ids) {
     if (map) return map;
     const { y } = walls.scale; const low = walls.position.y; walls.scale.y = 1; walls.position.y = 0; island.updateMatrixWorld(true); const back = place.matrixWorld.clone().invert(); const parts = [];
     for (const o of [office, walls]) o.traverse((mesh) => { if (mesh.isMesh && !mesh.material.map?.isCanvasTexture) parts.push({ mesh, matrix: back.clone().multiply(mesh.matrixWorld) }); });
-    walls.scale.y = y; walls.position.y = low; map = footprint(parts, FLOOR, MAP); return map;
+    walls.scale.y = y; walls.position.y = low; map = footprint(parts, FLOOR, MAP, TOP); return map;
   };
   return {
     view, film: null,
@@ -232,7 +232,7 @@ export async function openOffice(host, glb, ids) {
     /** The floor height where someone can stand, or null. */
     stand(x, z, h) { return ground().stand(x, z, h); },
     /** Glides to a spot on the map, in metres. */
-    look(x, z) { touched(); view.spin = 0; view.goal = [x - MAP[0] / 2, z - MAP[1] / 2, 0.33]; },
+    look(x, z) { touched(); view.spin = 0; view.goal = [x - MAP[0] / 2, z - MAP[1] / 2 - TOP, 0.33]; },
     slide(meeting) { talk.art.draw(meeting); talk.map.needsUpdate = true; },
     notes(lines) { list1.art.draw(lines); list1.map.needsUpdate = true; },
     /** What the billboard says: { text, color, move }. */
@@ -242,7 +242,7 @@ export async function openOffice(host, glb, ids) {
     /** Where on the map a tap landed, in metres. */
     at(clientX, clientY) {
       const r = host.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2), camera);
-      return ray.ray.intersectPlane(plane, p) && [p.x + MAP[0] / 2, p.z + MAP[1] / 2];
+      return ray.ray.intersectPlane(plane, p) && [p.x + MAP[0] / 2, p.z + MAP[1] / 2 + TOP];
     },
     draw(agents, shot, t, dt, still) {
       lighten(dt);

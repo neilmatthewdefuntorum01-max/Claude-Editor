@@ -1,19 +1,28 @@
 # AI Office
 
-A phone app with six AI agents in a living office. Say a title or topic and they make you a video. When they have no task, they get coffee at one of three stations, play pickleball, water the garden, or head to the game zone: a PlayStation lounge, an arcade, and a track for remote control cars, each as big as the pickleball court. The east side has five more places: a meeting room, a cafeteria, a rooftop garden with a city view, a cinema and a gym. It is always night there: a lamp on every desk, street lights along every path. The office is a floating 3D island: drag to turn it 360°, pinch to zoom, tap a robot or its room to talk to it, or use the chat button to show or hide the chat.
+A phone app with ten AI agents in a living office. Say a title or topic and they make you a video. When they have no task, they get coffee at one of three stations, play pickleball, water the garden, or head to the game zone: a PlayStation lounge, an arcade, and a track for remote control cars, each as big as the pickleball court. The east side has five more places: a meeting room, a cafeteria, a rooftop garden with a city view, a cinema and a gym. It is always night there: a lamp on every desk, street lights along every path. The office is a floating 3D island: drag to turn it 360°, pinch to zoom, tap a robot or its room to talk to it, or use the chat button to show or hide the chat.
 
 | Agent | Job |
 |---|---|
 | **Sachi** | Bot Manager. Listens, directs the team, checks the script and shows everything that waits for you |
 | **Nofie** | Research Specialist. Facts with sources |
 | **Cloudy** | Scriptwriter. Script, captions and scene lengths |
+| **Bitong** | Audio Sound Engineer. Music, sound effects and the narrator's voice |
 | **Bruno** | Video Production Director. Storyboards and animates 2D shorts with Three.js, with Blender-made models and Lemo-Opuscar styles, and finds pictures and clips |
-| **Oreo** | Creative Design. Three thumbnails to choose from |
+| **Oreo** | Creative Designer. Three thumbnails to choose from |
+| **Casper** | Video Editor. Effects, transitions, pacing, subtitles and the export |
+| **Cooper** | Fact Checker. Checks every line of the finished video against the research |
 | **Tofu** | SEO & Publishing Specialist. Title, caption, hashtags, posting time and the posts themselves |
+| **Fluppy** | Analytics Specialist. A report on each video, from real numbers only |
 
-Tap **Team chart** to see who does what and who is working.
+Tap **Team chart** to see who does what and who is working. The work goes Nofie → Cloudy → Bitong → Bruno → Oreo → Casper → Cooper → Tofu → Fluppy, and Sachi watches every step.
 
-Tap **POV** to walk around the office yourself. You are a seventh robot, white with a top hat, that only you control: use the round pad (or W A S D) to walk and drag to look around. Walls and furniture stop you, and you can climb to the rooftop. Stand beside a bot and tap **Talk to** to open its panel. **See my bot** shows you from behind. The app never gives this robot any work. Walkable ground is read from the 3D model itself (`office3d/walk.js`).
+- **Sound** (`docs/js/sound.js`): six music tracks and the sound effects are made on the phone from plain maths, so there is no download, no credit and no licence. Say “change the music to calm” or “no sound effects”, or pick them in the Video tab. Your own music file replaces the track.
+- **Edit** (`docs/js/cuts.js`): each scene has an effect, and photos and clips also have a transition. Say “make it faster” to Casper, or change one scene in the Video tab. **Save subtitles** gives an .srt file.
+- **Facts:** Cooper stops and asks when the research doesn't confirm a line. With a connected brain Cooper can correct it.
+- **Report** (`docs/js/report.js`): length, pace, opening line, facts, quality and work time, compared with your other videos on that phone. Views and likes are not connected, so they are never shown.
+
+Tap **POV** to walk around the office yourself. You are an eleventh robot, white with a top hat, that only you control: use the round pad (or W A S D) to walk and drag to look around. Walls and furniture stop you, and you can climb to the rooftop. Stand beside a bot and tap **Talk to** to open its panel. **See my bot** shows you from behind. The app never gives this robot any work. Walkable ground is read from the 3D model itself (`office3d/walk.js`).
 
 **LED billboard.** Tap the big screen on the corner of the island, or **LED billboard** in the round place button, and write up to 80 characters. Pick a color and Still, Moving or Blinking, then tap **Post**. The message stays on that phone; it is never posted online.
 
@@ -157,7 +166,7 @@ Open the app at `http://localhost:8080`, turn on **Settings → Send API logs to
 ## Limits
 
 - **Finding media on Pinterest, TikTok, Instagram, YouTube, Facebook:** the app opens their search; you save and upload what you have the right to use.
-- **Voice in exports:** your own recording and music are included. The phone's voice is preview only, because browsers can't record it.
+- **Voice in exports:** your own recording, the ElevenLabs voice, music and sound effects are included. The phone's voice is preview only, because browsers can't record it.
 - **Export** takes as long as the video, with the app open.
 
 ## Studio renders

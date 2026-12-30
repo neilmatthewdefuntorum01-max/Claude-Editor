@@ -33,16 +33,16 @@ const url = `http://localhost:${server.address().port}/`;
 try {
   await page.goto(url); await page.waitForSelector('.floor.ready', { timeout: 40000 });
   await board(); assert.match(await text(), /Nothing is waiting/); await tab('team'); assert.match(await text(), /Nofie[\s\S]*0\nCompleted[\s\S]*–\nQuality/); await tab('tasks'); assert.match(await text(), /No tasks yet/);
-  // Isang tuntunin, saka isang video: anim na gawaing may ID, may-ari at deadline
+  // Isang tuntunin, saka isang video: sampung gawaing may ID, may-ari at deadline
   await tab('know'); await page.getByLabel('Instruction').fill('Always say the name of the province'); await page.locator('.board-body form button').click(); assert.match(await text(), /Approved instruction · Everyone[\s\S]*province/);
-  await say('Make a video about Mayon'); await board(); await tab('tasks'); await page.waitForFunction(() => document.querySelectorAll('.job').length === 6);
+  await say('Make a video about Mayon'); await board(); await tab('tasks'); await page.waitForFunction(() => document.querySelectorAll('.job').length === 10);
   await tab('approve'); await wait('topic'); assert.match(await card('topic').innerText(), /Facts: 6[\s\S]*All have a source[\s\S]*Quality \d+\/100/i); await fits('approve'); await shot('approve');
   await press('topic', 'Approve'); await wait('language'); await fits('wika'); await press('language', 'English'); await wait('script'); await card('script').locator('textarea').fill('Use shorter lines'); await press('script', 'Revise'); await wait('script');
   await tab('know'); assert.match(await text(), /Revise · Cloudy · T-0002[\s\S]*Use shorter lines/); assert.match(await page.locator('#log').textContent(), /could not follow your note/); await page.getByRole('button', { name: 'Make it a rule' }).click(); assert.match(await text(), /Approved instruction · Cloudy[\s\S]*Use shorter lines/); await fits('know'); await shot('know');
   await tab('tasks'); await page.locator('.job', { hasText: 'T-0002' }).locator('summary').click(); assert.match(await text(), /Revisions\n1\n/); assert.match(await text(), /Best skills for this/); await page.locator('.job[open]').getByLabel('Change the deadline').fill('2020-01-01T10:00'); await page.keyboard.press('Tab'); await page.waitForFunction(() => /\(late\)/.test(document.querySelector('.board-body').textContent)); await fits('tasks'); await shot('tasks');
   // Naka-save pagka-restart
   await page.waitForTimeout(500); await page.reload(); await page.waitForSelector('.floor.ready', { timeout: 40000 }); await board(); await wait('script');
-  const r = await record(); assert.equal(new Set(r.tasks.map((t) => t.id)).size, 6); assert.deepEqual(r.tasks.map((t) => t.status), ['approved', 'approval', 'queued', 'queued', 'queued', 'queued']); assert.deepEqual(r.tasks.map((t) => t.agent), ['nofie', 'cloud', 'bruno', 'bruno', 'oreo', 'tofu']);
+  const r = await record(); assert.equal(new Set(r.tasks.map((t) => t.id)).size, 10); assert.deepEqual(r.tasks.map((t) => t.status), ['approved', 'approval', ...Array(8).fill('queued')]); assert.deepEqual(r.tasks.map((t) => t.agent), ['nofie', 'cloud', 'bitong', 'bruno', 'bruno', 'oreo', 'casper', 'cooper', 'tofu', 'fluppy']);
   await press('script', 'Approve'); await wait('style'); await card('style').getByRole('button', { name: 'Crayon Picture Book', exact: true }).click(); await press('style', 'Approve');
   await wait('cover'); await press('cover', 'Select'); await wait('publish'); await press('publish', 'Cancel'); await press('publish', 'Tap again to confirm');
   // Tapos na pero hindi pa naaprubahan; tanggihan at ibalik

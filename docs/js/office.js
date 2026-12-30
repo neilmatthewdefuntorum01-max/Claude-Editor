@@ -16,14 +16,14 @@ const NODES = {
   court1: [4.2, 12.4], court2: [10.2, 12.4], court3: [3.1, 13.9], court4: [11.3, 13.9],
   gardenR: [13.4, 16.93], gardenL: [1, 16.93], walk: [7.3, 16.93], lane: [8.7, 17.1], stand1: [9.75, 17.3], stand2: [11.2, 17.3], garden1: [6.4, 17.45], garden2: [2.9, 17.0],
   plaza: [8.7, 20.4], plazaC: [7.2, 20.4], mid: [7.2, 24.6], cross: [7.2, 28.5], lounge: [4.6, 24.9], ps1: [2.4, 24.3], ps2: [4.0, 24.3], hall3: [9.1, 24.6], hall4: [11.9, 24.6], arc1: [9.0, 23.35], arc2: [10.45, 23.35], arc3: [11.9, 23.35], arc4: [13.35, 23.35],
-  rc1: [5.0, 28.75], sideR: [13.4, 28.5], endR: [13.4, 34.7], rc2: [8.9, 34.6], ...EASTERN,
+  rc1: [5.0, 28.75], sideR: [13.4, 28.5], endR: [13.4, 34.7], north0: [4.1, -1], north1: [8.9, -1], north2: [13.7, -1], north3: [19.9, -1], rc2: [8.9, 34.6], ...EASTERN,
 };
 const EDGES = [
   ['station1', 'hall0'], ['hall0', 'hall1'], ['hall1', 'hall2'], ['tofuSide', 'gate'], ['gate', 'station2'], ['gate', 'pathR'], ['pathR', 'pathL'], ['pathL', 'cornerL'],
   ['pathL', 'court1'], ['pathL', 'court3'], ['pathR', 'court2'], ['pathR', 'court4'],
   ['gate', 'gardenR'], ['cornerL', 'gardenL'], ['gardenR', 'stand2'], ['stand2', 'stand1'], ['stand1', 'lane'], ['lane', 'walk'], ['walk', 'garden1'], ['garden1', 'garden2'], ['garden2', 'gardenL'],
   ['lane', 'plaza'], ['plaza', 'plazaC'], ['plazaC', 'mid'], ['mid', 'cross'], ['mid', 'lounge'], ['lounge', 'ps1'], ['lounge', 'ps2'], ['mid', 'hall3'], ['hall3', 'hall4'], ['hall3', 'arc1'], ['hall3', 'arc2'], ['hall4', 'arc3'], ['hall4', 'arc4'],
-  ['cross', 'rc1'], ['cross', 'sideR'], ['sideR', 'endR'], ['endR', 'rc2'], ...EAST,
+  ['cross', 'rc1'], ['cross', 'sideR'], ['sideR', 'endR'], ['endR', 'rc2'], ['north0', 'north1'], ['north1', 'north2'], ['north2', 'av0'], ['av0', 'north3'], ...EAST,
 ];
 /** Where a break can be spent besides the court, and what each spot looks at. */
 const REST = {
@@ -37,7 +37,7 @@ const gameAt = (at) => Object.keys(GAMES).find((g) => new RegExp(`^${g}\\d`).tes
 for (const [id, [x, y]] of Object.entries(ROOMS)) {
   NODES[id] = [x + 2, y + 1.45];
   NODES[`${id}Side`] = [x + 4.1, y + 1.6];
-  EDGES.push([id, `${id}Side`], [`${id}Side`, `hall${Math.round(x / 4.8)}`]);
+  EDGES.push([id, `${id}Side`], [`${id}Side`, `${y < 0 ? 'north' : 'hall'}${Math.round(x / 4.8)}`]);
 }
 
 /** Shortest list of nodes from one place to another, both included. */
@@ -62,10 +62,10 @@ export function route(from, to) {
 }
 
 /** Where agents without a task spend their break. Pickleball needs two or four players; the others often go somewhere together, or each picks a place. */
-export function breakPlan(free, random = Math.random, taken = '') {
+export function breakPlan(free, random = Math.random, taken = '', full = '') {
   const ids = [...free].sort(() => random() - 0.5);
   const players = taken.startsWith('court') ? 0 : ids.length >= 4 && random() > 0.6 ? 4 : ids.length >= 2 && random() > 0.45 ? 2 : 0;
-  const spots = Object.keys(REST).filter((s) => s !== taken).sort(() => random() - 0.5);
+  const spots = Object.keys(REST).filter((s) => s !== taken && (!full || placeOf(s) !== full)).sort(() => random() - 0.5);
   const together = ['eat', 'roof', 'film', 'gym'][Math.floor(random() * 4)];
   if (random() > 0.35) spots.sort((a, b) => (placeOf(b) === together) - (placeOf(a) === together));
   return Object.fromEntries(ids.map((id, i) => [id, i < players ? `court${i + 1}` : spots[i]]));
@@ -280,6 +280,7 @@ export class Office {
     if (!free.length) return 0;
     this.meeting = null; this.hold = false; this.nextBreak = 60;
     const spots = Object.keys(PLACES[place].spots).filter((s) => s !== this.fun?.spot); free.slice(0, spots.length).forEach((a, i) => { a.hurry = false; this.go(a, spots[i]); });
+    if (place !== 'meet') { const rest = free.slice(spots.length); const plan = breakPlan(rest.map((a) => a.id), Math.random, this.fun?.spot, place); for (const a of rest) { a.hurry = false; this.go(a, plan[a.id]); } } // the place is full
     const [x0, y0, x1, y1] = PLACES[place].area; this.scene?.look((x0 + x1) / 2, (y0 + y1) / 2);
     return free.length;
   }

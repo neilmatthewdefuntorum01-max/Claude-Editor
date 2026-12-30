@@ -18,7 +18,7 @@ def places():
     F_=.05; blk=mat('blk2','#1b1d22'); wh=mat('wht','#f4f4f4',.4); pink=neon('neonp','#ff3fb4'); cyan=neon('neonb','#2fe0f0'); lit=mat('lit','#ffd98a',.5,1.1); gr=mat('gr','#6b7078',.3); red=mat('btnr','#e8412f',.4)
     Z=PL['zones']; path=mat('path','#d8c8ac'); jnt=mat('joint','#c2b08f'); A0,A1,E=W,15.8,IW
     # The avenue, and a lane between every two places
-    bx(A0,0,A1,D,0,.045,path); [bx(A0,.8*k,A1,.8*k+.03,.045,.049,jnt) for k in range(1,45)]; bx(15.085,0,15.115,D,.045,.049,jnt)
+    bx(A0,-5.8,A1,D,0,.045,path); [bx(A0,.8*k,A1,.8*k+.03,.045,.049,jnt) for k in range(-7,45)]; bx(15.085,-5.8,15.115,D,.045,.049,jnt)
     lanes=((6.2,7.2),(13.0,14.0),(20.0,21.2),(27.9,29.3))
     for a,b in lanes: bx(A1,a,E,b,0,.045,path); [bx(A1+.8*k,a,A1+.8*k+.03,b,.045,.049,jnt) for k in range(1,9)]
     bx(22.6,0,E,D,0,.045,path)

@@ -24,7 +24,7 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll('.walker')].filter((w) => !/desk|: Going|Taking a walk/.test(w.getAttribute('aria-label'))).length >= 2, null, { timeout: 25000 });
   await page.screenshot({ path: `${root}out/snap-break.png` });
   await page.waitForFunction(() => /desks/.test(document.getElementById('toast').textContent), null, { timeout: 30000 });
-  await page.waitForFunction(() => document.querySelectorAll('.walker.typing').length === 6, null, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelectorAll('.walker.typing').length === 10, null, { timeout: 15000 });
   await page.screenshot({ path: `${root}out/snap.png` });
   await page.waitForFunction(() => /Break time/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
   await page.waitForFunction(() => document.querySelectorAll('.walker.typing').length === 0, null, { timeout: 5000 });

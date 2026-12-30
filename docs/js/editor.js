@@ -1,12 +1,13 @@
 // Video engine: iginuguhit ang mga scene sa canvas, pinaghahalo ang tunog, at nire-record sa MP4/WebM.
 import { totalSeconds } from './brain.js';
+import { FADE, motion } from './cuts.js';
 import { isKeyWord, labelOf, wordsAt } from './director.js';
 import { cut, FINISH, finish } from './finish.js';
 import { MODELS } from './models.js';
 import { cell, pixelText } from './pixel.js';
+import { cues, effect, music, RATE } from './sound.js';
 
 export const RATIOS = { '9:16': [720, 1280], '1:1': [1080, 1080], '16:9': [1280, 720] };
-const FADE = 0.35;
 let engine; // Three.js, kinukuha lang kapag may 2D animation
 export const toon = () => (engine ||= import('../vendor/toon.js').catch((e) => { engine = null; throw e; }));
 
@@ -207,14 +208,18 @@ export class Player {
     const scene = project.scenes[i];
     g.globalAlpha = 1;
     const flat = project.format === '2d';
-    if (flat) this.drawToon(scene, local);
-    else if (i && local < FADE) {
+    const move = motion(scene.fx, local, scene.seconds); const e = i && local < FADE ? 1 - Math.max(0, local) / FADE : 0; // e: 1 at the cut, 0 when it is over
+    if (!flat && e && (scene.cut || 'fade') !== 'cut' && scene.cut !== 'flash') {
       const prev = project.scenes[i - 1];
-      this.drawMedia(prev, prev.seconds, i - 1);
-      g.globalAlpha = Math.max(0, local / FADE);
+      g.save(); if (scene.cut === 'slide') g.translate(-W * (1 - e * e), 0); this.drawMedia(prev, prev.seconds, i - 1); g.restore();
+      if (scene.cut !== 'slide') g.globalAlpha = 1 - e;
     }
-    if (!flat) this.drawMedia(scene, local, i);
-    g.globalAlpha = 1;
+    g.save();
+    if (!flat && e && scene.cut === 'slide') g.translate(W * e * e, 0);
+    if (move) { g.translate(W / 2 + move.x * W, H / 2 + move.y * W); g.scale(move.k, move.k); g.translate(-W / 2, -H / 2); }
+    if (flat) this.drawToon(scene, local); else this.drawMedia(scene, local, i);
+    g.restore(); g.globalAlpha = 1;
+    if (!flat && e && scene.cut === 'flash') { g.fillStyle = `rgba(255,255,255,${(e * 0.85).toFixed(3)})`; g.fillRect(0, 0, W, H); }
 
     if (project.look === 'vintage') {
       g.globalCompositeOperation = 'color'; g.fillStyle = 'rgba(150,96,40,.55)'; g.fillRect(0, 0, W, H);
@@ -263,7 +268,11 @@ export class Player {
     for (const [i, s] of this.project.scenes.entries()) {
       if (s.voice) plan.push({ buffer: await decode(s.voice), at: this.startOf(i), gain: 1 });
     }
+    const made = (samples) => { const b = ac.createBuffer(1, samples.length, RATE); b.copyToChannel(samples, 0); return b; };
+    const { sound } = this.project; const said = plan.map((p) => [p.at, p.at + p.buffer.duration]);
     if (this.project.music) plan.push({ buffer: await decode(this.project.music), at: 0, gain: this.project.musicVolume, loop: true });
+    else if (sound?.music) plan.push({ buffer: made(music(sound.music)), at: 0, gain: this.project.musicVolume, loop: true, under: said });
+    for (const c of cues(this.project)) plan.push({ buffer: made(effect(c.id)), at: c.at, gain: c.gain });
     return { ac, out, plan };
   }
 
@@ -278,6 +287,7 @@ export class Player {
     this.nodes = plan.filter((p) => p.loop || p.at + p.buffer.duration > from).map((p) => {
       const n = ac.createBufferSource(); const v = ac.createGain();
       n.buffer = p.buffer; n.loop = Boolean(p.loop); v.gain.value = p.gain;
+      for (const [a, b] of p.under || []) if (b > from) { v.gain.setTargetAtTime(p.gain * 0.45, Math.max(ac.currentTime, t0 + a - 0.1), 0.12); v.gain.setTargetAtTime(p.gain, t0 + b, 0.3); } // quieter under the voice
       if (p.loop) { const end = t0 + this.duration; v.gain.setValueAtTime(p.gain, Math.max(ac.currentTime, end - 1.2)); v.gain.linearRampToValueAtTime(0, end); }
       n.connect(v).connect(out);
       n.start(Math.max(ac.currentTime, t0 + p.at), p.loop ? from % p.buffer.duration : Math.max(0, from - p.at));

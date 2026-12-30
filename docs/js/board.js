@@ -1,6 +1,9 @@
 // The production board: approvals, tasks, team numbers, knowledge and versions. It only shows what is in the record.
 import { AGENTS } from './agents.js';
 import { CRITERIA, PASS } from './quality.js';
+import { CUTS, FX } from './cuts.js';
+import { reportText } from './report.js';
+import { soundText } from './sound.js';
 import { KINDS, STATUS, TYPES } from './studio.js';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(Boolean)); return n; };
@@ -39,6 +42,10 @@ export function versionText(kind, d) {
   if (kind === 'script') return `${d.title}\n${d.scenes.map((s, i) => `${i + 1}. ${s.narration} (${s.seconds}s)`).join('\n')}`;
   if (kind === 'style') return `Style: ${d.style}`;
   if (kind === 'video') return d.scenes.map((s, i) => `${i + 1}. ${s.shot ? `${s.shot.set}, ${s.shot.sky}, ${s.shot.cast.map((c) => `${c.who} ${c.act}`).join(' and ')}` : s.media || 'no visual'}`).join('\n');
+  if (kind === 'sound') return soundText(d);
+  if (kind === 'edit') return d.edits.map((e, i) => `${i + 1}. ${FX[e.fx]}${e.cut ? `, ${CUTS[e.cut].toLowerCase()}` : ''}`).join('\n');
+  if (kind === 'facts') return d.researched ? d.lines.map((l, i) => `${i + 1}. ${l.status === 'ok' ? 'Matches the research' : l.why}`).join('\n') : 'This video has no research to check against.';
+  if (kind === 'report') return reportText(d);
   if (kind === 'cover') return d.covers.map((c) => `Scene ${c.scene + 1}: ${c.headline}${d.cover?.headline === c.headline && d.cover.scene === c.scene ? ' (chosen)' : ''}`).join('\n');
   return `${d.titles.join('\n')}\n\n${d.description}\n${d.hashtags.join(' ')}\n\nTip: ${d.tip}`;
 }
@@ -120,7 +127,7 @@ export class Board {
       ...Object.keys(KINDS).flatMap((kind) => { const list = this.studio.history(this.job, kind); return list.length ? [el('h3', { textContent: KINDS[kind].label }), ...list.map((v, i) => this.old(v, i === 0, this.job === open))] : []; })];
   }
   old(v, latest, open) {
-    const text = versionText(v.kind, v.data); const can = open && !latest && (v.kind !== 'video' || v.data.scenes.some((s) => s.shot));
+    const text = versionText(v.kind, v.data); const can = open && !latest && !['facts', 'report'].includes(v.kind) && (v.kind !== 'video' || v.data.scenes.some((s) => s.shot));
     const box = el('details', { className: 'job' }, el('summary', {}, el('span', {}, el('b', { textContent: `Version ${v.n}${latest ? ' (latest)' : ''}` }), el('small', { textContent: `${v.id} · ${v.by === 'me' ? 'You' : AGENTS[v.by]?.name || 'Saved copy'} · ${when(v.at)}` })), v.quality && flag(`${v.quality.score}/100`, v.quality.pass ? 'green' : 'red')),
       v.note && el('p', { className: 'hint', textContent: v.note }), el('p', { className: 'saved', textContent: text }), v.quality && qualityBox(v.quality),
       el('div', { className: 'acts' }, can && el('button', { type: 'button', className: 'btn', textContent: 'Restore this version', onclick: () => this.restore(v) }), el('button', { type: 'button', className: 'btn alt', textContent: 'Copy', onclick: () => this.copy(text) })));

@@ -26,6 +26,7 @@ await ctx.addInitScript(() => {
     const p = input[0].content;
     if (window.failReview && /Approve or reject/.test(p)) throw { code: 'rate_limited', message: 'x' };
     const text = /Approve or reject/.test(p) ? { approved: false, note: 'Start with a stronger hook.' }
+      : /Correct each listed line/.test(p) ? { lines: [{ scene: 1, narration: 'Line 1 about the jeepney.', caption: 'Jeepney 1' }] }
       : /Plan the thumbnail/.test(p) ? { options: [{ scene: 2, headline: 'King of the road' }, { scene: 1, headline: 'Born from war' }, { scene: 9, headline: 'Still here' }] }
       : /the Bot Manager/.test(p) ? { reply: 'On it!', action: 'make_video', topic: 'Jeepney', scene: 0 }
       : /Research Specialist/.test(p) ? 'Jeepneys began as rebuilt army jeeps.'
@@ -80,14 +81,14 @@ try {
   // Ang piniling wika ay umaabot sa script, larawan, captions at pagsusuri
   const said = calls.map((c) => c.input[0].content); for (const re of [/You are Cloudy, the Scriptwriter/, /Plan the thumbnail/, /Give 3 titles/]) assert.match(said.find((x) => re.test(x)), /The user chose Taglish/);
   assert.ok(calls.some((c) => /Approve or reject/.test(c.input[0].content) && /The user chose this language: Taglish/.test(JSON.stringify(c.input)))); assert.doesNotMatch(said.find((x) => /Research Specialist/.test(x)), /The user chose/);
-  assert.equal(calls.length, 11, 'isang pagsusuri at isang pag-ayos sa script at sa captions'); assert.deepEqual(calls.map((c) => Boolean(c.webSearch)), [false, true, ...Array(9).fill(false)]);
+  assert.equal(calls.length, 12, 'isang pagsusuri at isang pag-ayos sa script at sa captions'); assert.deepEqual(calls.map((c) => Boolean(c.webSearch)), [false, true, ...Array(10).fill(false)]);
   assert.ok(calls.every((c) => c.input[0].role === 'user' && c.input.at(-1).role === 'user'));
   assert.deepEqual(await page.locator('#log a').evaluateAll((l) => l.map((a) => a.href)), ['https://example.com/a']);
   await page.waitForFunction(() => document.getElementById('busy').hidden);
   // Board: totoong pagsusuri ng kasama, bilang ng pag-ayos, at facts na walang source
   await page.click('.tabs [data-v=board]'); const script = page.locator('[data-type=review-script]');
-  assert.match(await script.textContent(), /Fixed after Nofie's review: Start with a stronger hook/); assert.match(await page.locator('[data-type=review-research]').textContent(), /1 to check[\s\S]*Not verified/);
-  await page.click('[data-tab=team]'); const mate = (n) => page.locator('.mate', { hasText: n }).textContent(); assert.match(await mate('Cloudy'), /1Completed0Failed1Revisions/); assert.match(await mate('Nofie'), /[12]Reviews given/);
+  assert.match(await script.textContent(), /Fixed after Cooper's review: Start with a stronger hook/); assert.match(await page.locator('[data-type=review-research]').textContent(), /1 to check[\s\S]*Not verified/);
+  await page.click('[data-tab=team]'); const mate = (n) => page.locator('.mate', { hasText: n }).textContent(); assert.match(await mate('Cloudy'), /1Completed0Failed1Revisions/); assert.match(await mate('Cooper'), /[12]Reviews given/);
   // Ang itinuro ng user ay napupunta sa bot; ang pumalyang pagsusuri ay hindi humaharang at hindi nagkukunwari
   await page.click('[data-tab=know]'); await page.getByLabel('Instruction').fill('Always mention Manila'); await page.locator('.board-body form button').click(); await page.evaluate(() => { window.calls = []; window.failReview = true; });
   await page.click('.tabs [data-v=publish]'); await page.getByRole('button', { name: 'Make a new one' }).click(); await page.waitForFunction(() => window.calls.length === 2 && document.getElementById('busy').hidden); assert.match((await page.evaluate(() => window.calls))[0].input[0].content, /Approved instructions[\s\S]*Always mention Manila[\s\S]*You are Tofu/); await page.evaluate(() => { window.failReview = false; });
@@ -117,9 +118,9 @@ try {
   assert.equal(await page.inputValue('#cover-text'), 'King of the road'); assert.equal(await page.inputValue('#cover-scene'), '1');
   await page.click('#cover-save'); await page.waitForFunction(() => window.saved.length === 1); assert.match((await page.evaluate(() => window.saved))[0][0], /^The-Jeepney-thumbnail\.jpg$/); await page.evaluate(() => { window.saved = []; });
   await page.screenshot({ path: `${root}out/c-cover.png` });
-  // Ang team chart: anim na bot, tapos na ang bawat isa
-  await page.click('.tabs [data-v=office]'); await page.click('#chart-toggle'); assert.equal(await page.locator('.card-bot:visible').count(), 6); assert.equal(await page.locator('.links path').count(), 6);
-  assert.deepEqual(await page.locator('.flow li.ok').allTextContents(), ['Nofie', 'Cloudy', 'Sachi', 'Bruno', 'Oreo', 'Tofu']);
+  // Ang team chart: sampung bot, tapos na ang bawat isa
+  await page.click('.tabs [data-v=office]'); await page.click('#chart-toggle'); assert.equal(await page.locator('.card-bot:visible').count(), 10); assert.equal(await page.locator('.links path').count(), 12);
+  assert.deepEqual(await page.locator('.flow li.ok').allTextContents(), ['Nofie', 'Cloudy', 'Bitong', 'Bruno', 'Oreo', 'Casper', 'Cooper', 'Tofu', 'Fluppy']);
   await page.click('[data-bot=tofu]'); assert.match(await page.inputValue('#say'), /captions/); await page.click('#chart-toggle'); await page.click('.tabs [data-v=video]');
   await page.click('#export'); await page.locator('#save-file').click({ timeout: 45000 });
   await page.waitForFunction(() => window.saved.length === 1);

@@ -4,7 +4,8 @@ const DECK = 1.2;
 export const PLACES = {
   meet: { name: 'Meeting room', go: 'Team meeting', area: [15.8, 0, 22.6, 6.7], spots: {
     meet1: { at: [16.95, 1.35], look: [19.2, 4.2], act: 'lead', doing: 'Leading the meeting', tag: 'Leading' },
-    ...Object.fromEntries([[17.9, 4.62], [19.2, 4.62], [20.5, 4.62], [16.75, 3.4], [21.65, 3.4]].map((at, i) => [`meet${i + 2}`, { at, look: i > 2 ? [19.2, 3.4] : [at[0], 0], act: 'sit', doing: 'In a meeting', tag: 'Meeting' }])) } },
+    ...Object.fromEntries([[17.9, 4.62], [19.2, 4.62], [20.5, 4.62], [16.75, 3.4], [21.65, 3.4]].map((at, i) => [`meet${i + 2}`, { at, look: i > 2 ? [19.2, 3.4] : [at[0], 0], act: 'sit', doing: 'In a meeting', tag: 'Meeting' }])),
+    ...Object.fromEntries([17.35, 18.6, 19.85, 21.1].map((x, i) => [`meet${i + 7}`, { at: [x, 5.6], look: [x, 0], act: 'listen', doing: 'In a meeting', tag: 'Meeting' }])) } }, // ten workers: six seats, four stand behind
   eat: { name: 'Cafeteria', go: 'Cafeteria', area: [15.8, 6.7, 22.6, 13.5], spots: {
     eat1: { at: [16.55, 11.3], look: [17.7, 11.3], act: 'eat', doing: 'Eating lunch', tag: 'Lunch' }, eat2: { at: [18.85, 11.3], look: [17.7, 11.3], act: 'drink', doing: 'Having a drink', tag: 'Drink' },
     eat3: { at: [20.7, 10.0], look: [20.7, 11.15], act: 'eat', doing: 'Eating lunch', tag: 'Lunch' }, eat4: { at: [20.7, 12.3], look: [20.7, 11.15], act: 'drink', doing: 'Having a drink', tag: 'Drink' },
@@ -24,15 +25,15 @@ export const placeOf = (at) => Object.keys(PLACES).find((id) => at in PLACES[id]
 
 /** The avenue, the doors and the aisles between them. */
 export const NODES = {
-  av1: [15.1, 4.8], av2: [15.1, 10.3], av3: [15.1, 16.93], av4: [15.1, 20.4], av5: [15.1, 24.3], av6: [15.1, 28.5], av7: [15.1, 32.6],
+  av1: [15.1, 4.8], av2: [15.1, 10.3], av3: [15.1, 16.93], av4: [15.1, 20.4], av5: [15.1, 24.3], av6: [15.1, 28.5], av7: [15.1, 32.6], av0: [15.1, -1],
   meetA: [15.95, 2.2], meetB: [15.95, 5.55], meetC: [19.2, 5.55], cafeA: [17.0, 9.95], cafeB: [19.3, 9.95], cafeC: [19.6, 12.3], stairA: [15.8, 16.93], stairB: [17.15, 16.93, DECK], deckA: [18.0, 16.95, DECK], deckB: [20.0, 16.95, DECK],
   filmA: [16.35, 23.5], filmB: [16.35, 25.55, 0.3], filmC: [16.35, 24.3], gymA: [17.85, 32.6], gymB: [19.9, 32.6],
   ...Object.fromEntries([17.6, 19.2, 20.8].flatMap((x, i) => [[`rowA${i}`, [x, 23.5]], [`rowB${i}`, [x, 25.75, 0.3]]])),
   ...Object.fromEntries(Object.entries(SPOTS).map(([id, s]) => [id, s.at])),
 };
 export const EDGES = [
-  ['hall2', 'av1'], ['gate', 'av2'], ['gardenR', 'av3'], ['plaza', 'av4'], ['sideR', 'av6'], ['av1', 'av2'], ['av2', 'av3'], ['av3', 'av4'], ['av4', 'av5'], ['av5', 'av6'], ['av6', 'av7'],
-  ['av1', 'meetA'], ['meetA', 'meet1'], ['meetA', 'meet5'], ['av1', 'meetB'], ['meetB', 'meet2'], ['meetB', 'meetC'], ['meetC', 'meet3'], ['meetC', 'meet4'], ['meetC', 'meet6'],
+  ['hall2', 'av1'], ['gate', 'av2'], ['gardenR', 'av3'], ['plaza', 'av4'], ['sideR', 'av6'], ['av1', 'av2'], ['av2', 'av3'], ['av3', 'av4'], ['av4', 'av5'], ['av5', 'av6'], ['av6', 'av7'], ['av0', 'av1'],
+  ['av1', 'meetA'], ['meetA', 'meet1'], ['meetA', 'meet5'], ['av1', 'meetB'], ['meetB', 'meet2'], ['meetB', 'meetC'], ['meetC', 'meet3'], ['meetC', 'meet4'], ['meetC', 'meet6'], ['meetB', 'meet7'], ['meetC', 'meet8'], ['meetC', 'meet9'], ['meetC', 'meet10'],
   ['av2', 'cafeA'], ['cafeA', 'eat1'], ['cafeA', 'eat5'], ['cafeA', 'cafeB'], ['cafeB', 'eat6'], ['cafeB', 'eat2'], ['cafeB', 'eat3'], ['cafeB', 'cafeC'], ['cafeC', 'eat4'],
   ['av3', 'stairA'], ['stairA', 'stairB'], ['stairB', 'deckA'], ['deckA', 'roof5'], ['deckA', 'roof4'], ['deckB', 'roof1'], ['deckB', 'roof2'], ['deckB', 'roof3'], ['roof4', 'roof6'], ['roof6', 'deckB'], ['roof5', 'deckB'],
   ['av5', 'filmC'], ['filmC', 'filmA'], ['filmC', 'filmB'], ['filmA', 'rowA0'], ['rowA0', 'rowA1'], ['rowA1', 'rowA2'], ['filmB', 'rowB0'], ['rowB0', 'rowB1'], ['rowB1', 'rowB2'], ...[0, 1, 2].flatMap((i) => [[`rowA${i}`, `film${i + 1}`], [`rowB${i}`, `film${i + 4}`]]),
