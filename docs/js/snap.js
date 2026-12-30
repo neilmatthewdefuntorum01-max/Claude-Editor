@@ -50,6 +50,7 @@ export async function listenForSnaps(onSnap) {
   const src = ac.createMediaStreamSource(stream);
   const tap = ac.createScriptProcessor(1024, 1, 1);
   const ear = new SnapDetector(ac.sampleRate);
+  ear.wait = ear.hops(1000); // may lagutok ang ibang mic pagbukas
   tap.onaudioprocess = (e) => { if (ear.push(e.inputBuffer.getChannelData(0))) onSnap(); };
   src.connect(tap); tap.connect(ac.destination); // tahimik ang labas; kailangan lang para umandar
   const wake = () => ac.resume();
