@@ -4,8 +4,10 @@ import { test } from 'node:test';
 import { md5 } from '../docs/js/md5.js';
 import { handle } from '../server/worker.js';
 
-const env = { COMPOSIO_API_KEY: 'k', OFFICE_PASSWORD: 'sapat-na-haba-ñ' };
-const req = (path, method = 'GET', pass = env.OFFICE_PASSWORD) => new Request(`https://office.test${path}`, { method, headers: { 'x-office-pass': encodeURIComponent(pass) } });
+const env = { COMPOSIO_API_KEY: 'k' };
+const KEY = 'ab'.repeat(32);
+const USER = `office-${createHash('sha256').update(KEY).digest('hex')}`;
+const req = (path, method = 'GET', key = KEY) => new Request(`https://office.test${path}`, { method, headers: { 'x-office-key': key } });
 function fake(items = [], answers = {}) {
   const calls = [];
   return { calls, make: () => ({
@@ -20,11 +22,15 @@ function fake(items = [], answers = {}) {
 }
 const acct = (id, slug, status) => ({ id, status, toolkit: { slug } });
 
-test('sarado kapag kulang ang setup o mali ang password', async () => {
+test('sarado kapag kulang ang setup o walang key ng phone', async () => {
   const never = () => assert.fail('hindi dapat matawag ang Composio');
   assert.equal((await handle(req('/api/accounts'), {}, never)).status, 503);
-  assert.equal((await handle(req('/api/accounts'), { ...env, OFFICE_PASSWORD: 'maikli' }, never)).status, 503);
-  for (const p of ['', 'mali']) assert.equal((await handle(req('/api/accounts', 'GET', p), env, never)).status, 401);
+  for (const p of ['', 'mali', 'AB'.repeat(32), 'ab'.repeat(33)]) assert.equal((await handle(req('/api/accounts', 'GET', p), env, never)).status, 401);
+});
+
+test('bawat phone, sariling account lang', async () => {
+  const f = fake(); for (const k of [KEY, 'cd'.repeat(32)]) await handle(req('/api/accounts', 'GET', k), env, f.make);
+  const [a, b] = f.calls.map((c) => c[1]); assert.equal(a, USER); assert.notEqual(a, b); assert.ok(!a.includes(KEY));
 });
 
 test('status ng lahat ng account, kahit maraming pahina', async () => {
@@ -35,7 +41,7 @@ test('status ng lahat ng account, kahit maraming pahina', async () => {
 test('ikonekta at alisin: apat na app lang, sariling account lang', async () => {
   let f = fake();
   assert.deepEqual(await (await handle(req('/api/accounts/tiktok/connect', 'POST'), env, f.make)).json(), { url: 'https://login' });
-  assert.deepEqual(f.calls, [['ai-office-owner', ['tiktok'], 'tiktok', 'https://office.test/?connect=tiktok']]);
+  assert.deepEqual(f.calls, [[USER, ['tiktok'], 'tiktok', 'https://office.test/?connect=tiktok']]);
   f = fake([acct('a', 'youtube', 'ACTIVE'), acct('b', 'youtube', 'EXPIRED')]);
   await handle(req('/api/accounts/youtube', 'DELETE'), env, f.make);
   assert.deepEqual(f.calls.filter(([c]) => c === 'delete'), [['delete', 'a'], ['delete', 'b']]);
@@ -50,7 +56,7 @@ test('hindi lumalabas ang detalye ng error ng Composio', async () => {
   assert.doesNotMatch(await r.text(), /lihim/);
 });
 
-const post = (path, body, headers = {}) => new Request(`https://office.test/api/accounts/${path}`, { method: 'POST', body, headers: { 'x-office-pass': encodeURIComponent(env.OFFICE_PASSWORD), ...headers } });
+const post = (path, body, headers = {}) => new Request(`https://office.test/api/accounts/${path}`, { method: 'POST', body, headers: { 'x-office-key': KEY, ...headers } });
 const file = { name: 'video.mp4', mimetype: 'video/mp4', s3key: 'k/1' };
 const on = (app) => [acct('luma', app, 'EXPIRED'), acct('ok', app, 'ACTIVE')];
 const send = (app, d, f) => handle(post(`${app}/post`, JSON.stringify({ file, title: 'Mayon <3', description: 'Hi #bulkan', ...d })), env, f.make);

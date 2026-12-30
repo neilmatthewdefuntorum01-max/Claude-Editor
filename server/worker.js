@@ -1,5 +1,4 @@
 // Kinokonekta ang social accounts gamit ang Composio. Dito lang ang COMPOSIO_API_KEY; hindi ito napupunta sa phone.
-import { timingSafeEqual } from 'node:crypto';
 import { Composio } from '@composio/core';
 
 export const APPS = ['youtube', 'facebook', 'instagram', 'tiktok'];
@@ -12,10 +11,10 @@ const POST = {
 };
 const VIDEO = ['video/mp4', 'video/webm'];
 const MAX = 95e6; // 100 MB ang hangganan ng Cloudflare Free sa isang request
-const USER = 'ai-office-owner'; // iisang may-ari bawat deployment
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
-const digest = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+// Walang login: ang bawat phone ay may sariling lihim na key, at sariling mga account lang ang naaabot nito.
+const owner = async (key) => `office-${[...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 
 class PostError extends Error {}
 /** Hinahanap ang unang halaga ng key saanman sa sagot; iba-iba ang balot ng bawat tool. */
@@ -82,12 +81,10 @@ const makeClient = (env) => {
 
 export async function handle(request, env, client = makeClient, send = fetch) {
   const { pathname, origin, searchParams } = new URL(request.url);
-  if (!env.COMPOSIO_API_KEY || (env.OFFICE_PASSWORD || '').length < 12) {
-    return json({ error: 'Server setup is incomplete: set COMPOSIO_API_KEY and OFFICE_PASSWORD (12 characters or more).' }, 503);
-  }
-  if (!timingSafeEqual(await digest(request.headers.get('x-office-pass') || ''), await digest(encodeURIComponent(env.OFFICE_PASSWORD)))) {
-    return json({ error: 'Wrong office password.' }, 401);
-  }
+  if (!env.COMPOSIO_API_KEY) return json({ error: 'Server setup is incomplete: set COMPOSIO_API_KEY.' }, 503);
+  const key = request.headers.get('x-office-key') || '';
+  if (!/^[0-9a-f]{64}$/.test(key)) return json({ error: 'Update the app, then try again.' }, 401);
+  const USER = await owner(key);
   let posting = false;
   try {
     const composio = client(env);

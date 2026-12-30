@@ -169,16 +169,16 @@ public class MainActivity extends Activity {
 
     /** The publishing desk talks to the owner's own server. WebView hides request bodies, so the page hands them over first (bodyStart). */
     private WebResourceResponse server(WebResourceRequest r, String path) {
-        String base = getPreferences(MODE_PRIVATE).getString("server", "");
+        String base = Site.URL;
         if (base.isEmpty()) return reply(404, "text/plain", new ByteArrayInputStream(new byte[0]));
         try {
             HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
             c.setRequestMethod(r.getMethod());
-            c.setInstanceFollowRedirects(false); // the password goes to this server only
+            c.setInstanceFollowRedirects(false); // the key goes to this server only
             c.setConnectTimeout(15000);
             c.setReadTimeout(180000); // Instagram takes a minute or two
             for (Map.Entry<String, String> h : r.getRequestHeaders().entrySet()) {
-                if (h.getKey().equalsIgnoreCase("x-office-pass")) c.setRequestProperty("x-office-pass", h.getValue());
+                if (h.getKey().equalsIgnoreCase("x-office-key")) c.setRequestProperty("x-office-key", h.getValue());
             }
             String type0 = header(r, "content-type");
             if (header(r, "x-body") != null && type0 != null) {
@@ -197,7 +197,7 @@ public class MainActivity extends Activity {
             String type = c.getContentType() == null ? "text/plain" : c.getContentType().split(";")[0].trim();
             return reply(status, type, body == null ? new ByteArrayInputStream(new byte[0]) : body);
         } catch (Exception e) {
-            return reply(502, "application/json", new ByteArrayInputStream("{\"error\":\"Couldn't reach your server. Check the address and your internet.\"}".getBytes()));
+            return reply(502, "application/json", new ByteArrayInputStream("{\"error\":\"Couldn't reach the server. Check your internet.\"}".getBytes()));
         }
     }
 
@@ -329,16 +329,6 @@ public class MainActivity extends Activity {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });
-        }
-
-        @JavascriptInterface public String server() { return getPreferences(MODE_PRIVATE).getString("server", ""); }
-        /** Keeps the https origin only. Returns what was saved, or "" if it isn't one. */
-        @JavascriptInterface public String setServer(String text) {
-            Uri u = Uri.parse(text.trim().contains("://") ? text.trim() : "https://" + text.trim());
-            boolean ok = "https".equals(u.getScheme()) && u.getHost() != null && u.getHost().contains(".");
-            String base = ok ? "https://" + u.getHost() + (u.getPort() > 0 ? ":" + u.getPort() : "") : "";
-            getPreferences(MODE_PRIVATE).edit().putString("server", base).apply();
-            return base;
         }
 
         // The video arrives in pieces and goes straight to the gallery. Each returns "" or an error.

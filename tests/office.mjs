@@ -24,12 +24,13 @@ const turning = async () => {
     for (let i = 0; i < half; i++) await page.keyboard.press('ArrowRight');
     await side(1); // buong 360
     await page.mouse.move(60, 420); await page.mouse.down(); await page.mouse.move(300, 420, { steps: 8 }); await page.mouse.up();
-    assert.equal(await page.inputValue('#say'), '', 'hindi tap ang paghila'); assert.ok(await page.locator('.floor.touched').count());
+    assert.equal(await page.inputValue('#say'), '', 'hindi tap ang paghila'); assert.equal(await page.isVisible('#say'), false, 'nakatago ang chat sa simula'); assert.ok(await page.locator('.floor.touched').count());
     await page.locator('[data-agent=bruno]').press('Enter'); // hindi pindot sa puwesto: naglalakad sila at nagkakapatong
     assert.match(await page.locator('#toast').textContent(), /Bruno/);
-    const tall = () => page.locator('.floor').evaluate((f) => f.clientHeight); const small = await tall();
-    await page.click('.grow'); assert.ok(await tall() > small + 80, 'lumaki ang opisina'); assert.equal(await page.isVisible('#log'), false);
-    await page.fill('#say', 'hello'); await page.press('#say', 'Enter'); await page.waitForSelector('.msg.me'); assert.equal(await tall(), small, 'bumalik ang usapan pagka-send');
+    const tall = () => page.locator('.floor').evaluate((f) => f.clientHeight);
+    assert.equal(await page.isVisible('#say'), true, 'lumalabas ang chat kapag pinindot ang robot'); const small = await tall();
+    await page.click('.chat'); assert.ok(await tall() > small + 80, 'lumaki ang opisina'); for (const x of ['#log', '#say', '#send']) assert.equal(await page.isVisible(x), false, x);
+    await page.click('.chat'); await page.fill('#say', 'hello'); await page.press('#say', 'Enter'); await page.waitForSelector('.msg.me'); assert.equal(await tall(), small);
     assert.equal(await page.locator('.floor').evaluate((f) => getComputedStyle(f).backgroundColor), 'rgb(0, 0, 0)', 'itim ang paligid');
     assert.deepEqual(page.errors, []);
   } finally { await page.context().browser().close(); }

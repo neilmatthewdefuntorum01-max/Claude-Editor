@@ -34,8 +34,9 @@ label{display:block;font-weight:700}
 .walker i{display:none}.typing i{display:block;width:20px;height:5px;background:radial-gradient(circle,#111 2px,transparent 2.4px) 0 0/7px 5px;animation:dot .9s infinite}
 .flat{display:flex;align-items:center;justify-content:center;gap:2%;padding:0 10px;cursor:auto}.flat .walker{position:static;visibility:visible;flex-direction:column;background:none;color:#fff;padding:0;width:19%}.flat img{display:block;width:100%;height:auto}.flat i{background-image:radial-gradient(circle,#fff 2px,transparent 2.4px)}
 .howto{position:absolute;inset:auto 0 8px;margin:0;text-align:center;font-size:13px;color:#b5b5b5;pointer-events:none;transition:opacity .5s;visibility:hidden}.ready .howto{visibility:visible}.touched .howto{opacity:0}
-#v-office:has(.big) .log{display:none}#v-office:has(.big) .wall{flex:1;display:flex;flex-direction:column;min-height:0}.floor.big{flex:1;height:auto}
-.grow{position:absolute;right:10px;bottom:10px;width:44px;height:44px;border:0;border-radius:50%;background:#fff;cursor:pointer;z-index:10001;padding:11px}.grow svg{display:block;width:22px;fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.flat .grow{display:none}
+/* The chat is hidden until its button is tapped */
+#v-office:not(:has(.small)) :is(.log,.composer){display:none}#v-office:not(:has(.small)) .wall{flex:1;display:flex;flex-direction:column;min-height:0}.floor:not(.small){flex:1;height:auto}
+.chat{position:absolute;right:10px;bottom:10px;width:52px;height:52px;border:0;border-radius:50%;background:#fff;cursor:pointer;z-index:10001;padding:14px}.chat svg{display:block;width:22px;fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.chat path{display:none}.floor:not(.small) .talk-on,.small .talk-off{display:block}
 /* The Office tab is dark, to match the night outside */
 #v-office,#v-office .wall{background:#000;color:#fff}
 #v-office .msg div{background:#222;color:#fff}#v-office .msg.me div{background:#fff;color:var(--ink)}#v-office .msg.warn div{background:#000;box-shadow:inset 0 0 0 2px #fff}#v-office .msg a{color:#fff}
@@ -125,9 +126,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog label{margin-top:12px}dialog a{color:var(--ink)}
 .check{display:flex;gap:10px;align-items:center;min-height:44px;margin:0}.check input{width:22px;height:22px;accent-color:var(--ink)}
 summary{min-height:44px;font-weight:700;cursor:pointer}
-.accounts{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px}.accounts li{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px}.accounts svg{width:44px;height:44px;padding:9px;border-radius:12px;fill:#fff;background:var(--ink)}.accounts b,.accounts small{display:block}.accounts .on{color:var(--ink);font-weight:700}
+.accounts{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px}.accounts li{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px}.accounts svg{width:44px;height:44px;padding:9px;border-radius:12px;fill:#fff;background:var(--ink)}.accounts b,.accounts small{display:block}.accounts .on{color:var(--ink);font-weight:700}.accounts .solo{display:block;border:0;padding:0;text-align:center}.link{width:100%;min-height:58px;gap:10px;font-size:18px}.accounts .link svg{width:30px;height:30px;padding:0;background:none}
 .loglist{list-style:none;margin:0 0 10px;padding:0;max-height:38vh;overflow-y:auto;font-size:14px}.loglist li{padding:6px 0;border-bottom:1px solid var(--line)}.loglist .bad{font-weight:700}
-@media(max-height:700px){.floor{height:min(50vh,125vw)}}
+@media(max-height:700px){.floor.small{height:min(50vh,125vw)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 .plan{margin:0 0 16px;padding:12px 16px;border-radius:16px;background:var(--ink);color:#fff;text-decoration:none;display:grid;gap:2px}
 .plan span{font-size:14px;color:#d0d0d0}

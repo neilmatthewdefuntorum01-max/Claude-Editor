@@ -29,7 +29,7 @@ try {
   await page.waitForFunction(() => /Break time/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
   await page.waitForFunction(() => document.querySelectorAll('.walker.typing').length === 0, null, { timeout: 5000 });
   assert.equal(await page.locator('.msg.me').count(), 0, 'walang nagsisimula kung walang naka-type');
-  await page.fill('#say', 'Make a video about coffee');
+  await page.click('.chat'); await page.fill('#say', 'Make a video about coffee');
   await page.locator('.msg.me').waitFor({ timeout: 15000 });
   assert.match(await page.locator('.msg.me').textContent(), /coffee/); assert.equal(await page.inputValue('#say'), '');
   await page.waitForFunction(() => document.getElementById('busy').hidden, null, { timeout: 30000 });

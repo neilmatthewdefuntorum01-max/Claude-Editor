@@ -17,12 +17,12 @@ const fake = createServer(async (q, r) => {
 }).listen(0, '127.0.0.1');
 await new Promise((ok) => fake.once('listening', ok));
 const base = `http://127.0.0.1:${fake.address().port}`; const port = 8791;
-const vars = { COMPOSIO_API_KEY: 'ak_test', OFFICE_PASSWORD: 'mahabang-password', COMPOSIO_BASE_URL: base, COMPOSIO_ALLOW_INSECURE_HTTP: '1' };
+const vars = { COMPOSIO_API_KEY: 'ak_test', COMPOSIO_BASE_URL: base, COMPOSIO_ALLOW_INSECURE_HTTP: '1' };
 const dev = spawn('npx', ['wrangler', 'dev', '--port', String(port), '--inspector-port', '0', ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { cwd: new URL('..', import.meta.url), env: { ...process.env, CI: '1' }, detached: true });
 let log = ''; for (const s of [dev.stdout, dev.stderr]) s.on('data', (d) => { log += d; });
 try {
   for (let i = 0; !/Ready on/.test(log); i++) { if (i > 100) throw new Error(`hindi nagbukas: ${log}`); await new Promise((ok) => setTimeout(ok, 300)); }
-  const call = async (path, body, type) => { const r = await fetch(`http://127.0.0.1:${port}/api/accounts/${path}`, { method: 'POST', body, headers: { 'x-office-pass': vars.OFFICE_PASSWORD, 'content-type': type } }); return [r.status, await r.json()]; };
+  const call = async (path, body, type) => { const r = await fetch(`http://127.0.0.1:${port}/api/accounts/${path}`, { method: 'POST', body, headers: { 'x-office-key': 'ab'.repeat(32), 'content-type': type } }); return [r.status, await r.json()]; };
   const video = Buffer.alloc(8e6).map((_, i) => (i * 7) & 255); const sum = createHash('md5').update(video).digest('hex');
   const [s1, file] = await call(`youtube/file?md5=${sum}`, video, 'video/mp4');
   assert.equal(s1, 200, JSON.stringify(file) + log);

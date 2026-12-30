@@ -45,7 +45,7 @@ try {
   assert.equal(await page.locator('#set-key').isVisible(), false, 'walang hinihinging API key');
   await page.locator('#settings button.wide').click();
   await page.evaluate(() => { window.failWith = { code: 'not_granted', message: 'x' }; });
-  await page.fill('#say', 'jeepney video'); await page.click('#send');
+  await page.click('.chat'); await page.fill('#say', 'jeepney video'); await page.click('#send');
   await page.getByText('Reload this page and tap Allow', { exact: false }).first().waitFor();
   await page.waitForFunction(() => document.getElementById('busy').hidden);
   await page.evaluate(() => { window.failWith = null; window.calls = []; });

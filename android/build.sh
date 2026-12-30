@@ -4,8 +4,10 @@
 # OFFICE_KEYSTORE + OFFICE_KEYSTORE_PASSWORD sign it. Updates install only if signed with the same key.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION_CODE=10
-VERSION_NAME=1.9
+VERSION_CODE=11
+VERSION_NAME=1.10
+OFFICE_SERVER=${OFFICE_SERVER:-} # https://… of your Worker, for connecting YouTube; without it that button can't work
+[[ -z $OFFICE_SERVER || $OFFICE_SERVER =~ ^https://[a-z0-9.-]+$ ]] || { echo 'OFFICE_SERVER must look like https://name.workers.dev'; exit 1; }
 : "${OFFICE_KEYSTORE:?}" "${OFFICE_KEYSTORE_PASSWORD:?}"
 export OFFICE_KEYSTORE_PASSWORD
 tools="$ANDROID_HOME/build-tools/35.0.0"
@@ -16,6 +18,7 @@ rm -rf build && mkdir -p build/java build/classes
 "$tools/aapt2" link -I "$sdk" --manifest src/main/AndroidManifest.xml -A ../docs --java build/java \
   --custom-package app.aioffice --min-sdk-version 29 --target-sdk-version 34 \
   --version-code $VERSION_CODE --version-name $VERSION_NAME -o build/raw.apk build/res.zip
+printf 'package app.aioffice; final class Site { static final String URL = "%s"; }\n' "$OFFICE_SERVER" > build/java/Site.java
 javac -nowarn -Xlint:-options -source 17 -target 17 -classpath "$sdk" -d build/classes \
   $(find src/main/java build/java -name '*.java')
 "$tools/d8" --release --min-api 29 --lib "$sdk" --output build $(find build/classes -name '*.class')

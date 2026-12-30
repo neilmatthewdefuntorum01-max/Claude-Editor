@@ -1,6 +1,6 @@
 # AI Office
 
-A phone app with five AI agents in a living office. Say a title or topic and they make you a video. When they have no task, they get coffee at one of three stations, play pickleball, or water the garden. It is always night there: a lamp on every desk, street lights along the paths and around the court. The office is a floating 3D island: drag to turn it 360°, pinch to zoom, tap a robot or its room to talk to it, or use the arrows button to fill the screen.
+A phone app with five AI agents in a living office. Say a title or topic and they make you a video. When they have no task, they get coffee at one of three stations, play pickleball, or water the garden. It is always night there: a lamp on every desk, street lights along the paths and around the court. The office is a floating 3D island: drag to turn it 360°, pinch to zoom, tap a robot or its room to talk to it, or use the chat button to show or hide the chat.
 
 | Agent | Job |
 |---|---|
@@ -18,10 +18,8 @@ The microphone needs HTTPS. Pick one:
 
 1. Create a project and API key at [dashboard.composio.dev](https://dashboard.composio.dev).
 2. In the [Cloudflare dashboard](https://dash.cloudflare.com): **Workers & Pages → Create application → GitHub**, choose this repo, keep the name `ai-office`, then **Save and Deploy**. If the app is on a branch other than the default, set it as the production branch in the Worker's **Settings → Build**.
-3. In that Worker: **Settings → Variables and Secrets**. Add two values of type **Secret**, then deploy:
-   - `COMPOSIO_API_KEY`: the key from step 1
-   - `OFFICE_PASSWORD`: a password you make up, 12 characters or more
-4. Open the `workers.dev` link on your phone. In the **Publish** tab, enter the office password and tap **Connect**.
+3. In that Worker: **Settings → Variables and Secrets**. Add `COMPOSIO_API_KEY` (the key from step 1) as a **Secret**, then deploy.
+4. Open the `workers.dev` link on your phone. In the **Publish** tab, tap **Connect YouTube** and allow access.
 
 **B. GitHub Pages (everything except social media posting)**
 
@@ -31,12 +29,13 @@ Then use **Add to Home Screen** in Chrome (Android) or Safari (iPhone).
 
 **C. Android app (APK)**
 
-Download: [`download/AI-Office.apk`](download/AI-Office.apk). `android/` wraps the same app for Android 10 and later. It uses the phone's own speech recognition and voice, and saves videos to the gallery (**Movies/AI Office**). For the Connect tab, do setup A first, then enter your `workers.dev` address in the tab.
+Download: [`download/AI-Office.apk`](download/AI-Office.apk). `android/` wraps the same app for Android 10 and later. It uses the phone's own speech recognition and voice, and saves videos to the gallery (**Movies/AI Office**). To connect YouTube from your own build, do setup A first, then set `OFFICE_SERVER` below.
 
 To build it you need a JDK (17+) and the Android SDK (`platforms;android-35`, `build-tools;35.0.0`):
 
 ```sh
 export ANDROID_HOME=/path/to/sdk OFFICE_KEYSTORE=/path/to/ai-office.jks OFFICE_KEYSTORE_PASSWORD=...
+export OFFICE_SERVER=https://your-worker.workers.dev
 android/build.sh      # writes android/build/AI-Office.apk
 ```
 
@@ -82,12 +81,12 @@ A free [Pexels](https://www.pexels.com/api/) key adds more stock media. **Test k
 
 [Composio](https://github.com/ComposioHQ/composio) handles the logins. Its key stays on the Worker (`server/worker.js`), because Composio says never to put it in a phone or browser.
 
-- **Facebook:** Pages only, not personal profiles.
-- **Instagram:** Business or Creator accounts only.
-- **YouTube:** you choose Private, Unlisted or Public each time; Private is the default.
-- **TikTok:** the video goes to your TikTok inbox, where you add the caption and post it.
+There is no login. Each phone makes its own secret key the first time you tap **Connect**, and the Worker lets it reach only the accounts connected with that key. Clearing the app's data loses the key, so connect again after that.
 
-In the **Publish** tab, connect your accounts, export the video, choose where it goes and tap **Post**. Nothing is posted until you confirm. The limit is 95 MB per video, and Instagram needs MP4. The phone's share sheet still works too.
+The app shows YouTube only. You choose Private, Unlisted or Public each time; Private is the default.
+The Worker can still reach Facebook Pages, Instagram and TikTok; add them back to `ACCOUNTS` in `docs/js/connect.js` to show them.
+
+In the **Publish** tab, connect YouTube, export the video and tap **Post**. Nothing is posted until you confirm. The limit is 95 MB per video. The phone's share sheet still works too.
 
 The Composio tool versions are pinned in `server/worker.js`. `node tests/worker.mjs` checks the Worker against a fake Composio.
 

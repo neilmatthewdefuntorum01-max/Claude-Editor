@@ -10,7 +10,7 @@ import { explain, keyOf, modelOf, PROVIDERS, testKey } from './ai.js';
 import { MODELS } from './claude.js';
 import { audioSeconds, Player, toon } from './editor.js';
 import { download, PLATFORMS, searchMedia } from './media.js';
-import { ACCOUNTS, api, ConnectError, postVideo } from './connect.js';
+import { ACCOUNTS, api, ConnectError, newKey, postVideo } from './connect.js';
 import { clearLog, readLog, setGrafana } from './log.js';
 import { loadProject, loadSettings, saveProject, saveSettings } from './store.js';
 import { countSnaps, listenForSnaps } from './snap.js';
@@ -38,7 +38,7 @@ function toast(text) {
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3800);
 }
 function bubble(agent, text, { warn = false, sources = [] } = {}) {
-  if (agent === 'me') office.grow(false); // back to the chat for the answer
+  if (agent === 'me' || warn) office.chat(true); // the answer or the problem must be seen
   const box = el('div');
   if (agent !== 'me') box.append(el('b', { textContent: AGENTS[agent].name }));
   box.append(text);
@@ -57,6 +57,7 @@ function say(agent, text, state = 'done', extra = {}) {
 const office = new Office($('floor'), (id) => {
   const a = AGENTS[id];
   toast(`${a.name}, ${a.role}: ${office.where(id)}`);
+  office.chat(true);
   $('say').value = a.starter;
   $('say').focus({ preventScroll: true });
 });
@@ -344,7 +345,6 @@ async function refresh() {
 }
 let finished = null; // {blob, name}: ang huling na-export
 let linked = []; // mga nakakonektang account
-let pages = null; // mga Facebook Page
 async function changed() { pause(); finished = null; $('export-note').textContent = ''; render(); save(); await refresh(); }
 function tick(t) { $('seek').value = t; $('clock').textContent = `${clock(t)} / ${clock(player.duration)}`; }
 
@@ -555,26 +555,22 @@ $('log-clear').onclick = () => { clearLog(); renderLog(); };
 
 /* ---------- Mga account ---------- */
 const phoneApp = window.AndroidOffice; // APK lang: may sariling address ng server
-$('server-box').hidden = !phoneApp;
-if (phoneApp) $('server').value = phoneApp.server();
+if ('officePass' in settings) { delete settings.officePass; saveSettings(settings); } // wala nang password
 const STATUS = { connected: 'Connected', expired: 'Needs reconnecting' };
 const connectError = (e) => {
   if (!(e instanceof ConnectError)) throw e;
-  if (e.status === 401) { settings.officePass = ''; saveSettings(settings); $('accounts').hidden = true; }
-  $('pass-form').hidden = !phoneApp && (Boolean(settings.officePass) || e.status === 404);
-  $('connect-msg').textContent = phoneApp && e.status === 404 ? 'No AI Office server at that address. Enter the workers.dev link from your Cloudflare setup.' : e.message;
+  $('connect-msg').textContent = e.status === 401 ? 'The server is older than this app. Update the server, then try again.' : e.message;
 };
+const showAccounts = (state) => $('accounts').replaceChildren(...Object.entries(ACCOUNTS).map(([id, a]) => accountRow(id, a, state[id])));
 async function loadAccounts() {
-  $('pass-form').hidden = Boolean(settings.officePass);
-  if (!settings.officePass) return null;
-  $('connect-msg').textContent = 'Checking your accounts…';
+  $('connect-msg').textContent = '';
+  if (!settings.officeKey) { showAccounts({}); return null; } // hindi pa nagko-connect ang phone na ito
+  if (!$('accounts').children.length) showAccounts({});
   try {
-    const state = await api(settings.officePass);
-    $('accounts').replaceChildren(...Object.entries(ACCOUNTS).map(([id, a]) => accountRow(id, a, state[id])));
-    $('accounts').hidden = false;
+    const state = await api(settings.officeKey);
+    showAccounts(state);
     linked = Object.keys(ACCOUNTS).filter((id) => state[id] === 'connected');
     renderPost();
-    $('connect-msg').textContent = '';
     return state;
   } catch (e) { connectError(e); return null; }
 }
@@ -596,21 +592,15 @@ function renderPost() {
   finished.sent ||= {};
   const picked = new Set([...$('post-to').querySelectorAll('input:checked')].map((x) => x.value));
   $('post-to').replaceChildren(...linked.map((id) => {
-    const box = el('input', { type: 'checkbox', value: id, checked: picked.has(id) && !finished.sent[id], disabled: Boolean(finished.sent[id]) });
+    const box = el('input', { type: 'checkbox', value: id, checked: (picked.has(id) || linked.length === 1) && !finished.sent[id], disabled: Boolean(finished.sent[id]) });
     return el('label', { className: 'check' }, box, `${ACCOUNTS[id].label}${finished.sent[id] ? ' (done)' : ''}`);
   }));
   pickPlaces();
 }
 const chosen = () => [...$('post-to').querySelectorAll('input:checked')].map((x) => x.value);
-async function pickPlaces() {
+function pickPlaces() {
   const to = chosen();
-  $('post-privacy-box').hidden = !to.includes('youtube'); $('post-page-box').hidden = !to.includes('facebook'); $('post-go').disabled = !to.length;
-  if (!to.includes('facebook') || pages) return;
-  try {
-    pages = await api(settings.officePass, '/facebook/pages');
-    $('post-page').replaceChildren(...pages.map((x) => el('option', { value: x.id, textContent: x.name })));
-    if (!pages.length) toast("That Facebook account doesn't manage a Page.");
-  } catch (e) { pages = null; if (!(e instanceof ConnectError)) throw e; toast(e.message); }
+  $('post-privacy-box').hidden = !to.includes('youtube'); $('post-go').disabled = !to.length;
 }
 $('post-to').onchange = pickPlaces;
 $('post-export').onclick = async () => { show('video'); await $('export').onclick(); if (finished) show('publish'); };
@@ -618,17 +608,16 @@ $('post').onsubmit = async (e) => {
   e.preventDefault();
   const to = chosen(); const video = finished;
   if (job || !video || !to.length) return;
-  if (to.includes('facebook') && !$('post-page').value) return toast('Choose a Facebook Page.');
-  const where = to.map((id) => `${ACCOUNTS[id].label}${id === 'youtube' ? ` (${$('post-privacy').value})` : id === 'facebook' ? ` (${$('post-page').selectedOptions[0].textContent})` : id === 'tiktok' ? ' (your inbox)' : ' (public Reel)'}`);
+  const where = to.map((id) => `${ACCOUNTS[id].label}${id === 'youtube' ? ` (${$('post-privacy').value})` : ''}`);
   if (!confirm(`Post “${$('post-title').value || video.name}” to:\n${where.join('\n')}`)) return;
-  const details = { title: $('post-title').value, description: $('post-text').value, tags: project.pack?.hashtags || [], privacy: $('post-privacy').value, page: $('post-page').value };
+  const details = { title: $('post-title').value, description: $('post-text').value, tags: project.pack?.hashtags || [], privacy: $('post-privacy').value };
   $('post-result').replaceChildren();
   await work('Oreo: Posting your video. Please stay on this screen.', async (signal) => {
     for (const id of to) {
       if (signal.aborted) break; // natatapos muna ang kasalukuyang account
       say('oreo', `Posting to ${ACCOUNTS[id].label}…`, 'work');
       let line;
-      try { line = await postVideo(settings.officePass, id, video.blob, details); video.sent[id] = true; } catch (err) { if (!(err instanceof ConnectError)) throw err; line = err.message; }
+      try { line = await postVideo(settings.officeKey, id, video.blob, details); video.sent[id] = true; } catch (err) { if (!(err instanceof ConnectError)) throw err; line = err.message; }
       $('post-result').append(el('li', { textContent: `${ACCOUNTS[id].label}: ${line}`, className: video.sent[id] ? 'on' : 'bad' }));
     }
     const ok = to.filter((id) => video.sent[id]).length;
@@ -638,34 +627,29 @@ $('post').onsubmit = async (e) => {
 };
 function accountRow(id, a, status) {
   const on = status === 'connected';
-  const btn = el('button', { className: `btn${on ? ' alt' : ''}`, textContent: on ? 'Disconnect' : 'Connect', ariaLabel: `${on ? 'Disconnect' : 'Connect'} ${a.label}` });
+  const btn = el('button', { className: `btn${on ? ' alt' : ''}`, textContent: on ? 'Disconnect' : `Connect ${a.label}`, ariaLabel: `${on ? 'Disconnect' : 'Connect'} ${a.label}` });
   btn.onclick = async () => {
     if (on && !confirm(`Disconnect ${a.label}?`)) return;
     btn.disabled = true;
     try {
-      if (on) { await api(settings.officePass, `/${id}`, 'DELETE'); pages = null; await loadAccounts(); return; }
-      const { url } = await api(settings.officePass, `/${id}/connect`, 'POST');
+      if (on) { await api(settings.officeKey, `/${id}`, 'DELETE'); await loadAccounts(); return; }
+      settings.officeKey ||= newKey(); settings.linking = id;
+      if (!saveSettings(settings)) throw new ConnectError("This browser can't remember your connection. Turn off private browsing, then try again.");
+      const { url } = await api(settings.officeKey, `/${id}/connect`, 'POST');
       if (!url?.startsWith('https://')) throw new ConnectError("Composio didn't return a login link.");
       btn.disabled = !phoneApp;
       location.href = url; // babalik dito na may ?connect=…
     } catch (e) { connectError(e); btn.disabled = false; }
   };
   const row = el('li');
-  row.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${a.icon}"/></svg>`;
+  const icon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${a.icon}"/></svg>`;
+  if (!on) { btn.classList.add('link'); btn.insertAdjacentHTML('afterbegin', icon); row.className = 'solo'; row.append(btn); if (status === 'expired') row.append(el('small', { textContent: STATUS.expired })); return row; }
+  row.innerHTML = icon;
   const text = el('div');
-  text.append(el('b', { textContent: a.label }), el('small', { textContent: STATUS[status] || a.note, className: on ? 'on' : '' }));
+  text.append(el('b', { textContent: a.label }), el('small', { textContent: STATUS[status], className: 'on' }));
   row.append(text, btn);
   return row;
 }
-$('pass-form').onsubmit = (e) => {
-  e.preventDefault();
-  if (phoneApp) {
-    $('server').value = phoneApp.setServer($('server').value);
-    if (!$('server').value) { $('connect-msg').textContent = 'Enter your server address, like ai-office.your-name.workers.dev.'; return; }
-  }
-  settings.officePass = $('office-pass').value; $('office-pass').value = '';
-  saveSettings(settings); loadAccounts();
-};
 window.addEventListener('pageshow', (e) => { if (e.persisted && !$('v-publish').hidden) loadAccounts(); });
 // Sa APK, sa browser nagla-log in; pagbalik sa app, tingnan ulit.
 if (phoneApp) document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('v-publish').hidden) loadAccounts(); });
@@ -673,7 +657,9 @@ async function backFromLogin() {
   const id = new URLSearchParams(location.search).get('connect');
   if (!Object.hasOwn(ACCOUNTS, id || '')) return;
   window.history.replaceState(null, '', location.pathname);
+  const here = settings.linking === id; settings.linking = ''; saveSettings(settings);
   const state = await show('publish'); // ang server ang tinatanong, hindi ang laman ng link
+  if (!here) { $('connect-msg').textContent = 'You can close this page and go back to the AI Office app.'; return; } // sa APK nagsimula
   if (state) toast(state[id] === 'connected' ? `${ACCOUNTS[id].label} is connected.` : `${ACCOUNTS[id].label} wasn't connected.`);
 }
 

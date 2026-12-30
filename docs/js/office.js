@@ -60,11 +60,11 @@ export function breakPlan(free, random = Math.random) {
 
 export class Office {
   constructor(host, onTap) {
-    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}</span><i></i></button>`).join('') + '<button type="button" class="grow" aria-label="Fill the screen with the office" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button><p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
+    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}</span><i></i></button>`).join('') + '<button type="button" class="chat" aria-label="Chat with Sachi" aria-expanded="false" aria-controls="log composer"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="talk-on" d="M4 5h16v11H10l-5 4v-4H4z"/><path class="talk-off" d="M6 9l6 6 6-6"/></svg></button><p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
     this.host = host;
     this.agents = Object.keys(AGENTS).map((id) => ({ id, x: NODES[id][0], y: NODES[id][1], at: id, path: [], state: 'idle', face: 0, swing: 0, roll: 0, tag: host.querySelector(`[data-agent=${id}]`) }));
-    this.growing = host.querySelector('.grow');
-    this.growing.addEventListener('click', (e) => { e.stopPropagation(); this.grow(!host.classList.contains('big')); });
+    this.chatting = host.querySelector('.chat');
+    this.chatting.addEventListener('click', (e) => { e.stopPropagation(); this.chat(!host.classList.contains('small')); });
     host.addEventListener('click', (e) => { const id = e.target.closest('[data-agent]')?.dataset.agent || this.room(e); if (id) onTap(id); });
     this.still = matchMedia('(prefers-reduced-motion: reduce)');
     this.nextBreak = 2.5; // everyone starts at the desk, then goes on break
@@ -89,8 +89,8 @@ export class Office {
     } catch (e) { console.warn('3D office:', e); this.host.classList.add('flat'); } // no WebGL: the team stands in a row
   }
 
-  /** Fill the screen with the office, or go back to the chat. */
-  grow(big) { this.host.classList.toggle('big', big); this.growing.setAttribute('aria-pressed', big); }
+  /** The chat stays out of sight until it is needed; then the office makes room for it. */
+  chat(open) { this.host.classList.toggle('small', open); this.chatting.setAttribute('aria-expanded', open); this.chatting.setAttribute('aria-label', open ? 'Hide the chat' : 'Chat with Sachi'); }
 
   /** The office under a tap. */
   room(e) {

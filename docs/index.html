@@ -68,17 +68,12 @@
   </section>
 
   <section id="v-publish" class="view" hidden>
-    <header class="top"><h2>Oreo's publishing desk</h2><p class="away">Connect your social media, then post your video.</p><p class="home">Title, caption, hashtags and credits, ready to paste.</p></header>
+    <header class="top"><h2>Oreo's publishing desk</h2><p class="away">Connect YouTube, then post your video.</p><p class="home">Title, caption, hashtags and credits, ready to paste.</p></header>
     <div id="social" class="away">
-    <h3>Your social media</h3>
-    <p class="hint">You log in on each site itself. This app never sees those passwords.</p>
-    <form id="pass-form" class="card">
-      <label id="server-box" hidden>Server address<input id="server" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="ai-office.your-name.workers.dev"></label>
-      <label>Office password<input id="office-pass" type="password" autocomplete="current-password" required></label>
-      <button class="btn wide">Unlock</button>
-    </form>
+    <h3>Your YouTube</h3>
+    <p class="hint">Tap the button and allow access on the Google page. This app never sees your password.</p>
     <p id="connect-msg" class="hint" role="status"></p>
-    <ul id="accounts" class="accounts" hidden></ul>
+    <ul id="accounts" class="accounts"></ul>
     <form id="post" class="card" hidden>
       <h3>Post this video</h3>
       <p id="post-file" class="hint"></p>
@@ -88,7 +83,6 @@
         <label>Description and hashtags<textarea id="post-text" rows="6" maxlength="4900"></textarea></label>
         <div id="post-to"></div>
         <label id="post-privacy-box">YouTube visibility<select id="post-privacy"><option value="private">Private (only you)</option><option value="unlisted">Unlisted (anyone with the link)</option><option value="public">Public</option></select></label>
-        <label id="post-page-box">Facebook Page<select id="post-page"></select></label>
         <button id="post-go" class="btn wide">Post</button>
       </div>
       <ul id="post-result" role="status"></ul>

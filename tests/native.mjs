@@ -11,7 +11,7 @@ const server = createServer(async (q, s) => {
   const path = new URL(q.url, 'http://x').pathname;
   if (path.startsWith('/api/')) {
     s.setHeader('content-type', 'application/json');
-    return s.end(JSON.stringify({ youtube: status, facebook: 'none', instagram: 'none', tiktok: 'none' }));
+    return s.end(JSON.stringify(q.method === 'POST' ? { url: 'https://login.test/youtube' } : { youtube: status, facebook: 'none', instagram: 'none', tiktok: 'none' }));
   }
   try {
     const body = await readFile(new URL(`../docs${path === '/' ? '/index.html' : path}`, import.meta.url));
@@ -26,7 +26,6 @@ page.on('pageerror', (e) => errors.push(e.message));
 await page.route(/^https:/, (r) => r.abort());
 await page.addInitScript(() => {
   const calls = (window.calls = []);
-  let base = '';
   let parts = [];
   window.AndroidOffice = {
     listen: (lang, id) => { calls.push(['listen', lang, id]); window.turn = id; },
@@ -34,7 +33,6 @@ await page.addInitScript(() => {
     speak: (text, lang, id) => { calls.push(['speak', text, lang]); setTimeout(() => window.officeEvent('said', [id]), 20); },
     askMic: () => { calls.push(['askMic']); setTimeout(() => window.officeEvent('mic', [false]), 10); },
     hush() {}, copy: (t) => calls.push(['copy', t]), awake: (on) => calls.push(['awake', on]),
-    server: () => base, setServer: (t) => (base = t.includes('.') ? `https://${t}` : ''),
     saveStart: (name, type) => { parts = []; calls.push(['save', name, type]); return ''; },
     savePart: (b) => { parts.push(b); return window.full ? 'Phone is full.' : ''; },
     saveEnd: () => { window.saved = parts; return ''; },
@@ -44,7 +42,7 @@ try {
   await page.goto(`http://localhost:${server.address().port}/`);
   assert.equal(await page.evaluate(() => window.officeBack()), false, 'sa Office, lalabas ang app');
 
-  await page.click('#mic');
+  await page.click('.chat'); await page.click('#mic');
   await page.waitForFunction(() => window.turn);
   await page.evaluate(() => window.officeEvent('heard', [window.turn, 'what can', false]));
   assert.match(await page.textContent('#talk-text'), /what can/);
@@ -71,10 +69,8 @@ try {
   assert.equal(await page.evaluate(() => { window.full = true; return navigator.share({ files: [new File(['x'], 'v.mp4')] }).catch((e) => e.message); }), 'Phone is full.');
 
   await page.click('.tabs [data-v=publish]');
-  await page.fill('#server', 'nope'); await page.fill('#office-pass', 'secret'); await page.click('#pass-form button');
-  await page.waitForSelector('text=/Enter your server address/');
-  await page.fill('#server', 'office.me.workers.dev'); await page.fill('#office-pass', 'secret'); await page.click('#pass-form button');
-  await page.waitForSelector('[aria-label="Connect YouTube"]');
+  await page.route('https://login.test/**', (r) => r.fulfill({ status: 204 })); await Promise.all([page.waitForResponse('https://login.test/youtube'), page.click('[aria-label="Connect YouTube"]')]); await page.waitForTimeout(300); // sa browser magla-login
+  await page.waitForFunction(() => /^[0-9a-f]{64}$/.test(JSON.parse(localStorage.getItem('ai-office-settings') || '{}').officeKey));
   status = 'connected';
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForSelector('[aria-label="Disconnect YouTube"]');
