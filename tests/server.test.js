@@ -56,6 +56,11 @@ test('hindi lumalabas ang detalye ng error ng Composio', async () => {
   assert.doesNotMatch(await r.text(), /lihim/);
 });
 
+test('iba ang mensahe kapag kulang ang pahintulot ng key', async () => {
+  const f = (status) => () => ({ create: async () => { throw Object.assign(new Error('x'), { status }); } }); const say = async (n) => (await (await handle(req('/api/accounts/youtube/connect', 'POST'), env, f(n))).json()).error;
+  assert.match(await say(403), /isn't allowed to do this/); assert.match(await say(401), /rejected/);
+});
+
 const post = (path, body, headers = {}) => new Request(`https://office.test/api/accounts/${path}`, { method: 'POST', body, headers: { 'x-office-key': KEY, ...headers } });
 const file = { name: 'video.mp4', mimetype: 'video/mp4', s3key: 'k/1' };
 const on = (app) => [acct('luma', app, 'EXPIRED'), acct('ok', app, 'ACTIVE')];

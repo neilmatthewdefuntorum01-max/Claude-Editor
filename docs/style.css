@@ -227,7 +227,7 @@ main{max-width:none;margin:0 0 0 var(--rail);height:100%}
 .charted .chart{gap:8px}.charted:not(.small) .tag-bot{grid-template-columns:auto auto;justify-items:start;text-align:left;column-gap:9px}.charted:not(.small) .tag-bot i{grid-row:span 2;width:34px;height:34px;align-self:center}.charted:not(.small) .n1>*{flex-basis:30%}.charted:not(.small) .n2{justify-content:space-around}.charted:not(.small) .n2>*{flex-basis:30%}.charted:not(.small) .n3{padding:0 8%;gap:7%}
 .hud{top:10px}.wall:has(.playing) .bar h1{visibility:hidden}
 .rail{display:grid;place-items:center;position:fixed;left:calc(var(--rail) - 1px);top:50%;transform:translateY(-50%);z-index:10;width:26px;height:64px;padding:0;border:1px solid #3a3a3a;border-left:0;border-radius:0 14px 14px 0;background:#111;cursor:pointer}.rail::after{content:"";position:absolute;inset:-6px -14px -6px 0}.rail svg{width:20px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-.no-rail{--rail:0px}.no-rail .tabs{display:none}.no-rail .rail{left:0;background:rgba(0,0,0,.7)}.no-rail .rail svg{transform:scaleX(-1)}
+.no-rail{--rail:0px}.no-rail .tabs{display:none}.no-rail .rail{left:0;background:rgba(0,0,0,.7)}.no-rail .view:not(#v-office){padding-left:max(40px,calc((100% - 860px)/2))}.no-rail .top{box-shadow:-24px 0 var(--ink)}.no-rail .rail svg{transform:scaleX(-1)}
 }
 
 /* LED billboard */

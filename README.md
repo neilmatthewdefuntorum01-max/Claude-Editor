@@ -67,7 +67,7 @@ The microphone needs HTTPS. Pick one:
 
 1. Create a project and API key at [dashboard.composio.dev](https://dashboard.composio.dev).
 2. In the [Cloudflare dashboard](https://dash.cloudflare.com): **Workers & Pages → Create application → GitHub**, choose this repo, keep the name `ai-office`, then **Save and Deploy**. If the app is on a branch other than the default, set it as the production branch in the Worker's **Settings → Build**.
-3. In that Worker: **Settings → Variables and Secrets**. Add `COMPOSIO_API_KEY` (the key from step 1) as a **Secret**, then deploy.
+3. In that Worker: **Settings → Variables and Secrets**. Add `COMPOSIO_API_KEY` (the key from step 1) as a **Secret**, then deploy. Use a full-access project key: a scoped key that can only read shows the accounts but can't connect them.
 4. Open the `workers.dev` link on your phone. In the **Publish** tab, tap a **Connect** button and allow access.
 
 **B. GitHub Pages (everything except social media posting)**

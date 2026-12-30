@@ -146,7 +146,8 @@ export async function handle(request, env, client = makeClient, send = fetch) {
     if (e instanceof PostError) return json({ error: e.message }, 422);
     const status = e.status ?? e.statusCode ?? e.cause?.status;
     console.error('composio', status, e.name); // walang detalye ng account sa log
-    if (status === 401 || status === 403) return json({ error: "Composio rejected the server's COMPOSIO_API_KEY." }, 502);
+    if (status === 403) return json({ error: "The server's Composio key isn't allowed to do this. Replace COMPOSIO_API_KEY with a full-access project key." }, 502);
+    if (status === 401) return json({ error: "Composio rejected the server's COMPOSIO_API_KEY." }, 502);
     if (status === 429) return json({ error: 'Composio is busy. Try again later.' }, 503);
     // Puwedeng natuloy ang post kahit naputol ang sagot.
     if (posting) return json({ error: 'No clear answer came back. Check the account first; the video may already be there.' }, 502);
