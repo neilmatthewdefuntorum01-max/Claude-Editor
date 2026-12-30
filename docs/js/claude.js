@@ -52,7 +52,7 @@ export async function ask({ key, model, system, messages, schema, webSearch = fa
     }
   }
   const text = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
-  return { text, data: schema ? JSON.parse(text) : undefined, sources: [...sources.values()].slice(0, 6) };
+  return { text, data: schema ? JSON.parse(text) : undefined, sources: [...sources.values()].slice(0, 6), pages: [...sources.values()] };
 }
 
 /** Libre: listahan lang ng modelo ang hinihingi. */

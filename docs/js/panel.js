@@ -40,8 +40,12 @@ export class Panel {
   }
 
   card(alert) {
-    const v = this.view(alert);
-    const box = v.reply && el('textarea', { rows: 2, placeholder: v.reply, ariaLabel: v.reply }); if (box) box.dataset.key = alert.id;
+    const card = this.make(alert.agent, { ...this.view(alert), tone: alert.tone, state: STATE[alert.tone], key: alert.id });
+    card.dataset.type = alert.type; return card;
+  }
+
+  make(agent, v) {
+    const box = v.reply && el('textarea', { rows: 2, placeholder: v.reply, ariaLabel: v.reply }); if (box) box.dataset.key = v.key;
     const acts = el('div', { className: 'acts' }, ...v.buttons.map(([label, run, kind]) => el('button', {
       type: 'button', className: `btn${kind === 'main' ? '' : ' alt'}`, textContent: label,
       onclick: (e) => {
@@ -52,9 +56,7 @@ export class Panel {
         run(text);
       },
     })));
-    const card = this.says(alert.agent, v.ask || v.need, el('div', { className: 'sheet' }, el('span', { className: `flag ${alert.tone}`, textContent: STATE[alert.tone] }), v.ask && el('p', { className: 'need', textContent: v.need }), v.body, box, acts), { className: `talks ask ${alert.tone}` });
-    card.dataset.type = alert.type;
-    return card;
+    return this.says(agent, v.ask || v.need, el('div', { className: 'sheet' }, el('span', { className: `flag ${v.tone}`, textContent: v.state }), v.ask && el('p', { className: 'need', textContent: v.need }), v.body, box, acts), { className: `talks ask ${v.tone}` });
   }
 
   message(agent) {

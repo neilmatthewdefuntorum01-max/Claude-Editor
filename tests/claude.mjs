@@ -24,6 +24,7 @@ await ctx.addInitScript(() => {
     calls.push({ input, webSearch: opts.webSearch });
     if (window.failWith) throw window.failWith;
     const p = input[0].content;
+    if (window.failReview && /Approve or reject/.test(p)) throw { code: 'rate_limited', message: 'x' };
     const text = /Approve or reject/.test(p) ? { approved: false, note: 'Start with a stronger hook.' }
       : /Plan the thumbnail/.test(p) ? { options: [{ scene: 2, headline: 'King of the road' }, { scene: 1, headline: 'Born from war' }, { scene: 9, headline: 'Still here' }] }
       : /the Bot Manager/.test(p) ? { reply: 'On it!', action: 'make_video', topic: 'Jeepney', scene: 0 }
@@ -56,7 +57,7 @@ const errors = []; page.on('pageerror', (e) => errors.push(e.message));
 try {
   await page.goto(site);
   assert.equal(await page.locator('#plan').isVisible(), false);
-  assert.equal(await page.locator('.tabs button:visible').count(), 4);
+  assert.equal(await page.locator('.tabs button:visible').count(), 5);
   await page.waitForSelector('#brain[open]'); assert.equal((await page.evaluate(() => window.calls)).length, 0, 'walang tawag bago pumayag');
   await page.evaluate(() => { window.failWith = { code: 'not_granted', message: 'x' }; }); await page.click('#brain-allow');
   await page.getByText('Claude needs your permission').waitFor(); await page.evaluate(() => { window.failWith = null; });
@@ -73,12 +74,21 @@ try {
   await page.waitForFunction(() => document.getElementById('busy').hidden);
   await page.evaluate(() => { window.failWith = null; window.calls = []; });
   await page.fill('#say', 'jeepney video'); await page.click('#send');
-  await page.getByText('The publishing pack is ready.').waitFor();
+  await page.getByText('The publishing pack is ready.').nth(1).waitFor();
   const calls = await page.evaluate(() => window.calls);
-  assert.equal(calls.length, 9, 'ibinalik ni Sachi ang script nang isang beses'); assert.deepEqual(calls.map((c) => Boolean(c.webSearch)), [false, true, false, false, false, false, false, false, false]);
+  assert.equal(calls.length, 11, 'isang pagsusuri at isang pag-ayos sa script at sa captions'); assert.deepEqual(calls.map((c) => Boolean(c.webSearch)), [false, true, ...Array(9).fill(false)]);
   assert.ok(calls.every((c) => c.input[0].role === 'user' && c.input.at(-1).role === 'user'));
   assert.deepEqual(await page.locator('#log a').evaluateAll((l) => l.map((a) => a.href)), ['https://example.com/a']);
   await page.waitForFunction(() => document.getElementById('busy').hidden);
+  // Board: totoong pagsusuri ng kasama, bilang ng pag-ayos, at facts na walang source
+  await page.click('.tabs [data-v=board]'); const script = page.locator('[data-type=review-script]');
+  assert.match(await script.textContent(), /Fixed after Nofie's review: Start with a stronger hook/); assert.match(await page.locator('[data-type=review-research]').textContent(), /1 to check[\s\S]*Not verified/);
+  await page.click('[data-tab=team]'); const mate = (n) => page.locator('.mate', { hasText: n }).textContent(); assert.match(await mate('Cloudy'), /1Completed0Failed1Revisions/); assert.match(await mate('Nofie'), /[12]Reviews given/);
+  // Ang itinuro ng user ay napupunta sa bot; ang pumalyang pagsusuri ay hindi humaharang at hindi nagkukunwari
+  await page.click('[data-tab=know]'); await page.getByLabel('Instruction').fill('Always mention Manila'); await page.locator('.board-body form button').click(); await page.evaluate(() => { window.calls = []; window.failReview = true; });
+  await page.click('.tabs [data-v=publish]'); await page.getByRole('button', { name: 'Make a new one' }).click(); await page.waitForFunction(() => window.calls.length === 2 && document.getElementById('busy').hidden); assert.match((await page.evaluate(() => window.calls))[0].input[0].content, /Approved instructions[\s\S]*Always mention Manila[\s\S]*You are Tofu/); await page.evaluate(() => { window.failReview = false; });
+  await page.click('.tabs [data-v=board]'); await page.click('[data-tab=approve]'); assert.match(await page.locator('[data-type=review-pack]').textContent(), /Checked by the app\.[\s\S]*No teammate review: Claude is busy/);
+  await page.click('[data-tab=past]'); assert.match(await page.locator('.board-body').textContent(), /Sent back: Start with a stronger hook/); await page.screenshot({ path: `${root}out/c-versions.png` });
   await page.click('.tabs [data-v=video]');
   assert.equal(await page.locator('#title').inputValue(), 'The Jeepney');
   const box = await page.locator('#clock').boundingBox(); assert.ok(box.x + box.width <= 390, 'buo ang orasan');

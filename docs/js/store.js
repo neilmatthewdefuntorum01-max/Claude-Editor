@@ -1,6 +1,6 @@
 // Settings sa localStorage; project (may kasamang mga Blob) sa IndexedDB.
 const KEY = 'ai-office-settings';
-const DEFAULTS = { format: '2d', ai: 'claude', freeKeys: {}, freeModels: {}, claudeKey: '', model: 'claude-opus-5-6', pexelsKey: '', officeKey: '', elevenVoice: '', elevenVoices: [], elevenAuth: null, brains: [], linking: '', voiceLang: 'en-US', speak: true, handsFree: true, snaps: true, askMe: true, grafana: false };
+const DEFAULTS = { format: '2d', ai: 'claude', freeKeys: {}, freeModels: {}, claudeKey: '', model: 'claude-opus-5-6', pexelsKey: '', officeKey: '', elevenVoice: '', elevenVoices: [], elevenAuth: null, brains: [], linking: '', voiceLang: 'en-US', speak: true, handsFree: true, snaps: true, reviews: 'smart', askMe: true, grafana: false };
 
 export function loadSettings() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEFAULTS }; }
@@ -28,3 +28,7 @@ async function run(mode, fn) {
 }
 export const loadProject = () => run('readonly', (s) => s.get('project'));
 export const saveProject = (p) => run('readwrite', (s) => s.put(p, 'project'));
+
+// The production record: tasks, versions, knowledge.
+export const loadRecord = () => run('readonly', (s) => s.get('studio'));
+export const saveRecord = (d) => run('readwrite', (s) => s.put(d, 'studio'));

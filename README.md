@@ -17,6 +17,18 @@ Tap **Team chart** to see who does what and who is working.
 
 A robot that needs you shows a “!”: yellow for a question, green for work ready to approve, red for a problem. Tap it to approve, reply, or reject. The team waits for your answer, then continues, even if you closed the app in between. Sachi's “!” lists everyone's. You can also answer by typing or saying “approve”, or send any robot its own instruction from its panel.
 
+### The production board
+
+The **Board** tab is where you run the team. Everything on it is counted from real work and kept on the phone.
+
+- **Approvals:** everything that waits for you, and finished work you haven't approved. Approve, ask for a revision, or reject.
+- **Tasks:** every step has an ID, an agent (with Sachi's reason for the choice), a status, a deadline you can change, the time it took and a link to its output. A failed task keeps its reason.
+- **Team:** tasks completed and failed, revisions, quality and average time for each agent. A dash means there is no data yet.
+- **Knowledge:** instructions and brand guidelines you approve, your feedback, and past projects. Feedback guides later tasks. It becomes a standing rule only when you tap **Make it a rule**.
+- **Versions:** each script, style, storyboard, thumbnail and caption, made by the team or edited by you, with **Restore**. A storyboard restores its scenes, not deleted photos or clips.
+
+Quality has five scores: accuracy, completeness, creativity, consistency and task requirements. The app checks every output itself, for free. With a connected brain, a teammate also reviews the script (and the captions, when the brain is Claude's own API or claude.ai) before the next step, and can send it back once. Change this in **Settings → Teammate reviews**. Nofie's facts are marked *Source found*, *Uncertain* or *Not verified*, and script lines the research doesn't support are marked too. "Source found" means a page was found for the fact, not that the page is right.
+
 Tofu calls you at the scheduled time while the app is open; it never posts by itself. To let the team work without stopping, turn off **Settings → Ask me before each step**.
 
 ## Open it on your phone
@@ -172,6 +184,7 @@ node tests/snap.mjs  # finger snap, with a fake microphone
 npm run test:office # the 3D office: turning, taps, and no WebGL
 node tests/places.mjs # meeting room, cafeteria, rooftop, cinema and gym
 node tests/signin.mjs # Google sign-in that returns to the app, with mock services
+node tests/board.mjs  # production board: tasks, reviews, knowledge, versions
 node tests/claude.mjs # claude.ai edition, with a mock account
 npm run vendor     # rebundle the Anthropic SDK
 npm run vendor:office # rebundle the 3D office after changing office3d/ (models: tools/blender/office)

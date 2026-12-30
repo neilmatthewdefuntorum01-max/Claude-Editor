@@ -18,7 +18,7 @@ export const PROVIDERS = {
   },
   groq: {
     label: 'Groq (free tier, fast)', keys: 'https://console.groq.com/keys', hint: 'gsk_…', model: 'openai/gpt-oss-120b', max: 3500,
-    note: 'No credit card. About 100 free calls a day; one video uses about 3.',
+    note: 'No credit card. About 100 free calls a day; one video uses about 4 to 6.',
     base: 'https://api.groq.com/openai/v1', check: '/models', keep: (id) => !/whisper|guard|safeguard|tts|orpheus|compound/.test(id), best: (ids) => ids.find((i) => i === 'openai/gpt-oss-120b'),
   },
   openrouter: {

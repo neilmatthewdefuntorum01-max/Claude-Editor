@@ -31,6 +31,8 @@ const HINTS = [
 const NAMED = [...HINTS.slice(0, 4), ['crayon-book', /\bcrayons?\b/i], ['paper-popup', /\b(paper|papel|pop-?up)\b/i], ['cel-anime-80s', /\banime\b/i], ['scifi-toon', /\bsci-?fi\b/i], ['midcentury-toon', /\b(classic|vintage cartoon|mid-?century)\b/i]];
 /** “Gawin mong pixel”: palitan ang istilo ng bukas na video. Wala kapag bagong video ang hinihingi. */
 export const styleAsked = (text) => (/\b(style|istilo|estilo|gawin(?:g)?|gawing|palitan|change|switch|make (?:it|this)|turn|use|gamitin)\b/i.test(text) && !/\b(about|tungkol|make an?|gumawa|gawan|gawa)\b/i.test(text) && text.split(/\s+/).length <= 9 && NAMED.find(([, re]) => re.test(text))?.[0]) || '';
+/** The style the user named in the request, if any. */
+export const styleNamed = (text) => NAMED.find(([, re]) => re.test(text))?.[0] || '';
 export const finishFor = (text) => HINTS.find(([, re]) => re.test(text))?.[0] || 'midcentury-toon';
 
 let grain;

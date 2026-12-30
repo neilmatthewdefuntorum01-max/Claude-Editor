@@ -31,6 +31,10 @@
     </form>
   </section>
 
+  <section id="v-board" class="view" hidden>
+    <header class="top"><h2>Production board</h2><p>Approve the work, follow the tasks, and teach the team.</p></header>
+  </section>
+
   <section id="v-media" class="view" hidden>
     <header class="top"><h2>Bruno's media</h2><p id="media-note">Find videos and images you can use.</p></header>
     <form id="media-form" class="row away">
@@ -130,6 +134,7 @@
 
 <nav class="tabs" aria-label="Sections">
   <button data-v="office" aria-current="page"><svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11h-6v-6h-4v6z"/></svg>Office<em id="office-badge" class="badge" hidden></em></button>
+  <button data-v="board"><svg viewBox="0 0 24 24"><path d="M4 3h16v18H4zm3.200 4.600l1.500 1.500 2.900-2.900-1.200-1.200-1.700 1.700-.4-.4zM13 7v2h4V7zm-5.800 7.600l1.500 1.500 2.900-2.900-1.200-1.200-1.700 1.700-.4-.4zM13 14v2h4v-2z"/></svg>Board</button>
   <button data-v="media"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zm2 12h14l-4.5-6-3.5 4.5-2-2.5z"/></svg>Media</button>
   <button data-v="video"><svg viewBox="0 0 24 24"><path d="M3 6h13v4l5-3v10l-5-3v4H3z"/></svg>Video</button>
   <button data-v="publish"><svg viewBox="0 0 24 24"><path d="M3 10v4h4l9 5V5L7 10zm15-1v6a3.5 3.5 0 0 0 0-6z"/></svg>Publish</button>
@@ -174,6 +179,8 @@
     </div>
     <label>Listening language<select id="set-lang"><option value="en-US">English</option><option value="fil-PH">Filipino / Taglish</option></select></label>
     <label class="check"><input id="set-ask" type="checkbox">Ask me before each step (topic, script, style, thumbnail)</label>
+    <label>Teammate reviews<select id="set-reviews"><option value="smart">Smart: script and captions</option><option value="full">Full: every output (more AI calls)</option><option value="rules">App checks only (no extra AI calls)</option></select></label>
+    <p class="hint">The app checks every output for free. A teammate's review needs a connected brain and one small call each.</p>
     <label class="check"><input id="set-snaps" type="checkbox">Finger snaps: once to start work, twice for a break</label>
     <p class="hint">Uses the microphone while the app is open. Sound is checked on this phone and never recorded or sent.</p>
     <label class="check"><input id="set-speak" type="checkbox">Reply out loud</label>

@@ -26,7 +26,8 @@ export async function askAccount({ system, messages, webSearch = false, signal, 
     const r = await sample([{ role: 'user', content: system }, ...messages], { cache: false, signal, ...(tier && { modelTier: tier }), ...(search && { webSearch: true }) });
     log(200);
     if (r.truncated) throw new AccountError('The answer was cut short. Try again.');
-    return { text: r.text.trim(), sources: (r.sources || []).filter((s) => /^https?:/.test(s.url)).map((s) => ({ url: s.url, title: s.title || s.url })).slice(0, 6) };
+    const pages = (r.sources || []).filter((s) => /^https?:/.test(s.url)).map((s) => ({ url: s.url, title: s.title || s.url }));
+    return { text: r.text.trim(), sources: pages.slice(0, 6), pages };
   } catch (e) {
     if (signal?.aborted || e instanceof AccountError) throw e;
     log(e.code === 'rate_limited' ? 429 : 500);
