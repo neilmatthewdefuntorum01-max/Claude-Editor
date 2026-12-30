@@ -1,7 +1,8 @@
 {
-  "note": "The game zone, in metres from the back left corner. Blender builds it from this; office3d/index.js draws the screens and drives the cars.",
-  "tv": [2.4, 20.15],
-  "arcade": [[5.3, 20.0], [6.4, 20.0], [7.5, 20.0]],
-  "track": { "x": 11.85, "z": 21.75, "a": 1.75, "b": 1.0, "half": 0.46, "ramp": 0.34 },
-  "glow": [[2.4, 1.2, 20.9, 2.4, "90,150,255"], [6.4, 1.5, 20.9, 2.8, "255,70,190"], [11.85, 0.4, 21.75, 2.9, "70,220,230"]]
+  "note": "The three play areas, in metres from the back left corner, each as big as the pickleball court (42 square metres). Blender builds them from this; office3d/index.js draws the screens and drives the cars.",
+  "zones": { "ps": [0, 21.2, 6.45, 27.7], "arcade": [7.95, 21.2, 14.4, 27.7], "rc": [2.0, 29.3, 12.4, 34.0] },
+  "tv": [3.2, 22.0], "tvSize": [3.2, 1.8, 1.72],
+  "arcade": [[9.0, 21.6], [10.45, 21.6], [11.9, 21.6], [13.35, 21.6]], "arcadeSize": 1.25,
+  "track": { "x": 7.2, "z": 31.65, "a": 4.0, "b": 1.42, "half": 0.62, "ramp": 0.62, "run": 1.25 },
+  "glow": [[3.2, 1.2, 23.4, 3.6, "90,150,255"], [11.2, 1.5, 23.2, 3.9, "255,70,190"], [4.2, 0.4, 31.65, 3.4, "70,220,230"], [10.2, 0.4, 31.65, 3.4, "70,220,230"]]
 }

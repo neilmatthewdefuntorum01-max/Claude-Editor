@@ -1,0 +1,66 @@
+// Ang mga "!" ng bawat bot: totoong tanong mula sa totoong gawain, gumaganang mga pindutan, at naka-save pagka-restart.
+import { createServer } from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = new URL('../', import.meta.url).pathname; await mkdir(`${root}out`, { recursive: true });
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
+const server = createServer(async (q, r) => { const p = q.url.slice(1).split('?')[0] || 'index.html'; try { const b = await readFile(`${root}docs/${p}`); r.setHeader('content-type', types[p.split('.').pop()] || 'application/octet-stream'); r.end(b); } catch { r.statusCode = 404; r.end(); } }).listen(0);
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+const page = await ctx.newPage(); page.setDefaultTimeout(15000);
+const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('dialog', (d) => d.accept());
+let offline = false; const looked = [];
+await page.route(/^https:/, (r) => {
+  const u = new URL(r.request().url()); if (offline || !u.hostname.endsWith('wikipedia.org')) return r.abort();
+  if (u.searchParams.get('generator') === 'images') return r.fulfill({ json: {}, headers: { 'access-control-allow-origin': '*' } });
+  looked.push(decodeURIComponent(u.search)); const title = /taal/i.test(u.search) ? 'Taal Volcano' : 'Mayon';
+  return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { query: { pages: [{ title, fullurl: `https://en.wikipedia.org/wiki/${title}`, extract: `${title} is an active volcano in the Philippines. It is known for the shape of its cone and its crater. People have recorded its eruptions for hundreds of years. Farmers grow crops on the rich soil around it. Visitors come from many countries to see the view. Scientists watch it every day with instruments.` }] } } });
+});
+const bang = (id) => page.locator(`.floor > [data-alert=${id}]`);
+const tone = (id) => bang(id).getAttribute('data-tone');
+const open = async (id) => { await bang(id).waitFor(); await bang(id).dispatchEvent('click'); await page.locator('#panel[open]').waitFor(); };
+const tap = (name) => page.locator('#panel').getByRole('button', { name, exact: true }).first().click();
+const idle = () => page.waitForFunction(() => document.getElementById('busy').hidden);
+const shot = (n) => page.screenshot({ path: `${root}out/alert-${n}.png` });
+const say = async (t) => { if (!await page.isVisible('#say')) await page.click('.chat'); await page.fill('#say', t); await page.press('#say', 'Enter'); };
+const waiting = async (id) => { await bang(id).waitFor({ timeout: 45000 }); await idle(); await open(id); };
+const dump = () => page.evaluate(() => localStorage.getItem('ai-office-pending'));
+try {
+  await page.goto(`http://localhost:${server.address().port}/`); await page.waitForSelector('.floor.ready', { timeout: 40000 });
+  assert.equal(await page.locator('.floor > .bang:visible').count(), 0, 'walang alert kapag walang gawain'); assert.equal(await page.isVisible('#office-badge'), false);
+  // Nofie: maling paksa, sagutin ng iba, saka aprubahan
+  await say('Make a video about Mayon'); await waiting('nofie');
+  assert.equal(await tone('nofie'), 'yellow'); assert.equal(await tone('sachi'), 'yellow', 'nakikita rin ni Sachi'); assert.equal(await page.textContent('#office-badge'), '1');
+  assert.match(await page.textContent('#panel'), /Nofie[\s\S]*Research Specialist[\s\S]*Needs topic confirmation[\s\S]*Mayon/); await shot('nofie');
+  await page.locator('#panel .ask textarea').fill('Taal Volcano'); await tap('Reply'); await page.waitForFunction(() => /Taal Volcano/.test(document.querySelector('#panel .ask')?.textContent)); assert.ok(looked.some((x) => /taal/i.test(x)));
+  await idle(); await tap('Approve');
+  // Cloudy: naka-save pagka-restart; ituloy pagkatapos
+  await waiting('cloud'); assert.equal(await tone('cloud'), 'green'); assert.equal(await bang('nofie').isVisible(), false, 'nawala matapos sagutin');
+  await page.reload(); await page.waitForSelector('.floor.ready', { timeout: 40000 }); await open('cloud');
+  assert.match(await page.textContent('#panel'), /Should I proceed with this script[\s\S]*Taal Volcano/); await shot('cloudy');
+  await page.locator('#panel .ask textarea').fill('Make it shorter'); await tap('Revise'); await idle(); await waiting('cloud'); await tap('Approve');
+  // Bruno: istilo
+  await waiting('bruno'); assert.equal(await page.locator('#panel .choices button').count(), 6); await tap('Crayon Picture Book'); await shot('bruno'); await tap('Approve');
+  // Oreo: totoong mga larawan; ulitin, saka pumili
+  await waiting('oreo'); await page.waitForFunction(() => document.querySelectorAll('#panel .pics canvas').length === 3); await shot('oreo');
+  const names = () => page.locator('#panel .pics button').evaluateAll((l) => l.map((b) => b.getAttribute('aria-label')).join()); const old = await names();
+  await tap('Regenerate'); await idle(); await waiting('oreo'); await page.waitForFunction(() => document.querySelectorAll('#panel .pics canvas').length === 3); assert.notEqual(await names(), old, 'bago ang inulit');
+  await page.locator('#panel .pics button').nth(1).click(); assert.equal(await page.locator('#panel .pics button').nth(1).getAttribute('aria-pressed'), 'true'); await tap('Select');
+  // Tofu: baguhin, itakda ang oras, at tawagin sa oras na iyon
+  await waiting('tofu'); assert.equal(await tone('tofu'), 'green'); await page.getByLabel('Title', { exact: true }).last().fill('Taal in one minute'); await page.keyboard.press('Tab'); await shot('tofu');
+  const soon = await page.evaluate(() => { const d = new Date(Date.now() + 3600e3); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); });
+  await page.getByLabel('Scheduled time (optional)').fill(soon); await page.keyboard.press('Tab'); await tap('Approve Publishing'); await page.getByText('Scheduled for').first().waitFor(); assert.equal(await tone('tofu'), 'yellow');
+  await page.evaluate(() => { const real = Date.now; const D = Date; window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [real() + 7200e3])); } static now() { return real() + 7200e3; } }; });
+  await page.waitForFunction(() => document.querySelector('.floor > [data-alert=tofu]').dataset.tone === 'red', null, { timeout: 20000 }); assert.match(await page.textContent('#panel'), /time to post/);
+  // Sachi: lahat ng nakabinbin; bagong video habang may hindi pa tapos
+  await page.click('.panel-x'); await say('Make a video about Mayon'); await waiting('sachi'); assert.equal(await page.locator('#panel .ask').count(), 2); assert.match(await page.textContent('#panel'), /Tofu, SEO & Publishing Specialist/); await shot('sachi');
+  offline = true; await tap('Start the new one'); await bang('nofie').waitFor(); await idle(); assert.equal(await tone('nofie'), 'red', 'error: pula'); await page.click('.panel-x');
+  await open('nofie'); assert.match(await page.textContent('#panel'), /Stopped by an error/); offline = false; await tap('Try again'); await page.waitForFunction(() => document.querySelector('.floor > [data-alert=nofie]').dataset.tone === 'yellow'); await idle();
+  // “Approve” sa chat, direktang utos sa bot, at pagtanggi
+  await page.click('.panel-x'); await say('approve'); await waiting('cloud'); await tap('Reject'); assert.equal(await page.isVisible('#office-badge'), false, 'wala nang nakabinbin');
+  await page.click('.panel-x'); await page.click('#chart-toggle'); assert.equal(await page.locator('.slot [data-tone=gray]').count(), 6); await page.locator('.slot [data-alert=nofie]').click(); await page.locator('#panel .tell textarea').fill('Taal Volcano'); await page.locator('#panel .tell button').click();
+  await page.locator('#log').getByText('Research is done').last().waitFor(); await idle(); await shot('chart');
+  assert.deepEqual(errors, []); console.log('ok - alerts: tanong, sagot, pag-apruba, oras, error, at naka-save');
+} catch (e) { console.log(await dump()); await shot('fail'); throw e; } finally { await browser.close(); server.close(); }

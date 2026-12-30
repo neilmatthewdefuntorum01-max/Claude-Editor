@@ -18,13 +18,14 @@ const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const outside = [];
 await ctx.route((u) => u.origin !== site, (r) => { if (!/fonts\./.test(r.request().url())) outside.push(r.request().url()); return r.abort(); });
 await ctx.addInitScript(() => {
+  if (!localStorage.getItem('ai-office-settings')) localStorage.setItem('ai-office-settings', '{"askMe":false}'); // tuloy-tuloy; ang mga tanong ay nasa alerts.mjs
   window.calls = []; window.saved = [];
   const sample = async (input, opts) => {
     calls.push({ input, webSearch: opts.webSearch });
     if (window.failWith) throw window.failWith;
     const p = input[0].content;
     const text = /Approve or reject/.test(p) ? { approved: false, note: 'Start with a stronger hook.' }
-      : /Plan the thumbnail/.test(p) ? { scene: 2, headline: 'King of the road' }
+      : /Plan the thumbnail/.test(p) ? { options: [{ scene: 2, headline: 'King of the road' }, { scene: 1, headline: 'Born from war' }, { scene: 9, headline: 'Still here' }] }
       : /the Bot Manager/.test(p) ? { reply: 'On it!', action: 'make_video', topic: 'Jeepney', scene: 0 }
       : /Research Specialist/.test(p) ? 'Jeepneys began as rebuilt army jeeps.'
       : /Scriptwriter/.test(p) ? { title: 'The Jeepney', scenes: [1, 2].map((n) => ({ narration: `Line ${n} about the jeepney.`, caption: `Jeepney ${n}`, query: 'jeepney' })) }

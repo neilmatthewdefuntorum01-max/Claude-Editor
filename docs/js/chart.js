@@ -7,16 +7,16 @@ const TICK = 'M9.500 17.500l-5-5 1.800-1.800 3.200 3.200 8.200-8.200 1.800 1.800
 const LINKS = [['nofie', 'sachi'], ['cloud', 'sachi'], ['sachi', 'bruno'], ['sachi', 'oreo'], ['sachi', 'tofu'], ['oreo', 'tofu']];
 
 export class Chart {
-  constructor(host, onTap) {
+  constructor(host, onTap, onAlert) {
     const count = Object.keys(AGENTS).length;
-    const card = (id) => { const a = AGENTS[id]; return `<button type="button" class="card-bot" data-bot="${id}" style="--c:${a.color}"><span class="head">${avatar(id)}</span><span class="tag-bot"><i>${icon(a.icon)}</i><b>${a.name}</b><small>${a.role.replace('&', '&amp;')}</small></span><span class="skills">${a.skills.join(' • ')}</span><span class="busy-now">Working</span></button>`; };
+    const card = (id) => { const a = AGENTS[id]; return `<div class="slot"><button type="button" class="card-bot" data-bot="${id}" style="--c:${a.color}"><span class="head">${avatar(id)}</span><span class="tag-bot"><i>${icon(a.icon)}</i><b>${a.name}</b><small>${a.role.replace('&', '&amp;')}</small></span><span class="skills">${a.skills.join(' • ')}</span><span class="busy-now">Working</span></button><button type="button" class="bang" data-alert="${id}" data-tone="gray"><b>!</b><em></em></button></div>`; };
     this.box = Object.assign(document.createElement('div'), { className: 'chart' });
     this.box.innerHTML = `<div class="chart-top"><span class="dots" aria-hidden="true"></span><span>AI Office Canvas</span><span class="pill">${count} Active Bots</span></div>
       <div class="tree"><svg class="links" aria-hidden="true"></svg><div class="tier">${card('nofie')}${card('cloud')}</div><div class="tier boss">${card('sachi')}</div><div class="tier">${card('bruno')}${card('oreo')}${card('tofu')}</div></div>
       <div class="flow"><b>${icon(TICK)}Connected workflow</b><ol>${FLOW.map((id) => `<li data-step="${id}">${AGENTS[id].name}</li>`).join('')}</ol><small>Sachi checks the work and gives the final approval.</small></div>`;
     host.append(this.box);
     for (const type of ['pointerdown', 'wheel']) this.box.addEventListener(type, (e) => e.stopPropagation()); // don't turn the 3D office behind it
-    this.box.addEventListener('click', (e) => { e.stopPropagation(); const id = e.target.closest('[data-bot]')?.dataset.bot; if (id) onTap(id); });
+    this.box.addEventListener('click', (e) => { e.stopPropagation(); const call = e.target.closest('[data-alert]'); if (call) { onAlert(call.dataset.alert); return; } const id = e.target.closest('[data-bot]')?.dataset.bot; if (id) onTap(id); });
     new ResizeObserver(() => this.wire()).observe(this.box.querySelector('.tree'));
   }
 

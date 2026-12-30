@@ -111,7 +111,7 @@
 </main>
 
 <nav class="tabs" aria-label="Sections">
-  <button data-v="office" aria-current="page"><svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11h-6v-6h-4v6z"/></svg>Office</button>
+  <button data-v="office" aria-current="page"><svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11h-6v-6h-4v6z"/></svg>Office<em id="office-badge" class="badge" hidden></em></button>
   <button data-v="media"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zm2 12h14l-4.5-6-3.5 4.5-2-2.5z"/></svg>Media</button>
   <button data-v="video"><svg viewBox="0 0 24 24"><path d="M3 6h13v4l5-3v10l-5-3v4H3z"/></svg>Video</button>
   <button data-v="publish"><svg viewBox="0 0 24 24"><path d="M3 10v4h4l9 5V5L7 10zm15-1v6a3.5 3.5 0 0 0 0-6z"/></svg>Publish</button>
@@ -128,6 +128,7 @@
 <div id="busy" class="busy" hidden><span id="busy-text"></span><progress id="busy-bar" max="1"></progress><button id="busy-stop" class="ghost">Stop</button></div>
 <div id="toast" class="toast" role="status" hidden></div>
 
+<dialog id="panel" class="panel" aria-labelledby="panel-title"></dialog>
 <dialog id="brain" class="home">
   <h2>Claude is the brain of this office</h2>
   <p>The six workers think with your own Claude account. Their work counts toward your plan, so you need a paid Claude plan (Pro or Max).</p>
@@ -151,6 +152,7 @@
     <p class="hint">Free at <a href="https://www.pexels.com/api/" target="_blank" rel="noopener">pexels.com/api</a>. More and better stock videos.</p>
     </div>
     <label>Listening language<select id="set-lang"><option value="en-US">English</option><option value="fil-PH">Filipino / Taglish</option></select></label>
+    <label class="check"><input id="set-ask" type="checkbox">Ask me before each step (topic, script, style, thumbnail)</label>
     <label class="check"><input id="set-snaps" type="checkbox">Finger snaps: once to start work, twice for a break</label>
     <p class="hint">Uses the microphone while the app is open. Sound is checked on this phone and never recorded or sent.</p>
     <label class="check"><input id="set-speak" type="checkbox">Reply out loud</label>

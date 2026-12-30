@@ -12,19 +12,21 @@ const NODES = {
   hall0: [4.1, 4.8], hall1: [8.9, 4.8], hall2: [13.7, 4.8], station1: [1.95, 4.8],
   station2: [12.9, 12.1], gate: [13.4, 10.3], pathR: [10.2, 10.3], pathL: [4.2, 10.3], cornerL: [1, 10.3],
   court1: [4.2, 12.4], court2: [10.2, 12.4], court3: [3.1, 13.9], court4: [11.3, 13.9],
-  gardenR: [13.4, 16.93], gardenL: [1, 16.93], walk: [7.3, 16.93], lane: [8.7, 17.1], play: [8.7, 22.5], play1: [6.4, 22.7], play0: [2.4, 22.8],
-  ps1: [1.75, 21.8], ps2: [3.05, 21.8], arc1: [5.3, 21.35], arc2: [6.4, 21.35], arc3: [7.5, 21.35], rcIn: [9.3, 23.75], rc1: [10.9, 23.75], rc2: [12.8, 23.75], stand1: [9.75, 17.3], stand2: [11.2, 17.3], garden1: [6.4, 17.45], garden2: [2.9, 17.0],
+  gardenR: [13.4, 16.93], gardenL: [1, 16.93], walk: [7.3, 16.93], lane: [8.7, 17.1], stand1: [9.75, 17.3], stand2: [11.2, 17.3], garden1: [6.4, 17.45], garden2: [2.9, 17.0],
+  plaza: [8.7, 20.4], plazaC: [7.2, 20.4], mid: [7.2, 24.6], cross: [7.2, 28.5], lounge: [4.6, 24.9], ps1: [2.4, 24.3], ps2: [4.0, 24.3], hall3: [9.1, 24.6], hall4: [11.9, 24.6], arc1: [9.0, 23.35], arc2: [10.45, 23.35], arc3: [11.9, 23.35], arc4: [13.35, 23.35],
+  rc1: [5.0, 28.75], sideR: [13.4, 28.5], endR: [13.4, 34.7], rc2: [8.9, 34.6],
 };
 const EDGES = [
   ['station1', 'hall0'], ['hall0', 'hall1'], ['hall1', 'hall2'], ['tofuSide', 'gate'], ['gate', 'station2'], ['gate', 'pathR'], ['pathR', 'pathL'], ['pathL', 'cornerL'],
   ['pathL', 'court1'], ['pathL', 'court3'], ['pathR', 'court2'], ['pathR', 'court4'],
   ['gate', 'gardenR'], ['cornerL', 'gardenL'], ['gardenR', 'stand2'], ['stand2', 'stand1'], ['stand1', 'lane'], ['lane', 'walk'], ['walk', 'garden1'], ['garden1', 'garden2'], ['garden2', 'gardenL'],
-  ['lane', 'play'], ['play', 'play1'], ['play1', 'play0'], ['play0', 'ps1'], ['play0', 'ps2'], ['play1', 'arc1'], ['play1', 'arc2'], ['play', 'arc3'], ['play', 'rcIn'], ['rcIn', 'rc1'], ['rc1', 'rc2'],
+  ['lane', 'plaza'], ['plaza', 'plazaC'], ['plazaC', 'mid'], ['mid', 'cross'], ['mid', 'lounge'], ['lounge', 'ps1'], ['lounge', 'ps2'], ['mid', 'hall3'], ['hall3', 'hall4'], ['hall3', 'arc1'], ['hall3', 'arc2'], ['hall4', 'arc3'], ['hall4', 'arc4'],
+  ['cross', 'rc1'], ['cross', 'sideR'], ['sideR', 'endR'], ['endR', 'rc2'],
 ];
 /** Where a break can be spent besides the court, and what each spot looks at. */
 const REST = {
   station1: [0, 4.8], station2: [14.4, 12.1], stand1: [9.75, 15], stand2: [11.2, 15], garden1: [7.3, 18.6], garden2: [3.9, 18.4],
-  ps1: [2.2, 20], ps2: [2.6, 20], arc1: [5.3, 20], arc2: [6.4, 20], arc3: [7.5, 20], rc1: [11.85, 21.75], rc2: [11.85, 21.75],
+  ps1: [2.7, 22], ps2: [3.7, 22], arc1: [9.0, 21.6], arc2: [10.45, 21.6], arc3: [11.9, 21.6], arc4: [13.35, 21.6], rc1: [6.2, 31.65], rc2: [8.0, 31.65],
 };
 const GAMES = { ps: 'playing PlayStation', arc: 'playing at the arcade', rc: 'racing RC cars' };
 const gameAt = (at) => Object.keys(GAMES).find((g) => new RegExp(`^${g}\\d`).test(at)) || '';
@@ -64,14 +66,14 @@ export function breakPlan(free, random = Math.random) {
 }
 
 export class Office {
-  constructor(host, onTap) {
-    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}</span><i></i></button>`).join('') + '<button type="button" class="chat" aria-label="Chat with Sachi" aria-expanded="false" aria-controls="log composer"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="talk-on" d="M4 5h16v11H10l-5 4v-4H4z"/><path class="talk-off" d="M6 9l6 6 6-6"/></svg></button><p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
+  constructor(host, onTap, onAlert) {
+    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}</span><i></i></button><button type="button" class="bang" data-alert="${id}" hidden><b>!</b><em></em></button>`).join('') + '<button type="button" class="chat" aria-label="Chat with Sachi" aria-expanded="false" aria-controls="log composer"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="talk-on" d="M4 5h16v11H10l-5 4v-4H4z"/><path class="talk-off" d="M6 9l6 6 6-6"/></svg></button><p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
     this.host = host;
-    this.board = new Chart(host, onTap);
-    this.agents = Object.keys(AGENTS).map((id) => ({ id, x: NODES[id][0], y: NODES[id][1], at: id, path: [], state: 'idle', face: 0, swing: 0, roll: 0, tag: host.querySelector(`[data-agent=${id}]`) }));
+    this.board = new Chart(host, onTap, onAlert);
+    this.agents = Object.keys(AGENTS).map((id, i) => ({ id, x: NODES[id][0], y: NODES[id][1], at: id, path: [], state: 'idle', face: 0, swing: 0, phase: i * 1.1, tag: host.querySelector(`[data-agent=${id}]`), bang: host.querySelector(`[data-alert=${id}]`) }));
     this.chatting = host.querySelector('.chat');
     this.chatting.addEventListener('click', (e) => { e.stopPropagation(); this.chat(!host.classList.contains('small')); });
-    host.addEventListener('click', (e) => { const id = e.target.closest('[data-agent]')?.dataset.agent || this.room(e); if (id) onTap(id); });
+    host.addEventListener('click', (e) => { const call = e.target.closest('[data-alert]'); if (call) { onAlert(call.dataset.alert); return; } const id = e.target.closest('[data-agent]')?.dataset.agent || this.room(e); if (id) onTap(id); });
     this.still = matchMedia('(prefers-reduced-motion: reduce)');
     this.nextBreak = 2.5; // everyone starts at the desk, then goes on break
     this.rally = null;
@@ -97,6 +99,17 @@ export class Office {
 
   /** The chat stays out of sight until it is needed; then the office makes room for it. */
   chat(open) { this.host.classList.toggle('small', open); this.chatting.setAttribute('aria-expanded', open); this.chatting.setAttribute('aria-label', open ? 'Hide the chat' : 'Chat with Sachi'); }
+
+  /** Shows who is waiting for the user: { id: { tone, count } }. */
+  alerts(all) {
+    for (const [id, { tone, count }] of Object.entries(all)) {
+      const name = AGENTS[id].name;
+      for (const b of this.host.querySelectorAll(`[data-alert=${id}]`)) {
+        b.dataset.tone = tone; b.lastElementChild.textContent = count > 1 ? count : ''; b.setAttribute('aria-label', count ? `${name} has ${count} pending` : `${name}: nothing pending`);
+      }
+      this.agents.find((a) => a.id === id).bang.hidden = !count;
+    }
+  }
 
   /** The team chart in place of the 3D office. */
   chart(on) { this.host.classList.toggle('charted', on); if (on) this.board.wire(); }
@@ -153,7 +166,6 @@ export class Office {
       while (left > 0 && a.path.length) {
         const [tx, ty] = NODES[a.path[0]];
         const d = Math.hypot(tx - a.x, ty - a.y);
-        a.roll += Math.min(d, left) / 0.21; // radians for the distance covered
         if (d > 0.01) a.face = Math.atan2(tx - a.x, ty - a.y);
         if (d <= left) { a.x = tx; a.y = ty; a.at = a.path.shift(); left -= d; } else { a.x += ((tx - a.x) / d) * left; a.y += ((ty - a.y) / d) * left; left = 0; }
       }
@@ -161,7 +173,7 @@ export class Office {
     }
     if (!this.hold && (this.nextBreak -= dt) <= 0) {
       for (const a of this.agents) a.hurry = false;
-      this.nextBreak = 34 + Math.random() * 12; // long enough to reach the garden and enjoy it
+      this.nextBreak = 44 + Math.random() * 12; // long enough to reach the race track and enjoy it
       const plan = breakPlan(this.agents.filter((a) => a.state === 'idle').map((a) => a.id));
       for (const a of this.agents) if (plan[a.id]) this.go(a, plan[a.id]);
     }
@@ -196,12 +208,13 @@ export class Office {
       a.cafe = !moving && !a.garden && !a.game && a.at in REST;
       a.typing = Boolean(!moving && (a.state === 'work' || (a.hurry && a.at === a.id)));
       if (!moving) a.face = a.court ? (a.x < NET ? Math.PI / 2 : -Math.PI / 2) : a.cafe || a.garden || a.game ? Math.atan2(REST[a.at][0] - a.x, REST[a.at][1] - a.y) : 0;
-      a.lift = still ? 0 : moving ? Math.abs(Math.sin(t * (rush ? 17 : 9) + i)) * 0.03 : a.typing ? Math.abs(Math.sin(t * 9 + i)) * 0.05 : a.court || a.game ? Math.abs(Math.sin(t * 5 + i)) * 0.06 : 0;
-      a.lean = moving ? (rush ? 0.1 : 0.04) : 0;
+      a.lift = still ? 0 : a.typing ? Math.abs(Math.sin(t * 9 + i)) * 0.05 : a.court || a.game ? Math.abs(Math.sin(t * 5 + i)) * 0.06 : 0;
+      a.lean = moving ? (rush ? 0.24 : 0.13) : 0;
       a.mood = a.court || a.cafe || a.garden || a.game ? 'happy' : moving && rush ? 'busy' : 'calm';
       for (const c of ['court', 'garden', 'typing']) a.tag.classList.toggle(c, a[c]);
       a.tag.classList.toggle('coffee', a.cafe);
     }
     if (!this.host.classList.contains('charted')) this.scene?.draw(this.agents, this.shot, t, this.dt, still);
+    for (const a of this.agents) if (!a.bang.hidden && this.scene) a.bang.style.transform = `${a.tag.style.transform} translateY(-22px)`; // just above the name
   }
 }

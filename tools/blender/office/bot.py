@@ -13,7 +13,7 @@ def ball(x,y,z,r,m,p=None): bpy.ops.mesh.primitive_uv_sphere_add(radius=r,locati
 MOOD={'calm':['.###.','#####','#####','.###.'],'happy':['..#..','.###.','##.##','#...#'],'busy':['##...','####.','#####','.###.'],'shut':['.....','.....','#####','.....']}
 def build(id):
     s=reset(280,280,40); s.world.node_tree.nodes['Background'].inputs[1].default_value=.7
-    skin=mat('skin',SK[id],.45); blk=mat('blk','#15171b',.35); vis=mat('vis','#0b0c0f',.12); wh=mat('wh','#f4f4f4',.4); gr=mat('gr','#6b7078',.3); led=mat('led','#6cff3a',.5,2.2); tire=mat('tire','#1c1d20',.8)
+    skin=mat('skin',SK[id],.45); blk=mat('blk','#15171b',.35); vis=mat('vis','#0b0c0f',.12); wh=mat('wh','#f4f4f4',.4); gr=mat('gr','#6b7078',.3); led=mat('led','#6cff3a',.5,2.2)
     root=bpy.data.objects.new('root',None); s.collection.objects.link(root)
     b=box(0,0,.34,1.12,.86,.98,skin,.13,parent=root)
     for v in b.data.vertices:
@@ -26,9 +26,6 @@ def build(id):
         eyes[n]=[box(sx+(i-2)*.052*(1 if not(n=='busy' and sx>0) else -1),-.042,.17-y*.052-.022,.044,.02,.044,led,.006,parent=face) for sx in (-.2,.2) for y,r in enumerate(rows) for i,c in enumerate(r) if c=='#']
     for x in (-.2,.2): cyl(x,-.045,-.15,.075,.05,gr,'Y',parent=face); cyl(x,-.07,-.15,.045,.03,vis,'Y',parent=face); ball(x-.015,-.09,-.135,.012,wh,face)
     for z in (.44,.5): box(0,-.43,z-.02,.3,.02,.025,blk,.008,parent=root)
-    for x in (-.6,.6):
-        for y in (-.3,.3):
-            cyl(x,y,.25,.25,.2,tire,'X',bev=.04,parent=root); cyl(x*1.16,y,.25,.14,.05,skin,'X',parent=root); cyl(x*1.2,y,.25,.05,.05,wh,'X',parent=root)
     T=1.32
     if id=='sachi':
         cyl(0,0,T+.07,.24,.14,wh,'Z',parent=root)

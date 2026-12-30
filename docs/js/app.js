@@ -1,10 +1,14 @@
-import { AGENTS, design, editScript, marketing, needsMedia, produce, research, route, visuals } from './agents.js';
+import { AGENTS, CARTOON, design, editScript, marketing, needsMedia, research, route, STEPS, visuals } from './agents.js';
+import { Desk } from './desk.js';
+import { Panel } from './panel.js';
+import { finishFor } from './finish.js';
+import { STYLES } from './styles.js';
 import { avatar } from './characters.js';
 import { Office } from './office.js';
 import { blenderPrompt, opuscarPrompt, shortsPrompt } from './bridge.js';
 import { ACTS, CAMERAS, CAST, cleanShot, direct, dress, EFFECTS, ensureShots, MOODS, SETS, SKIES } from './director.js';
 import { MODELS as MODELS_3D } from './models.js';
-import { creditsText, readSeconds } from './brain.js';
+import { creditsText, extractTopic, parseCommand, readSeconds } from './brain.js';
 import { allowClaude, HOME, ready, saveAccountFile } from './account.js';
 import { explain, keyOf, modelOf, PROVIDERS, testKey } from './ai.js';
 import { MODELS } from './claude.js';
@@ -24,6 +28,7 @@ setGrafana(settings.grafana);
 const player = new Player($('screen'));
 const history = []; // usapan kay Sachi, text lang
 let project = null;
+const desk = new Desk();
 let job = null; // AbortController ng kasalukuyang trabaho
 let pickFor = -1; // scene na papalitan ng visual
 let mediaKind = 'all';
@@ -49,8 +54,11 @@ function bubble(agent, text, { warn = false, sources = [] } = {}) {
   $('log').append(m);
   $('log').scrollTop = $('log').scrollHeight;
 }
+let worker = 'sachi'; // ang huling nagtrabaho: sa kaniya ang error
 function say(agent, text, state = 'done', extra = {}) {
   office.set(agent, state);
+  if (state === 'work') worker = agent;
+  if (state === 'warn') desk.add({ agent, type: 'notice', tone: 'red', text });
   if (state === 'work') { $('busy-text').textContent = `${AGENTS[agent].name}: ${text}`; return; }
   bubble(agent, text, { warn: state === 'warn', ...extra });
 }
@@ -60,7 +68,7 @@ const office = new Office($('floor'), (id) => {
   office.chat(true);
   $('say').value = a.starter;
   $('say').focus({ preventScroll: true });
-});
+}, (id) => panel.open(id));
 
 function showChart(on) {
   office.chart(on);
@@ -79,20 +87,22 @@ function show(view) {
 document.querySelector('.tabs').onclick = (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) show(v); };
 
 /** Isang trabaho lang sa isang pagkakataon; may Itigil na pindutan. */
-async function work(label, fn) {
+async function work(label, fn, onFail) {
   if (job) { toast('The team is still working. Tap Stop to cancel.'); return null; }
-  job = new AbortController();
+  job = new AbortController(); worker = 'sachi'; showAlerts();
   $('busy-text').textContent = label;
   $('busy-bar').removeAttribute('value');
   $('busy').hidden = false;
   try { return await fn(job.signal); } catch (e) {
     if (job.signal.aborted) say('sachi', 'I stopped the work.', 'done');
-    else say('sachi', await explain(e), 'warn');
+    else if (onFail) onFail(await explain(e), worker);
+    else say(worker, await explain(e), 'warn');
     return null;
   } finally {
     job = null;
     $('busy').hidden = true;
     for (const id of Object.keys(AGENTS)) office.set(id, 'done');
+    showAlerts();
   }
 }
 $('busy-stop').onclick = () => job?.abort();
@@ -106,8 +116,14 @@ async function command(text) {
     const r = 'The team is still working. Say stop to cancel.';
     bubble('sachi', r); return r;
   }
+  // “Approve” sa boses o chat: sagot sa itinatanong ngayon
+  const open = desk.task?.waiting && desk.list.find((a) => TASKS.includes(a.type));
+  if (open && /^(?:yes|yeah|oo|opo|sige|ok(?:ay)?|approved?|select|continue|go(?: ahead)?|proceed|ituloy(?: mo)?)[.! ]*$/i.test(text)) return (await VIEWS[open.type](open).buttons[0][1]('')) || '';
   const plan = await work('Sachi: Thinking…', () => { say('sachi', 'Thinking…', 'work'); return route(cfg(), text, history.slice(-10), project, say); });
-  if (!plan) return '';
+  return plan ? act(plan, text) : '';
+}
+/** Ginagawa ang napagpasyahan ni Sachi, o ang direktang utos sa isang bot. */
+async function act(plan, text) {
   const { action, topic, scene } = plan;
   const reply = (fallback) => {
     const r = plan.reply || fallback;
@@ -116,12 +132,12 @@ async function command(text) {
     return r;
   };
   const reply2 = (r) => { plan.reply = ''; return reply(r); };
-  const NEEDS_PROJECT = ['scene_media', 'edit_script', 'publish', 'thumbnail', 'studio', 'preview', 'export'];
+  const NEEDS_PROJECT = ['scene_media', 'edit_script', 'publish', 'captions', 'thumbnail', 'studio', 'preview', 'export'];
   if (NEEDS_PROJECT.includes(action) && !project?.scenes.length) return reply2("We don't have a video yet. Give me a topic first.");
 
   switch (action) {
     case 'make_video':
-      if (!topic) return reply2('What is the title or topic of the video?');
+      if (!topic) { desk.add({ agent: 'nofie', type: 'title', tone: 'yellow' }); return reply2('What is the title or topic of the video?'); }
       reply(`Got it! We're making a video about ${topic}. Team, let's go!`);
       return (await makeVideo(topic, text)) || '';
     case 'research': {
@@ -171,9 +187,13 @@ async function command(text) {
       reply("Okay, Tofu's on it.");
       await makePack();
       return 'Captions and hashtags are ready.';
+    case 'captions':
+      reply("Okay, Tofu's on it.");
+      await makePack(topic);
+      return 'Captions and hashtags are ready.';
     case 'thumbnail':
       reply("Okay, Oreo's on it.");
-      await makeCover();
+      await makeCover(topic);
       return 'The thumbnail is in the Publish tab.';
     case 'studio': {
       // Hindi tumatakbo ang Blender mismo sa phone: file ito para sa buong render sa Claude Code.
@@ -195,17 +215,163 @@ async function command(text) {
   }
 }
 
-async function makeVideo(topic, wish) {
-  let done;
-  await work('', async () => { done = await produce(cfg(), topic, say, (p) => { project = p; changed(); }, wish); });
-  if (!done) return "The video wasn't finished. The chat shows why.";
-  await changed();
-  const missing = done.format === '2d' ? 0 : done.scenes.filter((x) => !x.media).length;
+/* ---------- Mga alert: ang hinihintay ng bawat bot sa user ---------- */
+const NAMES = Object.fromEntries(STYLES);
+const TASKS = ['topic', 'script', 'style', 'assets', 'cover', 'failed', 'resume'];
+const needing = (alert) => `${AGENTS[alert.agent].name}: ${panel.view(alert).ask || panel.view(alert).need}`;
+function showAlerts() {
+  const n = desk.list.length;
+  office.alerts(Object.fromEntries(Object.keys(AGENTS).map((id) => [id, { tone: desk.tone(id), count: desk.of(id).length }])));
+  $('office-badge').hidden = !n; $('office-badge').textContent = n; $('office-badge').setAttribute('aria-label', `${n} pending`);
+  if (panel.box.open) panel.render();
+}
+/** Nagtatanong ang bot; ang sagot ay nasa panel, chat o boses. */
+function raise(alert) {
+  const a = desk.add(alert); const line = panel.view(a);
+  bubble(a.agent, `${line.need} ${line.ask || ''}`.trim());
+  toast(`${AGENTS[a.agent].name} needs you. Tap the ! to answer.`);
+  return `${line.need} ${line.ask || ''}`.trim();
+}
+const missingScenes = () => (project?.format === '2d' ? [] : project?.scenes.map((s, i) => (s.media ? 0 : i + 1)).filter(Boolean) || []);
+
+/** Pinapatakbo ang video hanggang matapos o hanggang may kailangang itanong. Ibinabalik ang sasabihin sa user. */
+async function runTask() {
+  const { task } = desk;
+  if (!task) return '';
+  if (job) { toast('The team is still working. Tap Stop to cancel.'); return ''; }
+  for (const t of TASKS) desk.list = desk.list.filter((a) => a.type !== t);
+  task.waiting = false; task.auto = !settings.askMe; desk.save();
+  let ask = null; let failed = null;
+  const ended = await work('', async (signal) => {
+    while (task.step) {
+      const { step } = task;
+      await STEPS[step].run(cfg(), task, project, say, (p) => { project = p; changed(); });
+      signal.throwIfAborted();
+      if (step === 'cover') project.cover = task.auto ? project.covers[0] : null;
+      if (!task.auto) {
+        ask = { research: { agent: 'nofie', type: 'topic', tone: 'yellow' }, script: { agent: 'cloud', type: 'script', tone: 'green' }, style: task.format === '2d' && { agent: 'bruno', type: 'style', tone: 'yellow', pick: task.style }, video: missingScenes().length > 0 && !HOME && { agent: 'bruno', type: 'assets', tone: 'yellow' }, cover: { agent: 'oreo', type: 'cover', tone: 'green', pick: 0 } }[step] || null;
+        if (ask) { task.waiting = true; return true; }
+      }
+      task.step = STEPS[step].next; desk.save();
+    }
+    return true;
+  }, (e, agent) => { failed = { agent, type: 'failed', tone: 'red', text: e }; });
+  if (project && task.built) await changed();
+  if (failed) { raise(failed); return "The video wasn't finished. The chat shows why."; }
+  if (!ended) { raise({ agent: 'sachi', type: 'resume', tone: 'yellow', text: `You stopped “${task.topic}”.` }); return ''; }
+  if (ask) return raise(ask);
+  desk.task = null; desk.save();
+  const missing = missingScenes().length;
   const r = missing
-    ? `The script for “${done.title}” is ready, but scenes without a visual: ${missing}. In the Video tab, tap Fill missing visuals.`
-    : `“${done.title}” is approved! See it in the Video tab. The thumbnail and captions are in Publish. You can edit everything before exporting.`;
+    ? `The script for “${project.title}” is ready, but scenes without a visual: ${missing}. In the Video tab, tap Fill missing visuals.`
+    : `“${project.title}” is done! See it in the Video tab. The thumbnail and captions are in Publish. You can edit everything before exporting.`;
   say('sachi', r);
+  raise({ agent: 'tofu', type: 'publish', tone: 'green', approved: false, due: false });
   return r;
+}
+async function makeVideo(topic, wish) {
+  desk.resolve('title');
+  const busy = desk.task ? desk.task.topic : desk.find('publish') && project?.title;
+  if (busy && settings.askMe) return raise({ agent: 'sachi', type: 'swap', tone: 'yellow', topic, wish, old: busy });
+  desk.drop();
+  desk.task = { topic, wish, format: settings.format, step: 'research', note: '', brief: '' };
+  return (await runTask()) || '';
+}
+/** Itinutuloy ang gawain mula sa susunod na hakbang. */
+const goOn = (step = STEPS[desk.task.step].next) => { desk.task.step = step; return runTask(); };
+const answer = (fn) => async (text) => { if (job) { toast('The team is still working. Tap Stop to cancel.'); return ''; } if (text) bubble('me', text); return fn(text); };
+const stopVideo = (what) => () => { if (!confirm(`${what} The team stops working on “${desk.task.topic}”.`)) return; const { topic } = desk.task; desk.drop(); bubble('sachi', `Okay, we dropped “${topic}”.`); };
+const localTime = (d) => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+const nice = (at) => new Date(at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/** Pag-apruba ni Tofu: sa itinakdang oras kung mayroon, kung hindi ay ngayon na. */
+async function approvePost(alert, now = false) {
+  const { pack } = project;
+  if (!now && pack.at && new Date(pack.at) > new Date()) { Object.assign(alert, { approved: true, due: false, tone: 'yellow' }); desk.save(); toast(`Scheduled for ${nice(pack.at)}. Tofu will call you here.`); return ''; }
+  Object.assign(alert, { approved: true, tone: alert.due ? 'red' : 'yellow' }); desk.save(); panel.close();
+  await show('publish');
+  if (HOME) { desk.resolve(alert); toast('Approved. Copy the title and caption, then post your video.'); return ''; }
+  if (!linked.length) { toast('Approved. Now connect an account to post it.'); return ''; }
+  if (!finished) await $('post-export').onclick();
+  if (!finished) return '';
+  $('post').scrollIntoView({ block: 'start' });
+  if (chosen().length) $('post').requestSubmit(); else toast('Choose the accounts, then tap Post.');
+  return '';
+}
+function coverPicker(alert) {
+  if (player.project !== project) return el('p', { className: 'hint', textContent: 'Loading the pictures…' });
+  return el('div', { className: 'choices pics', role: 'group', ariaLabel: 'Thumbnails' }, ...project.covers.map((c, i) => {
+    const b = el('button', { type: 'button', ariaPressed: String(i === alert.pick), ariaLabel: `Thumbnail ${i + 1}: ${c.headline}`, onclick: () => { alert.pick = i; desk.save(); } }); b.append(player.cover(c)); return b;
+  }));
+}
+function postEditor(alert) {
+  const p = project.pack; const keep = (fn) => (e) => { fn(e.target.value); save(); renderPack(); };
+  return el('div', { className: 'stack post-draft' },
+    el('label', {}, 'Title', el('input', { value: p.titles[0] || project.title, maxLength: 100, onchange: keep((v) => { p.titles[0] = v.trim() || project.title; }) })),
+    el('label', {}, 'Caption', el('textarea', { rows: 3, value: p.description, onchange: keep((v) => { p.description = v.trim(); }) })),
+    el('label', {}, 'Hashtags', el('input', { value: p.hashtags.join(' '), onchange: keep((v) => { p.hashtags = v.split(/[\s,]+/).filter(Boolean).map((t) => (t.startsWith('#') ? t : `#${t}`)); }) })),
+    el('label', {}, 'Scheduled time (optional)', el('input', { type: 'datetime-local', value: p.at || '', min: localTime(new Date()), onchange: keep((v) => { p.at = v; Object.assign(alert, { approved: false, due: false, tone: 'green' }); desk.save(); }) })),
+    p.when ? el('small', { textContent: `Tofu suggests: ${p.when}` }) : '');
+}
+const lines = (list) => el('ol', { className: 'draft' }, ...list.map((s) => el('li', { textContent: s.narration })));
+
+/** Laman at mga pindutan ng bawat uri ng alert. Galing lahat sa totoong gawain at project. */
+const VIEWS = {
+  title: () => ({ need: 'Needs a topic.', ask: 'Which topic should I research?', reply: 'Type the topic', buttons: [['Send topic', answer((t) => makeVideo(extractTopic(t) || t, t)), 'reply'], ['Never mind', () => desk.resolve('title')]] }),
+  topic: () => { const { task } = desk; const f = task.facts; return {
+    need: `Needs topic confirmation. I researched “${f.title}”.`, ask: 'Is this the right topic?',
+    body: el('div', { className: 'facts' }, el('p', { textContent: f.text.replace(/\s+/g, ' ').slice(0, 320) + (f.text.length > 320 ? '…' : '') }), ...f.sources.map((s) => el('a', { href: s.url, target: '_blank', rel: 'noopener', textContent: s.title }))),
+    reply: 'Or type a different topic', buttons: [['Approve', answer(() => goOn()), 'main'], ['Reply', answer((t) => { task.topic = extractTopic(t) || t; return goOn('research'); }), 'reply'], ['Reject', stopVideo('Reject this topic?')]] }; },
+  script: () => { const { task } = desk; return {
+    need: `The script needs approval: “${task.draft.title}”, ${task.draft.scenes.length} scenes, ${task.draft.scenes.reduce((n, s) => n + s.seconds, 0)} seconds.`, ask: 'Should I proceed with this script?', body: lines(task.draft.scenes),
+    reply: 'What should I change?', buttons: [['Approve', answer(() => goOn()), 'main'], ['Revise', answer((t) => { task.note = t; return goOn('script'); }), 'reply'], ['Reject', stopVideo('Reject this script?')]] }; },
+  style: (a) => { const { task } = desk; return {
+    need: 'Ready to animate.', ask: 'Which animation style should I use?',
+    body: el('div', { className: 'choices', role: 'group', ariaLabel: 'Animation styles' }, ...CARTOON.map((id) => el('button', { type: 'button', textContent: `${NAMES[id]}${id === task.style ? ' (my pick)' : ''}`, ariaPressed: String(id === a.pick), onclick: () => { a.pick = id; desk.save(); } }))),
+    reply: 'Or describe it: place, mood, characters', buttons: [['Approve', answer(() => { task.style = a.pick; return goOn(); }), 'main'], ['Reply', answer((t) => { task.brief = t; const s = finishFor(t); task.style = CARTOON.includes(s) && s !== 'midcentury-toon' ? s : a.pick; return goOn(); }), 'reply'], ['Reject', stopVideo('Cancel this video?')]] }; },
+  assets: () => { const none = missingScenes(); return {
+    need: none.length ? `Waiting for video assets. No visual for scene ${none.join(', ')}.` : 'All scenes have a visual now.', ask: none.length ? 'Should I search again, or continue without them?' : 'Should I continue?',
+    buttons: [['Continue', answer(() => goOn()), 'main'], ...(none.length ? [['Search again', answer(() => goOn('video'))], ['Upload my own', () => { panel.close(); show('media'); setPick(none[0] - 1); }]] : [])] }; },
+  cover: (a) => ({
+    need: 'Thumbnail selection.', ask: 'Which thumbnail do you like?', body: coverPicker(a), reply: 'What should be different?',
+    buttons: [['Select', answer(async () => { project.cover = { ...project.covers[a.pick || 0] }; desk.resolve(a); if (desk.task?.step === 'cover') return goOn(); await changed(); toast('The thumbnail is set.'); return ''; }), 'main'],
+      ['Regenerate', answer((t) => { if (desk.task?.step === 'cover') { desk.task.note = t; return goOn('cover'); } return makeCover(t); })],
+      ['Reject', answer(() => { project.cover = null; desk.resolve(a); save(); if (desk.task?.step === 'cover') return goOn(); renderCover(); return ''; })]] }),
+  publish: (a) => { const at = project.pack.at; const waits = a.approved && !a.due && at && new Date(at) > new Date(); return {
+    need: a.due ? `It is time to post “${project.title}”.` : waits ? `Scheduled for ${nice(at)}. Keep the app open and I will call you then.` : a.approved ? 'Approved, but not posted yet.' : 'The post is ready for publishing.', ask: waits ? '' : a.approved ? 'Should I post it now?' : 'Do you approve this post?',
+    body: postEditor(a), reply: 'What should I rewrite?',
+    buttons: [waits ? ['Post now', answer(() => approvePost(a, true)), 'main'] : ['Approve Publishing', answer(() => approvePost(a)), 'main'], ['Edit', answer((t) => makePack(t)), 'reply'], ['Cancel', () => { if (confirm('Cancel this post? The video and captions stay saved.')) { desk.resolve(a); toast('The post is cancelled.'); } }]] }; },
+  failed: (a) => ({ need: `Stopped by an error: ${a.text}`, ask: 'Should I try again?', buttons: [['Try again', answer(() => goOn(desk.task.step)), 'main'], ...(/key/i.test(a.text) && !HOME ? [['Open Settings', () => { panel.close(); $('open-settings').click(); }]] : []), ['Cancel video', stopVideo('Cancel this video?')]] }),
+  resume: (a) => ({ need: a.text, ask: 'Should we continue where we left off?', buttons: [['Continue', answer(() => goOn(desk.task.step)), 'main'], ['Cancel video', stopVideo('Cancel this video?')]] }),
+  swap: (a) => ({ need: `You asked for “${a.topic}”, but “${a.old}” isn't finished.`, ask: `Should we drop “${a.old}” and start “${a.topic}”?`, buttons: [['Start the new one', answer(() => { desk.resolve(a); desk.drop(); return makeVideo(a.topic, a.wish); }), 'main'], ['Keep the old one', () => desk.resolve(a)]] }),
+  notice: (a) => ({ need: a.text, ask: '', buttons: [['Got it', () => desk.resolve(a), 'main'], ...(/key/i.test(a.text) && !HOME ? [['Open Settings', () => { panel.close(); $('open-settings').click(); }]] : [])] }),
+};
+/** Direktang utos sa isang bot. */
+async function tell(agent, text) {
+  if (job) { toast('The team is still working. Tap Stop to cancel.'); return; }
+  const open = desk.list.find((a) => a.agent === agent && VIEWS[a.type](a).buttons.some((b) => b[2] === 'reply'));
+  if (open) { await VIEWS[open.type](open).buttons.find((b) => b[2] === 'reply')[1](text); return; }
+  if (agent === 'sachi') { await command(text); return; }
+  bubble('me', text); office.board.reset(); office.chat(true);
+  const plan = parseCommand(text); const topic = extractTopic(text) || text;
+  const as = { nofie: { action: 'research', topic }, cloud: { action: 'edit_script', topic: text }, bruno: ['scene_media', 'edit_script'].includes(plan.action) ? plan : { action: 'find_media', topic }, oreo: { action: 'thumbnail', topic: text }, tofu: { action: 'captions', topic: text } }[agent];
+  await act({ reply: '', scene: 0, ...as }, text);
+}
+const panel = new Panel($('panel'), desk, { view: (a) => VIEWS[a.type](a), tell, busy: () => Boolean(job) });
+desk.onChange = showAlerts;
+/** Kapag oras na ng post, tinatawag ni Tofu ang user. */
+function checkTime() {
+  const a = desk.find('publish'); const at = project?.pack?.at;
+  if (a?.approved && !a.due && at && new Date(at) <= new Date()) raise(Object.assign(a, { due: true, tone: 'red' }));
+}
+setInterval(checkTime, 15000);
+/** Pagbukas ulit ng app: ituloy ang hindi natapos, at alisin ang alert na wala nang gawain. */
+function wakeDesk() {
+  if (desk.task?.built && !project) desk.task.built = false;
+  if (['cover', 'pack'].includes(desk.task?.step) && !project) desk.task.step = 'video';
+  desk.prune(project);
+  if (desk.task && !desk.list.some((a) => TASKS.includes(a.type))) desk.add({ agent: 'sachi', type: 'resume', tone: 'yellow', text: `“${desk.task.topic}” was interrupted.` });
+  showAlerts(); checkTime();
 }
 
 $('composer').onsubmit = async (e) => {
@@ -353,7 +519,7 @@ async function refresh() {
     player.draw(player.t);
   }
   $('seek').max = player.duration; tick(Math.min(player.t, player.duration));
-  renderCover();
+  renderCover(); if (panel.box.open) panel.render();
   for (const [i, why] of bad) toast(`Scene ${i + 1}: ${why}`);
 }
 let finished = null; // {blob, name}: ang huling na-export
@@ -365,7 +531,7 @@ function tick(t) { $('seek').value = t; $('clock').textContent = `${clock(t)} / 
 function render() {
   const any = Boolean(project?.scenes.length);
   $('video-empty').hidden = any; $('video-main').hidden = !any;
-  renderPack();
+  renderPack(); desk.prune(project);
   if (!any) return;
   $('title').value = project.title; $('format').value = project.format || 'footage'; $('ratio').value = project.ratio; $('look').value = project.look;
   $('music-vol').value = project.musicVolume; $('music-off').hidden = !project.music;
@@ -487,14 +653,15 @@ async function saveOut(blob, name) {
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('Copied.'); } catch { toast("Couldn't copy. Press and hold the text instead."); }
 }
-async function makePack() {
-  const pack = await work('', () => marketing(cfg(), project, say));
-  if (pack) project.pack = pack;
+async function makePack(note) {
+  const at = project.pack?.at;
+  const pack = await work('', () => marketing(cfg(), project, say, typeof note === 'string' ? note : ''));
+  if (pack) { project.pack = Object.assign(pack, at && { at }); if (!desk.task) desk.add({ agent: 'tofu', type: 'publish', tone: 'green', approved: false, due: false }); }
   render(); save(); await refresh(); show('publish'); // hindi nagbago ang video, kaya hindi kailangang i-export ulit
 }
-async function makeCover() {
-  const cover = await work('', () => design(cfg(), project, say));
-  if (cover) project.cover = cover;
+async function makeCover(note) {
+  const covers = await work('', () => design(cfg(), project, say, typeof note === 'string' ? note : ''));
+  if (covers) { project.covers = covers; project.cover ||= { ...covers[0] }; if (settings.askMe) desk.add({ agent: 'oreo', type: 'cover', tone: 'green', pick: 0 }); else project.cover = { ...covers[0] }; }
   render(); save(); await refresh(); show('publish');
 }
 /** Iginuguhit ang thumbnail ni Oreo; hinihintay muna na handa ang mga larawan ng video. */
@@ -572,13 +739,13 @@ $('open-settings').onclick = () => {
   draft = structuredClone(settings);
   if (!HOME) showProvider();
   $('set-pexels').value = settings.pexelsKey;
-  $('set-lang').value = settings.voiceLang; $('set-snaps').checked = settings.snaps; $('set-speak').checked = settings.speak; $('set-hands').checked = settings.handsFree; $('set-grafana').checked = settings.grafana;
+  $('set-lang').value = settings.voiceLang; $('set-snaps').checked = settings.snaps; $('set-ask').checked = settings.askMe; $('set-speak').checked = settings.speak; $('set-hands').checked = settings.handsFree; $('set-grafana').checked = settings.grafana;
   renderLog();
   $('settings').showModal();
 };
 $('settings').onsubmit = () => {
   if (!HOME) keepDraft();
-  Object.assign(settings, draft, { pexelsKey: $('set-pexels').value.trim(), voiceLang: $('set-lang').value, snaps: $('set-snaps').checked, speak: $('set-speak').checked, handsFree: $('set-hands').checked, grafana: $('set-grafana').checked });
+  Object.assign(settings, draft, { pexelsKey: $('set-pexels').value.trim(), voiceLang: $('set-lang').value, snaps: $('set-snaps').checked, askMe: $('set-ask').checked, speak: $('set-speak').checked, handsFree: $('set-hands').checked, grafana: $('set-grafana').checked });
   setGrafana(settings.grafana);
   noEar = false; minding();
   toast(saveSettings(settings) ? 'Saved.' : "This browser can't save settings; they last while the app is open.");
@@ -668,6 +835,7 @@ $('post').onsubmit = async (e) => {
     }
     const ok = to.filter((id) => video.sent[id]).length;
     say('tofu', ok === to.length ? 'Done. Your video is on its way.' : `${ok} of ${to.length} worked. The details are at my desk.`, ok === to.length ? 'done' : 'warn');
+    if (linked.every((id) => video.sent[id]) || ok === to.length) desk.resolve('publish');
   });
   renderPost();
 };
@@ -718,7 +886,7 @@ $('brain-allow').onclick = async () => {
 };
 if (HOME) ready().then((ok) => { if (ok) { if (!settings.brainOk) $('brain').showModal(); } else bubble('sachi', "Claude isn't available here. Open this page in claude.ai while signed in.", { warn: true }); });
 bubble('sachi', 'Hi! Say or type a title or topic, like “Make a video about Mayon Volcano.” Snap once to send us to our desks and start what you typed. Snap twice for a break.');
-loadProject().then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {});
+loadProject().then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {}).finally(wakeDesk);
 render();
 Promise.all(['800 40px "Baloo 2"', '900 40px Montserrat'].map((f) => document.fonts?.load(f))).then(() => project && !player.playing && player.draw(player.t)).catch(() => {});
 backFromLogin();

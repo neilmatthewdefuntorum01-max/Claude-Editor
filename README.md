@@ -1,14 +1,23 @@
 # AI Office
 
-A phone app with five AI agents in a living office. Say a title or topic and they make you a video. When they have no task, they get coffee at one of three stations, play pickleball, or water the garden. It is always night there: a lamp on every desk, street lights along the paths and around the court. The office is a floating 3D island: drag to turn it 360°, pinch to zoom, tap a robot or its room to talk to it, or use the chat button to show or hide the chat.
+A phone app with six AI agents in a living office. Say a title or topic and they make you a video. When they have no task, they get coffee at one of three stations, play pickleball, water the garden, or head to the game zone: a PlayStation lounge, an arcade, and a track for remote control cars, each as big as the pickleball court. It is always night there: a lamp on every desk, street lights along every path. The office is a floating 3D island: drag to turn it 360°, pinch to zoom, tap a robot or its room to talk to it, or use the chat button to show or hide the chat.
 
 | Agent | Job |
 |---|---|
-| **Sachi** | Manager. Listens, talks back and directs the team |
+| **Sachi** | Bot Manager. Listens, directs the team, checks the script and shows everything that waits for you |
 | **Nofie** | Research Specialist. Facts with sources |
-| **Cloud** | Script Writer. Script, captions and scene lengths |
+| **Cloudy** | Scriptwriter. Script, captions and scene lengths |
 | **Bruno** | Video Production Director. Storyboards and animates 2D shorts with Three.js, with Blender-made models and Lemo-Opuscar styles, and finds pictures and clips |
-| **Oreo** | Marketing & Publishing Specialist. Titles, description, hashtags and credits |
+| **Oreo** | Creative Design. Three thumbnails to choose from |
+| **Tofu** | SEO & Publishing Specialist. Title, caption, hashtags, posting time and the posts themselves |
+
+Tap **Team chart** to see who does what and who is working.
+
+## The “!” above a robot
+
+A robot that needs you shows a “!”: yellow for a question, green for work ready to approve, red for a problem. Tap it to approve, reply, or reject. The team waits for your answer, then continues, even if you closed the app in between. Sachi's “!” lists everyone's. You can also answer by typing or saying “approve”, or send any robot its own instruction from its panel.
+
+Tofu calls you at the scheduled time while the app is open; it never posts by itself. To let the team work without stopping, turn off **Settings → Ask me before each step**.
 
 ## Open it on your phone
 

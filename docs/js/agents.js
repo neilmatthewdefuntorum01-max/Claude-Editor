@@ -35,13 +35,13 @@ const ROUTE = obj({
 });
 const PACK = obj({ titles: { type: 'array', items: str }, description: str, hashtags: { type: 'array', items: str }, tip: str, when: str });
 const CHECK = obj({ approved: { type: 'boolean' }, note: str });
-const COVER = obj({ scene: { type: 'integer' }, headline: str });
+const COVER = obj({ options: { type: 'array', items: obj({ scene: { type: 'integer' }, headline: str }) } });
 const oneOf = (map, ...more) => ({ type: 'string', enum: [...Object.keys(map), ...more] });
 const boardSchema = () => obj({ shots: { type: 'array', items: obj({
   set: oneOf(SETS), sky: oneOf(SKIES), cast: { type: 'array', items: obj({ who: oneOf(CAST), act: oneOf(ACTS), mood: oneOf(MOODS) }) },
   vehicle: oneOf(MODELS, 'none'), effect: oneOf(EFFECTS), camera: oneOf(CAMERAS), board: { type: 'boolean' },
 }) } });
-const CARTOON = ['midcentury-toon', 'rubber-hose', 'cel-anime-80s', 'scifi-toon', 'crayon-book', 'paper-popup'];
+export const CARTOON = ['midcentury-toon', 'rubber-hose', 'cel-anime-80s', 'scifi-toon', 'crayon-book', 'paper-popup'];
 const styleSchema = (ids) => obj({ style: { type: 'string', enum: ids } });
 
 /** Pinapatakbo gamit ang AI kung may key; kapag pumalya, sasabihin ang dahilan at lilipat sa libreng paraan. */
@@ -96,13 +96,13 @@ export async function research(cfg, topic, say) {
 const SCRIPT_RULES = 'Write 6 to 8 scenes, 40 to 60 seconds in total. The first scene is an immediate hook; the last is the payoff and a short call to action. "narration": 1 or 2 spoken sentences. "caption": up to 8 words shown on screen. "query": 2 to 4 English words to search for stock photos or videos, a concrete thing or place a camera can see.';
 const toScenes = (list) => list.map((s) => ({ ...s, seconds: readSeconds(s.narration) }));
 
-async function script(cfg, topic, facts, say, note = '') {
+async function script(cfg, topic, facts, say, note = '', from = 'Sachi') {
   say('cloud', note ? 'Fixing the script…' : 'Writing the script…', 'work');
   const out = await smart(cfg, say, 'cloud', async () => {
     const { data } = await ask(cfg, {
       schema: SCENES, signal: cfg.signal,
       system: `${HOUSE} You are Cloudy, the Scriptwriter. ${SCRIPT_RULES} Use only the facts in the research.`,
-      messages: [{ role: 'user', content: `Topic: ${topic}\n\nNofie's research:\n${facts.text}${note ? `\n\nSachi sent the first draft back. Fix this: ${note}` : ''}` }],
+      messages: [{ role: 'user', content: `Topic: ${topic}\n\nNofie's research:\n${facts.text}${note ? `\n\n${from} sent the last draft back. Do this: ${note}` : ''}` }],
     });
     if (!data.scenes.length) throw new Error('The script came back empty.');
     return { title: data.title, scenes: toScenes(data.scenes) };
@@ -221,44 +221,55 @@ async function pickStyle(cfg, project, say) {
   })).data.style, free);
 }
 
-/** Oreo: pumipili ng scene at maikling pamagat para sa thumbnail. Ang app ang gumuguhit (Player.cover). */
-export async function design(cfg, project, say) {
+/** Oreo: tatlong pagpipilian ng scene at maikling pamagat para sa thumbnail. Ang app ang gumuguhit (Player.cover). */
+export async function design(cfg, project, say, note = '') {
   say('oreo', 'Designing the thumbnail…', 'work');
-  const free = () => ({ scene: 1, headline: project.title });
+  const last = project.scenes.length;
+  const lines = [project.title, 'Did you know?', 'The real story', 'Watch this', 'You missed this'];
+  const turn = (project.covers?.turn || 0) + 1; // iba ang ibibigay kapag inulit
+  const free = () => ({ options: [0, 1, 2].map((k) => ({ scene: ((k * Math.max(1, Math.floor(last / 3)) + turn - 1) % last) + 1, headline: note || lines[k ? (k + turn * 2 - 3) % 4 + 1 : 0] })) });
   const c = canSearch(cfg) ? await smart(cfg, say, 'oreo', async () => (await ask(cfg, {
     effort: 'low', schema: COVER, signal: cfg.signal,
-    system: `${HOUSE} You are Oreo, the Creative Designer. Plan the thumbnail. "scene": the number of the scene with the strongest picture. "headline": 2 to 5 big words that make people curious and stay true to the video.`,
-    messages: [{ role: 'user', content: `${project.title}\n${project.scenes.map((s, i) => `${i + 1}. ${s.narration}`).join('\n')}` }],
+    system: `${HOUSE} You are Oreo, the Creative Designer. Plan the thumbnail: three different options, best first. "scene": the number of the scene with a strong picture. "headline": 2 to 5 big words that make people curious and stay true to the video.`,
+    messages: [{ role: 'user', content: `${project.title}\n${project.scenes.map((s, i) => `${i + 1}. ${s.narration}`).join('\n')}${project.covers ? `\n\nAlready shown, so make new ones: ${project.covers.map((x) => x.headline).join(' | ')}` : ''}${note ? `\n\nThe user asked: ${note}` : ''}` }],
   })).data, free) : free();
   say('oreo', 'The thumbnail is ready.', 'done');
-  return { scene: Math.min(project.scenes.length, Math.max(1, c.scene || 1)) - 1, headline: String(c.headline || project.title).slice(0, 60) };
+  const all = (c.options?.length ? c.options : free().options).slice(0, 3).map((x) => ({ scene: Math.min(last, Math.max(1, x.scene || 1)) - 1, headline: String(x.headline || project.title).slice(0, 60) }));
+  return Object.assign(all, { turn });
 }
 
-export async function marketing(cfg, project, say) {
+export async function marketing(cfg, project, say, note = '') {
   say('tofu', 'Preparing the title, caption and hashtags…', 'work');
   const pack = await smart(cfg, say, 'tofu', async () => (await ask(cfg, {
     schema: PACK, signal: cfg.signal,
     system: `${HOUSE} You are Tofu, the SEO & Publishing Specialist. Give 3 titles (up to 60 characters, no misleading clickbait), one description ending with a question, 5 to 8 hashtags with #, one concrete posting tip, and "when": the day and time you suggest for posting, with the reason in one short sentence. No made-up statistics.`,
-    messages: [{ role: 'user', content: `${project.title}\n${project.scenes.map((s) => s.narration).join('\n')}` }],
+    messages: [{ role: 'user', content: `${project.title}\n${project.scenes.map((s) => s.narration).join('\n')}${note ? `\n\nThe user asked: ${note}` : ''}` }],
   })).data, () => offlinePack(project.title));
   say('tofu', 'The publishing pack is ready.', 'done');
   return pack;
 }
 
-export async function produce(cfg, topic, say, onProject, wish = '') {
-  const facts = await research(cfg, topic, say);
-  const { title, scenes } = await review(cfg, topic, facts, await script(cfg, topic, facts, say), say);
-  const project = {
-    title, wish: modelsIn(wish).length ? wish : '', format: cfg.format, ratio: '9:16', look: cfg.format === '2d' ? 'auto' : 'natural', sources: facts.sources, music: null, musicVolume: 0.25, pack: null, style: 'caption-news',
-    scenes: scenes.map((s) => ({ ...s, media: null, voice: null, trim: 0 })),
-  };
-  if (project.format === '2d') await storyboard(cfg, project, say);
-  onProject(project);
-  await visuals({ ...cfg, portrait: true }, project, say, { onScene: () => onProject(project), facts });
-  project.style = await pickStyle(cfg, project, say);
-  project.cover = await design(cfg, project, say);
-  onProject(project);
-  project.pack = await marketing(cfg, project, say);
-  onProject(project);
-  return project;
-}
+/** Ang bawat hakbang ng isang video. Naka-save ang task, kaya naitutuloy ito pagkatapos ng sagot ng user o ng pag-restart ng app. */
+export const STEPS = {
+  research: { next: 'script', async run(cfg, task, _, say) { task.facts = await research(cfg, task.topic, say); } },
+  script: { next: 'style', async run(cfg, task, _, say) {
+    const first = await script(cfg, task.topic, task.facts, say, task.note, 'The user');
+    task.draft = task.note ? first : await review(cfg, task.topic, task.facts, first, say); // ang user na mismo ang nagsuri
+    task.note = '';
+  } },
+  style: { next: 'video', async run(cfg, task, _, say) { task.style = await pickStyle(cfg, { ...task.draft, format: task.format, wish: task.wish }, say); } },
+  video: { next: 'cover', async run(cfg, task, project, say, onProject) {
+    let p = project;
+    if (!task.built) {
+      p = {
+        title: task.draft.title, wish: [modelsIn(task.wish).length ? task.wish : '', task.brief].filter(Boolean).join('; '), format: task.format, ratio: '9:16', look: task.format === '2d' ? 'auto' : 'natural', sources: task.facts.sources, music: null, musicVolume: 0.25, pack: null, style: task.style || 'caption-news',
+        scenes: task.draft.scenes.map((s) => ({ ...s, media: null, voice: null, trim: 0 })),
+      };
+      if (p.format === '2d') await storyboard(cfg, p, say);
+      onProject(p); task.built = true;
+    }
+    await visuals({ ...cfg, portrait: p.ratio === '9:16' }, p, say, { onScene: () => onProject(p), facts: task.facts });
+  } },
+  cover: { next: 'pack', async run(cfg, task, project, say, onProject) { project.covers = await design(cfg, project, say, task.note); task.note = ''; onProject(project); } },
+  pack: { next: '', async run(cfg, task, project, say, onProject) { project.pack = await marketing(cfg, project, say); onProject(project); } },
+};

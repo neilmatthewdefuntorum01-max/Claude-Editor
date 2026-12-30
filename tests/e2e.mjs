@@ -91,6 +91,7 @@ await ctx.route(/^https:\/\//, async (route) => {
   return route.abort();
 });
 await page.addInitScript(() => {
+  if (!localStorage.getItem('ai-office-settings')) localStorage.setItem('ai-office-settings', '{"askMe":false}'); // tuloy-tuloy; ang mga tanong ay nasa alerts.mjs
   window.phrases = ['Gawa ka ng video tungkol sa Bulkang Mayon'];
   class SR { start() { this.t = setTimeout(() => { const p = window.phrases.shift(); if (p) this.onresult({ results: [[{ transcript: p }]] }); this.onend(); }, 700); } stop() {} abort() { clearTimeout(this.t); this.onend(); } }
   window.webkitSpeechRecognition = window.SpeechRecognition = SR;
@@ -102,7 +103,7 @@ const step = (s) => console.log('ok -', s);
 
 await page.goto(base);
 await page.waitForSelector('.walker');
-assert.equal(await page.locator('.walker').count(), 5);
+assert.equal(await page.locator('.walker').count(), 6);
 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 await shot('1-opisina');
 assert.doesNotMatch(await page.evaluate(() => document.documentElement.innerHTML), /\b(ang|ng|mga|hindi|walang)\b/i, 'English lang ang app');

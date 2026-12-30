@@ -45,13 +45,7 @@ for k,id in enumerate(SK):
         E=[o for v in eyes.values() for o in v]
         for n_,v in eyes.items(): join('mood-'+n_,v)
         body=[o for o in kids(root) if o not in E and o not in top]
-        W=[o for o in body if o.matrix_world.translation.z<.26 and abs(o.matrix_world.translation.x)>.5]
-        join('body',[o for o in body if o not in W])
-        for x in (-.6,.6):
-            for y in (-.3,.3):
-                w=[o for o in W if o.matrix_world.translation.x*x>0 and o.matrix_world.translation.y*y>0]; s_=1 if x>0 else -1
-                w+=[box(x*1.19,y,.25-.01,.03,.24,.03,mat('blk','#15171b')),box(x*1.19,y,.25-.12,.03,.03,.24,mat('blk','#15171b'))]; bpy.context.view_layer.update()
-                join('wheel-%d%d'%(x>0,y>0),w,(x,y,.25))
+        join('body',body)
     wipe()
 parts_src=parts_src.replace("s=reset(200,200,40); ","").split("    cam(")[0]+"    K=mat('can','#2f9e8f',.5); W=[cyl(0,0,-.02,.13,.26,K,'Z',r2=.11),box(0,-.2,-.02,.05,.24,.05,K,.01,rot=(R(-35),0,0)),cyl(0,-.31,.09,.03,.08,K,'Z',r2=.075),box(0,.17,.0,.03,.03,.2,K,.01),box(0,.1,.17,.03,.17,.03,K,.01)]; bpy.context.view_layer.update()\n    join('arm',A); join('paddle',P); join('cup',C); join('can',W)\n"
 bpy.context.view_layer.update(); exec(parts_src); parts(); wipe(); exec(open(B+'games.py').read()); toys(); wipe()
@@ -60,7 +54,7 @@ def P(n,x,z,h=0,r=0,sc=1): return prop('Prop_'+n,x,-z,h,r,sc)
 def bx(x0,z0,x1,z1,h0,h1,m,bev=0): return box((x0+x1)/2,-(z0+z1)/2,h0,x1-x0,z1-z0,h1-h0,m,bev)
 white=mat('white','#f4f2ee'); wood=mat('wood','#c99e6c'); gap=mat('gap','#a97f52')
 # Map in metres. Keep it in step with NODES and ROOMS in docs/js/office.js and MAP in office3d/index.js
-W,D,RW,RD,Z2=14.4,24.6,4.8,3.8,5.8
+W,D,RW,RD,Z2=14.4,35.6,4.8,3.8,5.8
 ROOM={'sachi':(0,0,'#dcb765'),'nofie':(RW,0,'#7ea3da'),'cloud':(2*RW,0,'#a493d6'),'bruno':(0,Z2,'#dd9b78'),'oreo':(RW,Z2,'#e3a2b5'),'tofu':(2*RW,Z2,'#83bd97')}
 F=.06; back=[]; H=2.3
 def cobj(*e): return [o for x in e for o in ([x] if x.type=='MESH' else kids(x))]
@@ -166,8 +160,8 @@ def rock(r0,h0,r1,h1,m,j=0,n=28):
     rings=[(r0,h0),((r0*2+r1)/3,(h0*2+h1)/3),((r0+r1*2)/3,(h0+h1*2)/3),(r1,h1)] if j else [(r0,h0),(r1,h1)]
     for q,(r,h) in enumerate(rings):
         for k in range(n):
-            a=2*math.pi*k/n; e=.24 if r>5 else .8; cx,cy=math.cos(a),math.sin(a); f=1+(random.uniform(-j,j) if q else 0)
-            vs.append((W/2+math.copysign(abs(cx)**e,cx)*r*f,-D/2+math.copysign(abs(cy)**e,cy)*r*1.64*f,h+(random.uniform(-j,j)*1.5 if q else 0)))
+            a=2*math.pi*k/n; e=.14 if r>5 else .8; cx,cy=math.cos(a),math.sin(a); f=1+(random.uniform(-j,j) if q else 0)
+            vs.append((W/2+math.copysign(abs(cx)**e,cx)*r*f,-D/2+math.copysign(abs(cy)**e,cy)*r*(D/2+.65)/7.9*f,h+(random.uniform(-j,j)*1.5 if q else 0)))
         if q: fs+=[((q-1)*n+k,q*n+k,q*n+(k+1)%n,(q-1)*n+(k+1)%n) for k in range(n)]
     fs.append(tuple(range(n))); fs.append(tuple(reversed(range(len(vs)-n,len(vs)))))
     me=bpy.data.meshes.new('r'); me.from_pydata(vs,[],fs); me.materials.append(m); o=bpy.data.objects.new('r',me); S.collection.objects.link(o)
