@@ -45,7 +45,7 @@ try {
   await page.evaluate(() => document.getElementById('panel').close());
   await page.click('[data-v=video]'); for (const [t, n] of [[4.2, "card"], [8, "point"], [13, "end"]]) { const k = await seen(t, n === 'point' ? [255, 216, 74] : [238, 77, 45]); await page.locator('#screen').screenshot({ path: `${out}/aff-${n}.png` }); assert.ok(k > 0.005, `${n}: ${k}`); }
   // Berde ang nakakonekta; ang arrow ang nagpapalit ng Page
-  await page.click('[data-v=publish]'); await page.getByText('TikTok connected').waitFor(); assert.equal(await page.locator('.accounts .green').count(), 2); assert.equal(await page.locator('.accounts .green').first().evaluate((n) => getComputedStyle(n).backgroundColor), 'rgb(23, 128, 61)');
+  await page.click('[data-v=publish]'); await page.getByText('TikTok connected').waitFor(); assert.equal(await page.locator('.accounts .green').count(), 2); await page.waitForFunction(() => { const n = document.querySelector('.accounts .green'); return n && getComputedStyle(n).backgroundColor === 'rgb(23, 128, 61)'; }); // muling iginuguhit ang listahan pagdating ng sagot ng server
   await page.getByRole('button', { name: 'Change the Facebook Page' }).click(); await page.getByRole('button', { name: 'Second Page' }).click(); await page.locator('.accounts').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${out}/aff-publish.png` });
   assert.equal(await page.getByRole('button', { name: /Second Page/ }).getAttribute('aria-pressed'), 'true');
   // Si Bob ang nagpo-post sa napiling Page, kasama ang link

@@ -26,7 +26,7 @@ Tap **Team chart** to see who does what and who is working. Each card shows what
 
 Tap **POV** to walk around the office yourself. You are an eleventh robot, white with a top hat, that only you control: use the round pad (or W A S D) to walk and drag to look around. Walls and furniture stop you, and you can climb to the rooftop. Stand beside a bot and tap **Talk to** to open its panel. **See my bot** shows you from behind. The app never gives this robot any work. Walkable ground is read from the 3D model itself (`office3d/walk.js`).
 
-**Affiliate Mode.** A switch at the top of the Team chart. On: Mijo and Bob join, and new videos get motion graphics (`docs/js/motion.js`). Send Sachi your own video (up to 3 minutes) and the title, product card, good points and end card are added on top; its own sound stays. Oreo picks the sharpest, brightest frame as the thumbnail. The app can't hear speech in a video, so Tofu asks what it is about and uses your words for the caption and hashtags. Tofu then asks TikTok or Shopee, and Mijo or Bob asks for the product and posts after you approve. TikTok posts land in your TikTok inbox, where you add the TikTok Shop product yourself: TikTok has no way for apps to do it. Bob puts the Shopee link in the Facebook Page caption, with #affiliate. Off: both bots leave.
+**Affiliate Mode.** A switch at the top of the Team chart. On: Mijo and Bob join, and new videos get motion graphics (`docs/js/motion.js`). Send Sachi your own video (up to 3 minutes) and the title, product card, good points and end card are added on top; its own sound stays. Oreo picks the sharpest, brightest frame as the thumbnail. With OpenRouter connected, Bitong sends the sound (16 kHz, never the picture) to a free OpenRouter speech-to-text model, which may keep what it receives. The words go into the caption and hashtags, and you can correct them in the Publish tab, or listen again with Whisper for under $0.01 of OpenRouter credits. If there is no speech, or OpenRouter isn't connected (or in the claude.ai edition), Tofu asks what the video is about. Tofu then asks TikTok or Shopee, and Mijo or Bob asks for the product and posts after you approve. TikTok posts land in your TikTok inbox, where you add the TikTok Shop product yourself: TikTok has no way for apps to do it. Bob puts the Shopee link in the Facebook Page caption, with #affiliate. Off: both bots leave.
 
 **My videos.** The Video tab lists every finished video by title. Tap one to open it.
 
@@ -224,6 +224,7 @@ npm run test:office # the 3D office: turning, taps, and no WebGL
 node tests/places.mjs # meeting room, cafeteria, rooftop, cinema and gym
 node tests/signin.mjs # Google sign-in that returns to the app, with mock services
 node tests/pov.mjs    # walking around as the owner, and the landscape layout
+node tests/listen.mjs      # listening to your own video (OpenRouter is simulated)
 node tests/affiliate.mjs   # Affiliate Mode, your own video, the library and Facebook Pages
 node tests/play.mjs   # playing with the bots in POV, and full screen (add a, b or c for one part)
 node tests/fireworks.mjs   # the New Year show and the RC track

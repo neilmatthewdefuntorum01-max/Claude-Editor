@@ -110,6 +110,14 @@ export async function ask(cfg, { system, messages, schema, loose, ...rest }) {
   return { text, data: schema ? readJSON(text, schema, loose) : undefined, sources: [] };
 }
 
+/** Isinusulat ang sinasabi sa isang WAV (base64), gamit ang OpenRouter sign-in. Libreng model, maliban kung pinili ng user ang Whisper. */
+export async function transcribe(key, data, { paid, signal } = {}) {
+  const model = paid ? 'openai/whisper-large-v3-turbo' : (await call('openrouter', '/models?output_modalities=transcription', key, { signal })).data?.find((m) => m.id.endsWith(':free'))?.id;
+  if (!model) throw new FreeError('OpenRouter has no free listening model right now.');
+  const text = String((await call('openrouter', '/audio/transcriptions', key, { signal, body: { model, input_audio: { data, format: 'wav' } } })).text || '').replace(/\s+/g, ' ').trim();
+  return text.split(' ').length < 3 ? '' : text.slice(0, 6000); // musika o ingay lang
+}
+
 export const explain = (err) => (err instanceof FreeError || err instanceof AccountError ? err.message : claude.explain(err));
 
 /** Tinitingnan kung tinatanggap ang key; walang ginagastos na token. */

@@ -23,7 +23,7 @@ import { cleanSign, ledSign, SIGN } from './sign.js';
 import { LONGEST, langOf, scriptSaid } from './script.js';
 import { creditsText, extractTopic, langAsked, langSaid, parseCommand, readSeconds, shortCaption, wantsFacts } from './brain.js';
 import { allowClaude, HOME, ready, saveAccountFile } from './account.js';
-import { CLAUDES, explain, keyOf, modelOf, PROVIDERS, testKey } from './ai.js';
+import { CLAUDES, explain, keyOf, modelOf, PROVIDERS, testKey, transcribe } from './ai.js';
 import { MODELS } from './claude.js';
 import { audioSeconds, joinTurns, Player, toon } from './editor.js';
 import { castVoices, giveLines, keyOfLines, linesOf, madeOf, nameOf, NARRATOR, paidLines, quiet, sentencesOf, speakers, talking as inTurns, tongue, wanted } from './dialogue.js';
@@ -118,7 +118,7 @@ function chartFacts() {
   const good = (shop) => (p?.shop === shop && p.product?.name ? [p.product.name, p.product.price] : []); const plural = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;
   const chips = {
     sachi: [desk.list.length ? `${plural(desk.list.length, 'question')} waiting` : 'All clear'], nofie: [p?.sources?.length && plural(p.sources.length, 'source')], cloud: [p && !p.own && plural(n, 'scene'), LANGS[p?.lang]?.name],
-    bitong: p ? [p.music ? 'Your music' : TRACKS[p.sound?.music]?.name, !p.own && `${voiced}/${n} voiced`] : [], bruno: [p && !p.own && `${n - missingScenes().length}/${n} visuals`],
+    bitong: p ? [p.heard && `${p.heard.split(' ').length} words heard`, p.music ? 'Your music' : TRACKS[p.sound?.music]?.name, !p.own && `${voiced}/${n} voiced`] : [], bruno: [p && !p.own && `${n - missingScenes().length}/${n} visuals`],
     casper: [p && clock(p.scenes.reduce((t, s) => t + s.seconds, 0)), p?.motion && 'Motion'], cooper: [p?.proof?.researched && (p.proof.bad.length ? `${p.proof.bad.length} to check` : 'Facts OK')],
     fluppy: [p?.report?.quality && `${p.report.quality}/100`, shelf.length && plural(shelf.length, 'video')], tofu: [...(p?.pack?.hashtags.slice(0, 3) || []), p?.pack?.at && nice(p.pack.at)], mijo: good('tiktok'), bob: good('shopee'),
   };
@@ -509,12 +509,27 @@ const publisher = () => SHOPS[project?.shop]?.agent || 'tofu';
 /** Ang susunod na tanong bago mag-post: saang shop, anong produkto, at saka ang pag-apruba. */
 function askPost(ask = raise) {
   for (const type of ['about', 'shop', 'product', 'publish']) desk.resolve(type);
-  if (project.own && project.about === undefined) return ask({ agent: 'tofu', type: 'about', tone: 'yellow' });
+  if (project.own && project.about === undefined && !project.heard) return ask({ agent: 'tofu', type: 'about', tone: 'yellow' });
   if (settings.affiliate && !project.shop) return ask({ agent: 'tofu', type: 'shop', tone: 'yellow' });
   if (SHOPS[project.shop]) { if (!project.product?.name) return ask({ agent: publisher(), type: 'product', tone: 'yellow' }); project.pack ||= ownPack(project); }
   return project.pack ? ask({ agent: publisher(), type: 'publish', tone: 'green', approved: false, due: false }) : '';
 }
-/** Hindi naririnig ng app ang laman ng video, kaya ang user ang nagsasabi kung tungkol saan ito. */
+/** Pinakikinggan ni Bitong ang sariling video. Nasa project.heard ang mga salita; '' kung walang narinig, at walang laman kapag pumalya. */
+const earKey = () => !HOME && settings.freeKeys.openrouter;
+async function listenTo(paid) {
+  const file = project.scenes[0]?.media?.blob; let heard = '';
+  await work('', logged('sound', async () => {
+    say('bitong', 'Listening to what your video says…', 'work');
+    if (file.size > 3e8) { say('bitong', 'That file is too big for me to listen to on this phone.', 'warn'); return; }
+    const wav = (await joinTurns([file], 16000).catch(() => null))?.blob; const loud = wav && new Int16Array(await wav.slice(44).arrayBuffer()).some((v) => Math.abs(v) > 600);
+    if (loud) heard = await transcribe(earKey(), await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = () => no(r.error); r.readAsDataURL(wav); }), { paid, signal: job.signal });
+    if (heard || !project.heard) project.heard = heard; save();
+    say('bitong', heard ? `I wrote down what your video says: “${shortCaption(heard, 20)}” You can correct it in the Publish tab.` : 'I heard no words in that video.');
+  }));
+  return Boolean(heard);
+}
+const listenThen = async (paid) => { if (await listenTo(paid)) await makePack(); else renderPack(); return ''; };
+/** Kapag walang narinig na salita, ang user ang nagsasabi kung tungkol saan ang video. */
 async function tellAbout(text) {
   project.about = text.slice(0, 600); desk.resolve('about'); save(); if (settings.affiliate) { askPost(); if (desk.find('shop')) panel.open('tofu'); return ''; }
   if (project.about) await makePack(); return '';
@@ -566,7 +581,9 @@ async function takeVideo(file, words = '') {
   if (words) project.about = words;
   await work('', logged('cover', async () => { say('oreo', 'Looking for the best frame…', 'work'); const best = await bestFrame(file, seconds); if (best) Object.assign(project, { frame: best.blob, cover: { scene: 0, headline: title } }); say('oreo', best ? `The sharpest, brightest frame is at ${clock(best.at)}. It is the thumbnail now.` : "I couldn't read the frames on this phone, so there is no thumbnail yet."); }));
   if (settings.affiliate) await work('', logged('edit', async () => { say('casper', 'Adding motion graphics…', 'work'); project.motion = true; await player.setProject(project); }));
+  if (earKey()) await listenTo();
   await changed(); show('video');
+  if (project.heard || (project.about && !settings.affiliate)) { await makePack(); return ''; }
   if (!settings.affiliate) { say('sachi', `Got “${title}”. It is in the Video tab. Turn on Affiliate Mode in the Team chart if you want motion graphics on it.`); return askPost(); }
   say('casper', `The motion graphics are on “${title}”. Play it in the Video tab.`); return askPost();
 }
@@ -680,8 +697,8 @@ const VIEWS = {
       ask: !ready ? 'Should I check the price? That is free.' : n ? `Should I make the voice${many ? 's' : ''}? It uses about ${price.credits} of your ElevenLabs credits.` : 'The voices are already paid for. Should I add them?',
       body: el('ol', { className: 'rows' }, ...who.map((w) => el('li', { className: 'line' }, el('span', { textContent: nameOf(w) }), el('span', { className: 'flag', textContent: voiceName(w === NARRATOR ? settings.elevenVoice : project.voices?.[w]) || 'Not chosen' })))),
       buttons: [[!ready ? 'Check the price' : n ? `Make the voice${many ? 's' : ''}` : 'Add the voices', run, 'main'], ['Change the voices', () => { panel.close(); show('video'); $('eleven').scrollIntoView({ block: 'center' }); }], later] }; },
-  about: () => ({ need: `“${project.title}” is your own video, and I can't hear what it says.`, ask: 'What is this video about?', body: el('p', { className: 'hint', textContent: 'One or two sentences are enough. I use your words for the caption and the hashtags.' }), reply: 'Example: How I clean my white shoes in five minutes',
-    buttons: [['Write the caption', answer((t) => tellAbout(t)), 'reply'], ['Skip', answer(() => tellAbout(''))]] }),
+  about: () => ({ need: `“${project.title}” is your own video, and I ${project.heard === '' ? 'heard no words in it' : "don't know yet what it says"}.`, ask: 'What is this video about?', body: el('p', { className: 'hint', textContent: `One or two sentences are enough. I use your words for the caption and the hashtags.${HOME || earKey() ? '' : ' Connect OpenRouter in the Connect tab (free), and Bitong will listen to your next video for you.'}` }), reply: 'Example: How I clean my white shoes in five minutes',
+    buttons: [['Write the caption', answer((t) => tellAbout(t)), 'reply'], ...(earKey() && project.heard === undefined ? [['Listen to the video', answer(() => listenThen())]] : []), ['Skip', answer(() => tellAbout(''))]] }),
   shop: () => ({ need: `“${project.title}” is an affiliate video.`, ask: 'Is this post for TikTok or Shopee?', body: el('p', { className: 'hint', textContent: 'TikTok goes to Mijo. Shopee goes to Bob, who posts on your Facebook Page.' }),
     buttons: [['TikTok', answer(() => chooseShop('tiktok')), 'main'], ['Shopee', answer(() => chooseShop('shopee')), 'main'], ['No product this time', answer(() => chooseShop('none'))]] }),
   product: (a) => ({ need: project.shop === 'tiktok' ? 'I handle the TikTok Shop post.' : 'I handle the Shopee post on Facebook.', ask: 'Which product is in this video?', body: productForm(a),
@@ -1236,18 +1253,25 @@ function renderReport() {
     ...(r.tips.length ? [el('h3', { textContent: 'Next time' }), el('ul', {}, ...r.tips.map((t) => el('li', { textContent: t })))] : []),
     el('p', { className: 'hint', textContent: `Counted on this phone on ${nice(r.at)}. Views and likes are not connected, so they are not shown.` }), el('button', { className: 'btn alt wide', textContent: 'Count again', onclick: () => redo2('report', '') }));
 }
+/** Ang narinig sa sariling video: naitatama, at napapakinggan ulit. */
+function heardBox() {
+  if (!project?.own || (!earKey() && !project.heard)) return [];
+  return [el('h3', { textContent: 'What your video says' }),
+    ...(project.heard ? [el('textarea', { rows: 5, value: project.heard, maxLength: 6000, ariaLabel: 'What your video says', onchange: (e) => { project.heard = e.target.value.trim(); save(); } }), el('p', { className: 'hint', textContent: 'OpenRouter wrote this down from the sound. Correct any wrong words, then tap Make a new one for a new caption.' })] : []),
+    ...(earKey() ? [el('button', { className: 'btn alt wide', textContent: project.heard ? 'Listen again with Whisper (under $0.01 of OpenRouter credits)' : 'Listen to the video (free)', onclick: () => listenThen(Boolean(project.heard)) })] : [])];
+}
 function renderPack() {
   renderPost(); renderReport();
   const any = Boolean(project?.scenes.length);
   const p = project?.pack;
   if (!any || !p) {
-    $('pack').replaceChildren(any ? el('button', { className: 'btn wide', textContent: 'Make a publishing pack', onclick: makePack }) : el('p', { className: 'hint', textContent: "Oreo, Tofu and Fluppy will make the thumbnail, captions and report once there's a video." }));
+    $('pack').replaceChildren(any ? el('button', { className: 'btn wide', textContent: 'Make a publishing pack', onclick: makePack }) : el('p', { className: 'hint', textContent: "Oreo, Tofu and Fluppy will make the thumbnail, captions and report once there's a video." }), ...heardBox());
     return;
   }
   const row = (text) => el('div', { className: 'copy' }, el('p', { textContent: text }), el('button', { className: 'btn alt', textContent: 'Copy', onclick: () => copy(text) }));
   const credits = creditsText(project, MODELS_3D);
   $('pack').replaceChildren(
-    el('h3', { textContent: 'Title' }), ...p.titles.map(row),
+    ...heardBox(), el('h3', { textContent: 'Title' }), ...p.titles.map(row),
     el('h3', { textContent: 'Description and hashtags' }), row([p.description, productText(project), p.hashtags.join(' ')].filter(Boolean).join('\n\n')),
     ...(credits ? [el('h3', { textContent: 'Credits (include in the description)' }), row(credits)] : []),
     el('h3', { textContent: "Tofu's tip" }), el('p', { textContent: p.tip }),

@@ -1,5 +1,5 @@
 // Affiliate videos: the shops, and the motion graphics drawn on top of the video, so they are in the exported file too.
-import { tagsOf } from './brain.js';
+import { shortCaption, tagsOf } from './brain.js';
 export const SHOPS = {
   tiktok: { name: 'TikTok Shop', agent: 'mijo', app: 'tiktok', color: '#fe2c55', cta: 'Tap the product link', sites: /(^|\.)tiktok\.com$/, tags: ['#TikTokShop', '#affiliate'] },
   shopee: { name: 'Shopee', agent: 'bob', app: 'facebook', color: '#ee4d2d', cta: 'Link in the caption', sites: /(^|\.)(shopee\.[a-z]{2,3}(\.[a-z]{2})?|shp\.ee)$/, tags: ['#Shopee', '#affiliate'] },
@@ -14,7 +14,7 @@ export function productText({ shop, product }) {
   return [`${product.name}${product.price ? ` · ${product.price}` : ''}`, product.link, SHOPS[shop].tags.join(' ')].filter(Boolean).join('\n');
 }
 /** A first caption for a video the user filmed. */
-export const ownPack = ({ title, about }) => ({ titles: [title], description: about || title, hashtags: tagsOf(`${title} ${about || ''}`), tip: 'Reply to the first questions about the product.', when: '' });
+export const ownPack = ({ title, about, heard }) => ({ titles: [title], description: about || shortCaption(heard || '', 25) || title, hashtags: tagsOf(`${title} ${about || ''} ${heard || ''}`), tip: 'Reply to the first questions about the product.', when: '' });
 
 /** What moves on screen and when. Only the title and what the user typed about the product, never an invented claim. */
 export function beats(total, { title, product, shop } = {}) {
