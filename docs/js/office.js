@@ -77,7 +77,7 @@ export function breakPlan(free, random = Math.random, taken = '', full = '') {
 }
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-/** The owner's best scores, kept on this phone. */
+/** The owner's best scores, kept on this device. */
 function best(spot, score) {
   try { const all = JSON.parse(localStorage.getItem('office-best') || '{}'); if (score === undefined) return all[spot] || 0; localStorage.setItem('office-best', JSON.stringify({ ...all, [spot]: score })); } catch { /* no storage: only this round counts */ }
   return 0;

@@ -245,6 +245,21 @@ main{max-width:none;margin:0 0 0 var(--rail);height:100%}
 .no-rail{--rail:0px}.no-rail .tabs{display:none}.no-rail .rail{left:0;background:rgba(0,0,0,.7)}.no-rail .view:not(#v-office){padding-left:max(40px,calc((100% - 860px)/2))}.no-rail .top{box-shadow:-24px 0 var(--ink)}.no-rail .rail svg{transform:scaleX(-1)}
 }
 
+/* PC or laptop: the dashboard in the sidebar, the activity beside the office. The same condition is in js/pc.js. */
+.pc-nav,.activity{display:none}
+@media (orientation:landscape) and (min-width:1000px) and (min-height:500px) and (hover:hover) and (pointer:fine){
+:root:not(.no-rail){--rail:232px}
+.tabs{display:flex;flex-direction:column;align-items:stretch;padding:16px 10px;overflow-y:auto;gap:2px}.tabs button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;height:40px;padding:0 12px;border-radius:10px;font-size:15px;cursor:pointer}.tabs button:hover{background:#222;color:#fff}.tabs [aria-current]{background:#2b2b2b;box-shadow:inset 3px 0 #fff}
+.tabs>:is([data-v=video],[data-v=publish],[data-v=connect]){display:none}.badge{position:static;margin-left:auto}
+.pc-nav{display:flex;flex-direction:column;gap:2px;margin-top:10px;padding-top:12px;border-top:1px solid #2b2b2b}.pc-nav small{padding:0 12px 4px;font-size:13px}.pc-nav button[hidden]{display:none}.pc-nav .install{margin-top:10px;border:1.5px solid #6b6b6b;color:#fff;justify-content:center}
+.view:not(#v-office){padding-inline:max(24px,calc((100% - 1240px)/2))}.no-rail .view:not(#v-office){padding-left:max(40px,calc((100% - 1240px)/2))}:is(#v-publish,#v-connect):not([hidden]){padding-inline:max(24px,calc((100% - 860px)/2))}
+.board-body:has(>.mate){grid-template-columns:repeat(auto-fill,minmax(380px,1fr));align-items:start}.board-body>:not(.mate){grid-column:1/-1}.tiles{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}.tile:hover{border-color:#111}
+.kanban{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(250px,1fr);gap:12px;overflow-x:auto;padding-bottom:12px;align-items:start}.kanban>section{display:grid;gap:10px;padding:12px;border-radius:16px;background:#e9ecf2;align-content:start}.kanban h3{display:flex;justify-content:space-between;align-items:center;margin:0;font-size:15px}.kanban>section>*{min-width:0}.kanban>section:not(:last-child) summary .flag{display:none}
+#v-office:not(:has(.small)):not(:has(.charted)):not(:has(.playing)){grid-template-columns:minmax(0,1fr) 300px}#v-office:not(:has(.small)):not(:has(.charted)):not(:has(.playing)) .activity{display:block}
+.activity{grid-area:1/2/3/3;min-height:0;overflow-y:auto;padding:14px 16px 20px;border-left:1px solid #2b2b2b;background:#111;color:#fff}.activity h2{margin:0 0 8px;font-size:19px}.activity h3{margin:18px 0 6px;font-size:15px}.activity p{margin:4px 0;color:#c4c4c4;font-size:14px}.activity p.bad{color:#ff9d94}.activity .btn{width:100%;background:#fff;color:#111}.activity .far small{color:#c4c4c4}.activity .far progress{accent-color:#fff}
+.mate-row{display:grid;grid-template-columns:10px auto minmax(0,1fr);gap:10px;align-items:center;width:100%;min-height:38px;padding:0 8px;border:0;border-radius:9px;background:none;color:inherit;text-align:left;cursor:pointer}.mate-row:hover{background:#262626}.mate-row i{width:10px;height:10px;border-radius:50%;background:#6b6b6b}.mate-row i.work{background:#4cd07d}.mate-row i.wait{background:#ffc93a}.mate-row i.bad{background:#ff5a4d}.mate-row small{text-align:right;color:#c4c4c4;font-size:13px;overflow-wrap:anywhere}
+}
+
 /* LED billboard */
 .sign header{display:flex;align-items:center;justify-content:space-between}.sign h2{margin:0}#sign-look canvas{display:block;width:100%;border-radius:12px;margin-top:12px;border:5px solid #14161c}.sign textarea{width:100%;font:inherit;resize:none}
 #sign-colors,#sign-moves,.sign-acts{display:flex;gap:10px;margin-top:12px}#sign-colors button{width:44px;height:44px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px #8a93a3;cursor:pointer}#sign-colors button[aria-pressed=true]{box-shadow:0 0 0 4px #111}

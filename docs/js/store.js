@@ -47,3 +47,7 @@ export const saveRecord = (d) => run('readwrite', (s) => s.put(d, 'studio'));
 // The user's own GLB for the animation: { name, blob }.
 export const loadModelFile = () => run('readonly', (s) => s.get('glb'));
 export const saveModelFile = (m) => run('readwrite', (s) => s.put(m, 'glb'));
+
+// PC: the folder the user chose for the files.
+export const loadFolder = () => run('readonly', (s) => s.get('folder'));
+export const saveFolder = (h) => run('readwrite', (s) => s.put(h, 'folder'));

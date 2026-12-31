@@ -7,7 +7,7 @@ const ERRORS = {
   'not-allowed': HOME ? "Voice isn't available here. If you're in the Claude app, open this page in Chrome, or type instead." : window.AndroidOffice ? "The microphone isn't allowed. Open phone Settings, Apps, AI Office, Permissions, and allow Microphone." : "The microphone isn't allowed. Open your browser's site settings and allow Microphone.",
   'no-recognizer': 'This phone has no speech recognition. Install or enable the Google app, or type instead.',
   'recognizer-permission': "The phone's speech service isn't allowed to use the microphone. Allow Microphone for the Google app in phone Settings, Apps.",
-  'service-not-allowed': 'Speech recognition is off on this phone. On iPhone: Settings, General, Keyboard, Enable Dictation.',
+  'service-not-allowed': 'Speech recognition is off on this device. On iPhone: Settings, General, Keyboard, Enable Dictation.',
   'audio-capture': 'No microphone found.',
   network: 'Listening needs the internet. Check your connection.',
   'language-not-supported': "This phone doesn't support that language. Change it in Settings.",

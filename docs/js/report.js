@@ -1,4 +1,4 @@
-// Fluppy's report. Every number is counted from the video and the work record on this phone. Views and likes are not connected, so they are never shown.
+// Fluppy's report. Every number is counted from the video and the work record on this device. Views and likes are not connected, so they are never shown.
 import { checkFacts, CRITERIA } from './quality.js';
 
 const mean = (l) => (l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length) : null);

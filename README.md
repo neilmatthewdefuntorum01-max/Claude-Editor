@@ -60,6 +60,14 @@ The app is made for a phone held sideways: the Android app stays in landscape, a
 
 A robot that needs you shows a “!”: yellow for a question, green for work ready to approve, red for a problem. Tap it to approve, reply, or reject. The team waits for your answer, then continues, even if you closed the app in between. Sachi's “!” lists everyone's. You can also answer by typing or saying “approve”, or send any robot its own instruction from its panel.
 
+### On a PC or laptop
+
+Open the same website on a computer (1000 pixels or wider, with a mouse). The whole dashboard stands in the sidebar, the 3D office is in the middle, and **Office activity** on the right shows what every employee is really doing. The task manager has a column for each stage. Phones and tablets keep their own layout.
+
+- **Install:** in Chrome or Edge, tap **Install on this PC**. AI Office then has its own icon and window, and updates itself.
+- **Your folder:** in the File manager, **Save to a folder on this PC** puts each video in its own folder with Research, Scripts, Voiceovers, Images, Thumbnails, Video project, Final exports and Publishing queue. You choose the folder once, and the app can write nowhere else. New exports are saved there too while the browser still allows it. Other browsers save a ZIP.
+- Videos and settings stay on the device where you made them; a PC and a phone don't share them.
+
 ### The production board
 
 The **Board** tab is where you run the team. Everything on it is counted from real work and kept on the phone.
@@ -245,6 +253,7 @@ npm test           # logic and server
 npm run test:e2e   # full flow in a browser (needs playwright and ffmpeg)
 npm run test:native # the parts only the Android app uses
 node tests/snap.mjs  # finger snap, with a fake microphone
+node tests/pc.mjs    # the PC layout and its folder
 npm run test:office # the 3D office: turning, taps, and no WebGL
 node tests/places.mjs # meeting room, cafeteria, rooftop, cinema and gym
 node tests/signin.mjs # Google sign-in that returns to the app, with mock services

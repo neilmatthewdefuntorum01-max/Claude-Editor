@@ -38,6 +38,7 @@ import { ACCOUNTS, api, ConnectError, newKey, postLater, postVideo } from './con
 import { clearLog, logLine, readLog, setGrafana } from './log.js';
 import { MODELS as CLAUDE_MODELS } from './claude.js';
 import { filesOf, safe, zip } from './files.js';
+import { activity, canFolder, folder, pickFolder, sidebar, wide, writeAll } from './pc.js';
 import { dropVideo, listVideos, loadFinal, saveFinal, loadModelFile, loadProject, loadVideo, loadRecord, loadSettings, saveModelFile, saveProject, saveRecord, saveSettings, saveVideo } from './store.js';
 import { countSnaps, listenForSnaps } from './snap.js';
 import * as voice from './voice.js';
@@ -61,8 +62,8 @@ let recording = null;
 
 /* Ang tala ng production: gawain, bersyon at mga itinuro ng user. */
 let recordTimer; let record; let recordFull = false;
-const keepRecord = () => { clearTimeout(recordTimer); recordTimer = 0; saveRecord(record).catch(() => { if (!recordFull) toast('The work record could not be saved on this phone.'); recordFull = true; }); };
-const studio = new Studio({ ready: false, save: (d) => { record = d; clearTimeout(recordTimer); recordTimer = setTimeout(keepRecord, 300); }, onChange: () => board.render() });
+const keepRecord = () => { clearTimeout(recordTimer); recordTimer = 0; saveRecord(record).catch(() => { if (!recordFull) toast('The work record could not be saved on this device.'); recordFull = true; }); };
+const studio = new Studio({ ready: false, save: (d) => { record = d; clearTimeout(recordTimer); recordTimer = setTimeout(keepRecord, 300); }, onChange: () => { board.render(); showActivity(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && recordTimer) keepRecord(); });
 const booted = loadRecord().catch(() => null).then((d) => studio.load(d));
 const cfg = () => ({ ...settings, signal: job?.signal, portrait: (project?.ratio || '9:16') === '9:16', guide: (id) => studio.guide(id), past: studio.know.filter((k) => k.type === 'project').slice(-4).map((k) => k.text).join(' ') });
@@ -225,6 +226,7 @@ function show(view, tab = false) {
   if (view !== 'video') pause();
   if (view !== 'media') setPick(-1);
   if (view === 'board') board.render(); else board.clear();
+  markPage();
   return view === 'publish' && !HOME ? loadAccounts() : null;
 }
 document.querySelector('.tabs').onclick = (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === 'media') gallery.open ? gallery.close() : openGallery(); else if (v) { gallery.close(); show(v, true); } };
@@ -457,7 +459,7 @@ const needing = (alert) => `${AGENTS[alert.agent].name}: ${panel.view(alert).ask
 function showAlerts() {
   const n = desk.list.length;
   office.alerts(Object.fromEntries(crew().map((id) => [id, { tone: desk.tone(id), count: desk.of(id).length }])));
-  board.render(); chartFacts();
+  board.render(); showActivity(); chartFacts();
   office.todo(desk.list.slice(0, 5).map((a) => `${AGENTS[a.agent].name}: ${panel.view(a).need}`));
   $('office-badge').hidden = !n; $('office-badge').textContent = n; $('office-badge').setAttribute('aria-label', `${n} pending`);
   if (panel.box.open) panel.render();
@@ -587,7 +589,7 @@ async function listenTo(paid) {
   const file = project.scenes[0]?.media?.blob; let heard = ''; let said = [];
   await work('', logged('sound', async () => {
     say('bitong', 'Listening to what your video says…', 'work');
-    if (file.size > 3e8) { say('bitong', 'That file is too big for me to listen to on this phone.', 'warn'); return; }
+    if (file.size > 3e8) { say('bitong', 'That file is too big for me to listen to on this device.', 'warn'); return; }
     const sound = await soundOf(file);
     if (sound) {
       const { wav, quiet, seconds } = sound; const b64 = (b) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = () => no(r.error); r.readAsDataURL(b); }); const parts = [];
@@ -611,7 +613,7 @@ async function tidied(p, heard, said, signal) {
 let hears = null; // the video being listened to in the background: { id, stop }
 const hearing = () => Boolean(hears && hears.id === project?.id);
 const earNote = (text) => { $('subs-note').textContent = text; };
-/** Every video of the user's own is written down without being asked: with OpenRouter when it is signed in, else on this phone. wanted: they asked for the subtitles now. */
+/** Every video of the user's own is written down without being asked: with OpenRouter when it is signed in, else on this device. wanted: they asked for the subtitles now. */
 async function autoHear(wanted) {
   const p = project; if (!p?.own || p.said?.length || (p.heard !== undefined && !wanted) || hears || job) return;
   if (earKey()) { await listenTo(); if (p.heard !== undefined) return; }
@@ -686,14 +688,14 @@ async function takeVideo(file, words = '') {
   if (job) { toast('The team is still working. Tap Stop to cancel.'); return ''; }
   if (desk.task) return no(`We're still making “${desk.task.topic}”. Finish it or cancel it first, then send your video again.`);
   const title = words || file.name.replace(/\.[^.]*$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 60) || 'My video'; bubble('me', `My video: ${title}`);
-  const size = await videoSize(file); if (!size) return no("I couldn't open that video on this phone. Try an MP4.");
+  const size = await videoSize(file); if (!size) return no("I couldn't open that video on this device. Try an MP4.");
   if (size.seconds > LONG) return no(`That video is ${Math.round(size.seconds / 60)} minutes long. I can take up to 3 minutes.`);
   await putAway(); const { w, h, seconds } = size;
   project = Object.assign(blankProject(title), { ratio: w > h * 1.2 ? '16:9' : h > w * 1.2 ? '9:16' : '1:1', own: true });
   const media = { id: `own-${crypto.randomUUID()}`, kind: 'video', title: file.name, author: '', license: 'Own upload', link: '', source: 'Phone', blob: file, sound: true };
   for (let at = 0; seconds - at > 0.2; at += 60) project.scenes.push({ ...blankScene(), media, trim: at, seconds: Math.round(Math.min(60, seconds - at) * 10) / 10 });
   if (words) project.about = words;
-  await work('', logged('cover', async () => { say('oreo', 'Looking for the best frame…', 'work'); const best = await bestFrame(file, seconds); if (best) Object.assign(project, { frame: best.blob, cover: { scene: 0, headline: title } }); say('oreo', best ? `The sharpest, brightest frame is at ${clock(best.at)}. It is the thumbnail now.` : "I couldn't read the frames on this phone, so there is no thumbnail yet."); }));
+  await work('', logged('cover', async () => { say('oreo', 'Looking for the best frame…', 'work'); const best = await bestFrame(file, seconds); if (best) Object.assign(project, { frame: best.blob, cover: { scene: 0, headline: title } }); say('oreo', best ? `The sharpest, brightest frame is at ${clock(best.at)}. It is the thumbnail now.` : "I couldn't read the frames on this device, so there is no thumbnail yet."); }));
   await work('', logged('edit', async () => { say('casper', 'Listening for the beat…', 'work'); Object.assign(project, { motion: true, subs: true, sound: { music: '', sfx: true, volume: project.musicVolume } }); await findBeat(); await player.setProject(project);
     say('casper', `The motion graphics are on “${title}”, ${project.beat?.steady ? `on the beat of its music (about ${project.beat.bpm} beats a minute)` : project.beat?.at.length ? 'timed to its own sound' : 'at even times, because I found no sound to follow'}.`); }));
   await autoHear(); await changed(); show('video');
@@ -781,7 +783,7 @@ $('own-model').onchange = async (e) => {
   const mb = Math.round(f.size / 1e6);
   if (f.size > 500e6) return no(`That file is ${mb} MB. I can take up to 500 MB. Pick a smaller GLB.`);
   if (await f.slice(0, 4).text() !== 'glTF') return no(`“${f.name}” is not a GLB file. The name should end in .glb.`);
-  if (mb > 40) { const r = `Opening “${f.name}” (${mb} MB). A big file can take a few minutes. If the app closes, this phone doesn't have enough memory for it.`; bubble('bruno', r); toast(r); }
+  if (mb > 40) { const r = `Opening “${f.name}” (${mb} MB). A big file can take a few minutes. If the app closes, this device doesn't have enough memory for it.`; bubble('bruno', r); toast(r); }
   const old = await loadModelFile().catch(() => null); const file = { name: f.name, blob: f };
   try { await player.tryModel(ownModel(file)); await saveModelFile(file); } catch (err) { ownModel(old); if (/Quota|NotReadable|RangeError/.test(err?.name)) return no(`This phone doesn't have enough free memory or storage for “${f.name}” (${mb} MB). Free some space, or use a smaller GLB.`); return no(`I couldn't open “${f.name}” (${err.message}). Export it again as a plain GLB, without Draco or Meshopt compression.`); }
   bubble('me', f.name); if (desk.task?.waiting && desk.find('model')) { desk.task.glb = 'mine'; goOn('video'); return; }
@@ -841,7 +843,7 @@ const VIEWS = {
     buttons: [['Write the caption', answer((t) => tellAbout(t)), 'reply'], ...(earKey() && project.heard === undefined ? [['Listen to the video', answer(() => listenThen())]] : []), ['Skip', answer(() => tellAbout(''))]] }),
   shop: () => ({ need: `“${project.title}” is an affiliate video.`, ask: 'Is this post for TikTok or Shopee?', body: el('p', { className: 'hint', textContent: 'TikTok goes to Mijo. Shopee goes to Bob, who posts on your Facebook Page.' }),
     buttons: [['TikTok', answer(() => chooseShop('tiktok')), 'main'], ['Shopee', answer(() => chooseShop('shopee')), 'main'], ['No product this time', answer(() => chooseShop('none'))]] }),
-  ear: () => ({ need: 'I can write the subtitles of all your videos by myself, on this phone. It is free and needs no account.', ask: `May I download my listening tools once, about ${HEAR_MB} MB?`, body: el('p', { className: 'hint', textContent: 'Use Wi-Fi if your mobile data is limited. After that, every video you send gets its words by itself. A one-minute video can take a few minutes, and you can keep working.' }),
+  ear: () => ({ need: 'I can write the subtitles of all your videos by myself, on this device. It is free and needs no account.', ask: `May I download my listening tools once, about ${HEAR_MB} MB?`, body: el('p', { className: 'hint', textContent: 'Use Wi-Fi if your mobile data is limited. After that, every video you send gets its words by itself. A one-minute video can take a few minutes, and you can keep working.' }),
     buttons: [['Download', answer(() => { desk.resolve('ear'); settings.earLater = false; saveSettings(settings); tryAgain(); hearHere(project); panel.close(); return onward(); }), 'main'], ['Not now', answer(() => { desk.resolve('ear'); settings.earLater = true; saveSettings(settings); toast('Okay. Turn Subtitles on in the Video tab when you want them.'); panel.close(); return onward(); })]] }),
   photo: () => ({ need: `“${project.title}” has its motion graphics${project.beat?.steady ? ', on the beat of its music' : ''}. Now I need the product.`, ask: 'Can you send me a picture of the product?', body: el('p', { className: 'hint', textContent: keyOf(cfg()) && settings.ai !== 'groq' ? 'I read the name, the price and the good points printed on it, and I put the picture in the video. You check everything before I add it. The picture goes to the AI you connected.' : 'I put the picture in the video. No AI that can see pictures is connected, so you type the name and the price.' }),
     buttons: [['Send a picture', () => $('own-photo').click(), 'main'], ['Type it instead', answer(() => { Object.assign(project, { photo: null, wants: true }); return onward(); })], ['No product', answer(() => chooseShop('none'))]] }),
@@ -926,12 +928,24 @@ const board = new Board($('v-board'), studio, {
     models: (id) => { const now = settings.crewModels[settings.ai]?.[id] || ''; return !keyOf(settings) || HOME ? null : settings.ai === 'openrouter' ? { now, list: brainList(now) } : settings.ai === 'claude' ? { now, list: CLAUDE_MODELS.map(([value, textContent]) => el('option', { value, textContent })) } : null; },
     setModel: (id, v) => { const mine = (settings.crewModels[settings.ai] ||= {}); if (v) mine[id] = v; else delete mine[id]; saveSettings(settings); toast(`${AGENTS[id].name} now thinks with ${v ? v.split('/').pop().replace(':free', '') : "the team's model"}.${/claude|anthropic/.test(v) ? ' It uses your credits.' : ''}`); },
     files: async (id) => { const here = id === project?.shelf; const p = here ? project : await loadVideo(id); const c = here && p.cover && player.project === p ? await new Promise((ok) => player.cover(p.cover).toBlob(ok, 'image/jpeg', 0.92)) : null; return p ? filesOf(p, { cover: c, final: await loadFinal(id).catch(() => null) }) : []; },
-    save: (blob, name) => saveOut(blob, name),
+    save: (blob, name) => saveOut(blob, name), wide: () => wide.matches, shown: () => markPage(), get toFolder() { return !HOME && canFolder() ? toFolder : null; },
     saveAll: async (id, list) => { toast('Packing the files…'); await saveOut(await zip(list), `${safe(shelf.find((v) => v.shelf === id)?.title || 'video')}.zip`); },
     loadTube: async () => { if (!settings.officeKey) { toast('Connect YouTube in the Connect tab first.'); return show('connect'); } toast('Asking YouTube…'); try { settings.tube = { at: Date.now(), videos: await api(settings.officeKey, '/youtube/stats') }; saveSettings(settings); board.render(); } catch (e) { if (!(e instanceof ConnectError)) throw e; toast(e.message); } return null; },
   },
 });
 desk.onChange = showAlerts;
+/* The wide layout for a PC. */
+const markPage = sidebar(document.querySelector('.tabs'), { start: () => board.office.start(), show: (v, tab) => { gallery.close(); return show(v, tab); }, board: (tab) => { gallery.close(); show('board'); board.go(tab); }, provider: () => { gallery.close(); return board.office.provider(); }, page: () => { const v = [...document.querySelectorAll('.view')].find((s) => !s.hidden)?.id.slice(2); return v === 'board' ? `board:${board.tab}` : v; } });
+const showActivity = () => activity($('activity'), { studio, crew, waiting: () => desk.list.length, bar: (id) => board.bar(id), job: () => board.office.job(), approve: () => { show('board'); board.go('approve'); }, open: (id) => panel.open(id) });
+wide.addEventListener('change', () => { showActivity(); board.render(); });
+/** Puts a video's files in the user's own folder. On its own only when the browser already allows it. */
+async function toFolder(id, list, ask = true) {
+  try {
+    const root = await folder({ ask }); if (!root) { if (ask) toast('The folder was not allowed, so nothing was saved.'); return; }
+    let name; try { name = await writeAll(root, { title: shelf.find((v) => v.shelf === id)?.title || 'video', shelf: id }, list); } catch (e) { if (!ask || e.name !== 'NotFoundError') throw e; name = await writeAll(await pickFolder(), { title: shelf.find((v) => v.shelf === id)?.title || 'video', shelf: id }, list); } // the folder was moved or deleted
+    toast(`Saved in your folder, inside ${name}.`);
+  } catch (e) { if (e.name !== 'AbortError') toast(`The files could not be saved in the folder. ${e.message}`); }
+}
 /** Kapag oras na ng post, tinatawag ni Tofu ang user. */
 function checkTime() {
   const a = desk.find('publish'); const at = project?.pack?.at;
@@ -1345,14 +1359,14 @@ $('fill').onclick = async () => { await work('', logged('media', () => visuals(c
 
 $('export').onclick = async () => {
   if (hearing() && project.subs) { toast('Bitong is still writing the subtitles. Export when they are ready, or turn Subtitles off.'); return; }
-  hears?.stop.abort(); // the export needs the whole phone
+  hears?.stop.abort(); // the export needs the whole device
   if (recording) return toast('Finish the recording first.');
   pause();
   const blob = await work('Casper: Exporting the video. Please stay on this screen.', logged('export', () => player.export((p) => { $('busy-bar').value = p; }, job.signal)));
   await refresh(); autoHear();
   if (!blob) { toast("The export didn't finish. See Sachi's message in the Office."); return; }
   finished = { blob, name: `${project.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 50) || 'video'}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}` };
-  if (project.shelf) saveFinal(project.shelf, { ...finished, at: Date.now() }).catch(() => toast('The phone is full, so the file manager could not keep this export. Save it now.'));
+  if (project.shelf) saveFinal(project.shelf, { ...finished, at: Date.now() }).catch(() => toast('This device is full, so the file manager could not keep this export. Save it now.')).then(() => (board.office.toFolder && board.office.files(project.shelf).then((l) => toFolder(project.shelf, l, false))));
   $('export-note').replaceChildren(`Ready: ${finished.name} (${(blob.size / 1e6).toFixed(1)} MB) `, el('button', { id: 'save-file', className: 'btn wide', textContent: 'Save or share', onclick: saveFile }));
   $('save-file').scrollIntoView({ block: 'center' });
   renderPost();
@@ -1419,14 +1433,14 @@ function renderReport() {
   const r = project?.report; $('report').hidden = !r; if (!r) return;
   $('report').replaceChildren(el('h3', { textContent: "Fluppy's report" }), el('dl', { className: 'pairs' }, ...reportRows(r, project.posts).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: String(v) })])),
     ...(r.tips.length ? [el('h3', { textContent: 'Next time' }), el('ul', {}, ...r.tips.map((t) => el('li', { textContent: t })))] : []),
-    el('p', { className: 'hint', textContent: `Counted on this phone on ${nice(r.at)}. Views and likes are not connected, so they are not shown.` }), el('button', { className: 'btn alt wide', textContent: 'Count again', onclick: () => redo2('report', '') }));
+    el('p', { className: 'hint', textContent: `Counted on this device on ${nice(r.at)}. Views and likes are not connected, so they are not shown.` }), el('button', { className: 'btn alt wide', textContent: 'Count again', onclick: () => redo2('report', '') }));
 }
 /** Ang narinig sa sariling video: naitatama, at napapakinggan ulit. */
 function heardBox() {
   if (!project?.own || (!earKey() && !project.heard && !canHear)) return [];
   return [el('h3', { textContent: 'What your video says' }),
     ...(project.heard ? [el('textarea', { rows: 5, value: project.heard, maxLength: 6000, ariaLabel: 'What your video says', onchange: (e) => { project.heard = e.target.value.trim(); if (project.said) project.said = retime(project.said, project.heard); save(); player.draw(player.t); } }), el('p', { className: 'hint', textContent: 'Bitong wrote this down from the sound. Correct any wrong words, then tap Make a new one for a new caption.' })] : []),
-    ...(earKey() ? [el('button', { className: 'btn alt wide', textContent: project.heard ? 'Listen again with Whisper (under $0.01 of OpenRouter credits)' : 'Listen to the video (free)', onclick: () => listenThen(Boolean(project.heard)) })] : canHear && !project.heard ? [el('button', { className: 'btn alt wide', textContent: hearing() ? 'Bitong is listening…' : 'Listen to the video (free, on this phone)', disabled: Boolean(hears), onclick: () => autoHear(true) })] : [])];
+    ...(earKey() ? [el('button', { className: 'btn alt wide', textContent: project.heard ? 'Listen again with Whisper (under $0.01 of OpenRouter credits)' : 'Listen to the video (free)', onclick: () => listenThen(Boolean(project.heard)) })] : canHear && !project.heard ? [el('button', { className: 'btn alt wide', textContent: hearing() ? 'Bitong is listening…' : 'Listen to the video (free, on this device)', disabled: Boolean(hears), onclick: () => autoHear(true) })] : [])];
 }
 function renderPack() {
   renderPost(); renderReport();

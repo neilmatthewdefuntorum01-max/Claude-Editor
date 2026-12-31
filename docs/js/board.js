@@ -75,7 +75,7 @@ export class Board {
     for (const t of this.body.querySelectorAll('[data-key]')) { if (typed.has(t.dataset.key)) t.value = typed.get(t.dataset.key); if (active && t.dataset.key === active) t.focus({ preventScroll: true }); }
     for (const d of this.body.querySelectorAll('details[data-id]')) d.open = open.has(d.dataset.id);
     if (this.busy()) this.body.querySelectorAll('.acts button').forEach((b) => { b.disabled = true; });
-    this.host.scrollTop = top;
+    this.host.scrollTop = top; this.office.shown?.();
   }
 
   approve() {
@@ -91,7 +91,7 @@ export class Board {
     const all = [...this.studio.tasks].reverse(); if (!all.length) return [el('p', { className: 'hint', textContent: 'No tasks yet. Give Sachi a topic and every step appears here.' })];
     const count = (s) => all.filter((t) => this.studio.stage(t) === s).length; const chip = (id, label, n) => el('button', { type: 'button', textContent: `${label} ${n}`, ariaPressed: String(this.stage === id), onclick: () => { this.stage = id; this.shown = 20; this.render(); } });
     const mine = this.stage ? all.filter((t) => this.studio.stage(t) === this.stage) : all;
-    return [el('div', { className: 'stages', role: 'group', ariaLabel: 'Show tasks' }, chip('', 'All', all.length), ...Object.entries(STAGES).map(([id, label]) => chip(id, label, count(id)))), !mine.length && el('p', { className: 'hint', textContent: 'No task is here right now.' }), ...mine.slice(0, this.shown).map((t) => {
+    return [el('div', { className: 'stages', role: 'group', ariaLabel: 'Show tasks' }, chip('', 'All', all.length), ...Object.entries(STAGES).map(([id, label]) => chip(id, label, count(id)))), !mine.length && el('p', { className: 'hint', textContent: 'No task is here right now.' }), ...this.columns(mine.slice(0, this.shown), (t) => {
       const stage = this.studio.stage(t); const before = this.studio.get(t.after); const others = Object.keys(KINDS[t.kind].skill);
       const late = this.studio.late(t); const openTask = ['queued', 'working', 'approval', 'revision'].includes(t.status);
       const box = el('details', { className: 'job' }, el('summary', {}, el('span', {}, el('b', { textContent: KINDS[t.kind].label }), el('small', { textContent: `${t.id} · ${AGENTS[t.agent].name} · ${t.title}` })), flag(stage === 'closed' ? STATUS[t.status] : STAGES[stage], TONE[t.status])),
@@ -102,10 +102,15 @@ export class Board {
       box.dataset.id = t.id; return box;
     }), mine.length > this.shown && el('button', { type: 'button', className: 'btn alt wide', textContent: 'Show more', onclick: () => { this.shown += 30; this.render(); } })];
   }
+  /** On a PC the tasks stand in columns, one for each stage. */
+  columns(list, card) {
+    if (this.stage || !this.office.wide?.()) return list.map(card);
+    return [el('div', { className: 'kanban' }, ...Object.entries(STAGES).map(([id, label]) => { const own = list.filter((t) => this.studio.stage(t) === id).reverse(); return el('section', { ariaLabel: label }, el('h3', {}, label, flag(String(own.length))), ...own.map(card)); }))];
+  }
   facts(rows) { return el('dl', { className: 'pairs' }, ...rows.filter(Boolean).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: String(v) })])); }
 
   team() {
-    return [el('p', { className: 'hint', textContent: 'Counted from the real tasks on this phone. A dash means there is no data yet.' }), ...this.crew().map((id) => {
+    return [el('p', { className: 'hint', textContent: 'Counted from the real tasks on this device. A dash means there is no data yet.' }), ...this.crew().map((id) => {
       const a = AGENTS[id]; const s = this.studio.stats(id); const n = (v) => v ?? '–';
       return el('section', { className: 'mate' }, el('h3', { textContent: a.name }), el('small', { textContent: a.role }), el('div', { className: 'stats' }, ...(id === 'sachi' ? [['Tasks assigned', this.studio.tasks.filter((t) => !t.why.startsWith('You asked')).length], ['Videos finished', this.studio.know.filter((k) => k.type === 'project').length], ['Reviews given', s.reviews]] : [['Completed', s.done], ['Failed', s.failed], ['Revisions', s.revisions], ['Quality', n(s.score)], ['Average time', s.ms === null ? '–' : long(s.ms)], ['Open now', s.open], ['Late', s.late], ['Rejected', s.rejected], ['Reviews given', s.reviews]]).map(([k, v]) => el('div', {}, el('b', { textContent: v }), el('span', { textContent: k })))), ...this.extras(id));
     }), !this.office.affiliate() && el('section', { className: 'mate' }, el('h3', { textContent: 'Mijo and Bob' }), el('small', { textContent: 'TikTok Shop and Shopee. They join the plan of every new video when Affiliate Mode is on.' }), el('button', { type: 'button', className: 'btn alt', textContent: 'Turn on Affiliate Mode', onclick: () => { this.office.setAffiliate(true); this.render(); } }))];
@@ -129,7 +134,7 @@ export class Board {
       live && el('section', { className: 'mate' }, el('h3', { textContent: live.title }), el('small', { textContent: 'Active project' }), this.bar(live.id)),
       el('div', { className: 'tiles' },
         tile('Start new project', 'Give Sachi a topic', () => o.start(), 'main'),
-        tile('Active projects', `${o.videos().length} on this phone`, () => o.show('video')),
+        tile('Active projects', `${o.videos().length} on this device`, () => o.show('video')),
         tile('Employees', `${this.crew().length} at work, with their models`, () => this.go('team')),
         tile('Task manager', `${at('progress') + at('review')} running, ${at('failed')} failed`, () => this.go('tasks')),
         tile('Production history', `${this.studio.versions.length} saved versions`, () => this.go('past')),
@@ -149,7 +154,7 @@ export class Board {
     if (!this.list && this.loading !== this.shelf) { this.loading = this.shelf; load(); }
     const pick = el('select', { ariaLabel: 'Video', onchange: () => { this.shelf = pick.value; this.loading = ''; this.list = null; this.render(); } }, ...videos.map((v) => el('option', { value: v.shelf, textContent: v.title, selected: v.shelf === this.shelf }))); const list = this.list || [];
     const size = (b) => (b.size < 1e6 ? `${Math.max(1, Math.round(b.size / 1000))} KB` : `${(b.size / 1e6).toFixed(1)} MB`);
-    return [this.back('File manager'), el('label', {}, 'Video', pick), !this.list ? el('p', { className: 'hint', textContent: 'Reading the files…' }) : el('button', { type: 'button', className: 'btn wide', textContent: 'Save everything as one ZIP', onclick: () => this.office.saveAll(this.shelf, list) }),
+    return [this.back('File manager'), el('label', {}, 'Video', pick), !this.list ? el('p', { className: 'hint', textContent: 'Reading the files…' }) : el('button', { type: 'button', className: 'btn wide', textContent: 'Save everything as one ZIP', onclick: () => this.office.saveAll(this.shelf, list) }), this.list && this.office.toFolder && el('button', { type: 'button', className: 'btn alt wide', textContent: 'Save to a folder on this PC', onclick: () => this.office.toFolder(this.shelf, list) }), this.list && this.office.toFolder && el('p', { className: 'hint', textContent: 'You choose the folder once. Each video gets its own, and saving again replaces the copies made before.' }),
       ...(this.list ? FOLDERS.map((name) => { const inside = list.filter((f) => f.folder === name); const box = el('details', { className: 'job' }, el('summary', {}, el('b', { textContent: name }), flag(String(inside.length))), ...(inside.length ? inside.map((f) => el('div', { className: 'file' }, el('span', {}, f.name, el('small', { textContent: size(f.blob) })), el('button', { type: 'button', className: 'btn alt', textContent: 'Save', ariaLabel: `Save ${f.name}`, onclick: () => this.office.save(f.blob, f.name) }))) : [el('p', { className: 'hint', textContent: name === 'Final exports' ? 'Export the video and it is kept here.' : 'Empty.' })])); box.dataset.id = name; return box; }) : [])];
   }
 

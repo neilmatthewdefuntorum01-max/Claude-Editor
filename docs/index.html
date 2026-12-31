@@ -30,6 +30,7 @@
       <button id="mic" type="button" class="btn alt mic" aria-label="Talk to Sachi"><svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zm7-4a7 7 0 0 1-6 6.9V21h-2v-3.1A7 7 0 0 1 5 11h2a5 5 0 0 0 10 0z"/></svg></button>
       <button id="send" class="btn">Send</button>
     </form>
+    <aside id="activity" class="activity" aria-label="Office activity"></aside>
     <section id="gallery" class="gal" aria-label="Gallery" hidden></section>
   </section>
 
@@ -49,7 +50,7 @@
       <h3>Pinterest, TikTok and more</h3>
       <p>These sites don't let other apps download automatically. Open them here, save what you have the right to use, then upload it.</p>
       <div id="platforms" class="chips"></div>
-      <label class="btn alt">Upload from phone<input id="upload" type="file" accept="image/*,video/*" multiple hidden></label><input id="own-model" type="file" hidden aria-label="3D model file">
+      <label class="btn alt">Upload files<input id="upload" type="file" accept="image/*,video/*" multiple hidden></label><input id="own-model" type="file" hidden aria-label="3D model file">
     </div>
   </section>
 
@@ -187,7 +188,7 @@
     <div id="sign-colors" role="group" aria-label="Letter color"></div>
     <div id="sign-moves" role="group" aria-label="Movement"></div>
     <div class="sign-acts"><button class="btn">Post</button><button id="sign-clear" type="button" class="btn alt">Clear</button></div>
-    <p class="hint">Saved on this phone only, not posted online.</p>
+    <p class="hint">Saved on this device only, not posted online.</p>
   </form>
 </dialog>
 <dialog id="settings">
@@ -213,7 +214,7 @@
     <p class="hint">The app checks every output for free. A teammate's review needs a connected brain and one small call each.</p>
     <label class="check"><input id="set-party" type="checkbox">New Year theme: fireworks and lights, December 26 to January 6</label>
     <label class="check"><input id="set-snaps" type="checkbox">Finger snaps: once to start work, twice for a break</label>
-    <p class="hint">Uses the microphone while the app is open. Sound is checked on this phone and never recorded or sent.</p>
+    <p class="hint">Uses the microphone while the app is open. Sound is checked on this device and never recorded or sent.</p>
     <label class="check"><input id="set-speak" type="checkbox">Reply out loud</label>
     <label class="check"><input id="set-hands" type="checkbox">Hands-free conversation (listens again after replying)</label>
     <label class="check away"><input id="set-grafana" type="checkbox">Send API logs to my Grafana</label>
