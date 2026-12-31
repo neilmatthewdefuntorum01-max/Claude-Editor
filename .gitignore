@@ -9,5 +9,7 @@ android/build/
 .gradle/
 local.properties
 data/
+.python/
+.python.new/
 .venv/
 backend/logs/

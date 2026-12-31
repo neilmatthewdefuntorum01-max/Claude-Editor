@@ -72,9 +72,10 @@ Open the same website on a computer (1000 pixels or wider, with a mouse). The wh
 
 The website needs the app open while the team works. On a PC you can also run the **PC team**: a Python backend with its own database that keeps working while the browser is closed (the PC and the `start.bat` window must stay on).
 
-1. Install [Python 3.11 or newer](https://www.python.org/downloads/) and tick **Add python.exe to PATH**.
-2. On GitHub choose **Code, Download ZIP**, and unpack it.
-3. Double-click `start.bat`. The first time it installs what it needs and opens `.env`: put one AI key there and save. The office then opens in your browser, with a new **PC team** page.
+1. On GitHub choose **Code, Download ZIP**, then right-click the ZIP and choose **Extract All**.
+2. Double-click `start.bat`. You install nothing yourself: the first time it downloads its own copy of Python and its tools into this folder (Windows 10 or 11, a few minutes), then opens `.env`. Put one AI key there and save. The office then opens in your browser, with a new **PC team** page.
+
+To remove it, delete the folder.
 
 On a Mac or Linux: `python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt && cp .env.example .env`, then `.venv/bin/python -m backend.main`.
 

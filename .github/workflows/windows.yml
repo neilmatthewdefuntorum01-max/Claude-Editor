@@ -1,0 +1,39 @@
+# start.bat on a real Windows PC without Python: download, unpack, start, answer, start again.
+name: Windows start
+on:
+  push:
+    paths: [start.bat, backend/requirements.txt, backend/main.py, .github/workflows/windows.yml]
+permissions:
+  contents: read
+jobs:
+  start:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          # A folder with a space, the way people unpack it, and no other Python in reach
+          $dir = "$env:RUNNER_TEMP\AI Office"; New-Item -ItemType Directory $dir | Out-Null
+          git archive --format=zip -o "$env:RUNNER_TEMP\a.zip" HEAD backend config docs/index.html docs/js docs/style.css tests start.bat .env.example
+          Expand-Archive "$env:RUNNER_TEMP\a.zip" $dir; Set-Location $dir
+          Copy-Item .env.example .env
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"; $env:PYTHONHOME = $null
+          foreach ($round in 1, 2) {
+            $from = Get-Date
+            $p = Start-Process cmd -ArgumentList '/c', 'start.bat < nul > out.txt 2>&1' -PassThru -WindowStyle Hidden
+            $ok = $false
+            while (-not $ok -and -not $p.HasExited -and ((Get-Date) - $from).TotalMinutes -lt 6) {
+              Start-Sleep 1
+              try {
+                Invoke-WebRequest "http://127.0.0.1:8765/?key=$((Get-Content data\access.key -Raw).Trim())" -SessionVariable s -UseBasicParsing | Out-Null
+                $o = Invoke-RestMethod http://127.0.0.1:8765/api/office -WebSession $s; $ok = $true
+              } catch { }
+            }
+            Get-Content out.txt
+            if (-not $ok) { throw "The office did not start in round $round" }
+            "Round ${round}: answered after $([int]((Get-Date) - $from).TotalSeconds) s"; $o.missing; $o.integrations | Format-Table name, ready
+            taskkill /t /f /pid $p.Id | Out-Null; Start-Sleep 2
+          }
+          & .\.python\tools\python.exe -m unittest tests.test_backend 2>&1 | ForEach-Object { "$_" }
+          if ($LASTEXITCODE) { throw 'The backend tests failed' }

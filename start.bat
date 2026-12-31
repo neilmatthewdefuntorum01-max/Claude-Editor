@@ -3,23 +3,34 @@ setlocal
 cd /d "%~dp0"
 title AI Office
 
-where py >nul 2>nul && (set "PY=py -3") || (set "PY=python")
-%PY% -c "import sys; sys.exit(sys.version_info < (3, 11))" 2>nul
-if errorlevel 1 (
-  echo AI Office needs Python 3.11 or newer.
-  echo Get it from https://www.python.org/downloads/ and tick "Add python.exe to PATH", then run this file again.
+if not exist "backend\main.py" (
+  echo Unpack the whole ZIP first: right-click it, choose "Extract All", then open start.bat in the new folder.
   pause
   exit /b 1
 )
 
-if not exist ".venv\Scripts\python.exe" (
-  echo Getting ready for the first time. This takes a few minutes.
-  %PY% -m venv .venv || goto failed
+rem The office's own copy of the official Python, kept in this folder. Nothing is installed in Windows.
+set "PY=.python\tools\python.exe"
+set "SYS=%SystemRoot%\System32"
+set "URL=https://api.nuget.org/v3-flatcontainer/python/3.13.17/python.3.13.17.nupkg"
+set "SHA=dce409744b088f94c6e37ba41f8100c384c27e029e843237364c602d30d475e5"
+
+if not exist "%PY%" (
+  echo Getting ready for the first time. This takes a few minutes and needs the internet.
+  if exist ".python.new" rd /s /q ".python.new"
+  md ".python.new" || goto failed
+  "%SYS%\curl.exe" -fL# --retry 3 -o ".python.new\python.zip" "%URL%" || goto failed
+  "%SYS%\certutil.exe" -hashfile ".python.new\python.zip" SHA256 | "%SYS%\findstr.exe" /i "%SHA%" >nul || (echo The download is damaged. Open start.bat again. & goto failed)
+  "%SYS%\tar.exe" -xf ".python.new\python.zip" -C ".python.new" tools || goto failed
+  del ".python.new\python.zip"
+  if exist ".python" rd /s /q ".python"
+  ren ".python.new" ".python" || goto failed
 )
-fc /b backend\requirements.txt .venv\installed.txt >nul 2>nul
+fc /b backend\requirements.txt .python\installed.txt >nul 2>nul
 if errorlevel 1 (
-  ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r backend\requirements.txt || goto failed
-  copy /y backend\requirements.txt .venv\installed.txt >nul
+  echo Getting the office's tools.
+  "%PY%" -m pip install --disable-pip-version-check --no-warn-script-location -q -r backend\requirements.txt || goto failed
+  copy /y backend\requirements.txt .python\installed.txt >nul
 )
 
 if not exist ".env" (
@@ -29,7 +40,7 @@ if not exist ".env" (
   start /wait notepad ".env"
 )
 
-".venv\Scripts\python.exe" -m backend.main
+"%PY%" -m backend.main
 if errorlevel 1 goto failed
 exit /b 0
 
