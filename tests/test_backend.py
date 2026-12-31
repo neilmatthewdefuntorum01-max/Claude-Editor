@@ -413,7 +413,7 @@ class Backend(unittest.TestCase):
         os.environ["ANTHROPIC_BASE_URL"] = f"http://127.0.0.1:{s.server_port}"
         provider_manager.PROVIDERS["claude"] = claude_provider
         try:
-            r = provider_manager.ask(repo.employee("nofie"), "You are Nofie.", "Go", schema=obj(a=STR), web_search=True)
+            r = provider_manager.ask(repo.employee("nofie"), "You are Nofie.", "Go", schema=obj(a=STR), web_search=True, images=(picture(),))
         finally:
             provider_manager.PROVIDERS["claude"] = self.brain
             del os.environ["ANTHROPIC_BASE_URL"]
@@ -423,6 +423,7 @@ class Backend(unittest.TestCase):
         self.assertAlmostEqual(r.cost, 2000 * 4e-6 + 200 * 20e-6 + 0.01)
         self.assertEqual((got[0]["model"], got[0]["tools"][0]["name"], got[0]["output_config"]), ("claude-opus-5-5", "web_search", {"effort": "medium"}))
         self.assertEqual([m["role"] for m in got[1]["messages"]], ["user", "assistant"])
+        self.assertEqual([(c["type"], c.get("source", {}).get("media_type")) for c in got[0]["messages"][0]["content"]], [("image", "image/jpeg"), ("text", None)])
 
     def test_8_free_sources(self):
         wiki = {"query": {"pages": [{"title": "Mayon", "fullurl": "https://en.wikipedia.org/wiki/Mayon", "extract": "A volcano."}, {"title": "Empty", "fullurl": "https://en.wikipedia.org/wiki/E"}]}}
