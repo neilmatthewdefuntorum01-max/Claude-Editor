@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..ai.provider_manager import PROVIDERS, configured, missing
-from ..config import SETTINGS, save_settings
+from ..config import SETTINGS, save_settings, secret
 from ..core import event_manager
 from ..database.database import backup
 from ..integrations import ffmpeg_engine, image_generation, text_to_speech
@@ -38,6 +38,7 @@ def office():
             {"name": "Free pictures (Openverse)", "ready": True, "needs": ""},
             {"name": "Generated pictures", "ready": image_generation.configured(), "needs": "IMAGE_API_URL, IMAGE_API_KEY and IMAGE_MODEL in .env"},
             {"name": "Narration (ElevenLabs)", "ready": text_to_speech.configured(), "needs": "ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID in .env"},
+            {"name": "Writing down speech (ElevenLabs)", "ready": bool(secret("ELEVENLABS_API_KEY")), "needs": "ELEVENLABS_API_KEY in .env. Without it, this browser can listen for free"},
         ],
     }
 

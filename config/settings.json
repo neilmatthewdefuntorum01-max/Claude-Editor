@@ -12,5 +12,10 @@
   "max_attempts": 3,
   "workers": 4,
   "backups_kept": 7,
+  "watch_seconds": 3,
+  "paused": false,
+  "timezone": "Asia/Manila",
+  "slots": [],
+  "caption_rules": "",
   "office_server": "https://claude-editor.neilmatthewdefuntorum01.workers.dev"
 }

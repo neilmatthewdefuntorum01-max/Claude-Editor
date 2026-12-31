@@ -2,7 +2,7 @@
 name: Windows start
 on:
   push:
-    paths: [start.bat, backend/requirements.txt, backend/main.py, .github/workflows/windows.yml]
+    paths: [start.bat, 'backend/**', tests/test_backend.py, .github/workflows/windows.yml]
 permissions:
   contents: read
 jobs:

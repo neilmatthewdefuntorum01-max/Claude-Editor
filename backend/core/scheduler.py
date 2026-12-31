@@ -46,6 +46,8 @@ class Scheduler:
             self.wake.wait(1)
 
     def tick(self) -> None:
+        if SETTINGS["paused"]:
+            return
         for t in repo.ready():
             with self.lock:
                 if self.stopping or len(self.running) >= SETTINGS["workers"]:

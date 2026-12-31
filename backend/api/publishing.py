@@ -16,11 +16,13 @@ class Draft(BaseModel):
     tags: list[str] = Field(max_length=15)
     privacy: Literal["private", "unlisted", "public"]
     page: str = Field("", pattern=r"^\d{0,30}$")
+    thumbnail: str | None = Field(None, max_length=200)
 
 
 class Post(BaseModel):
     confirm: Literal[True]
     scheduled_at: str | None = Field(None, max_length=40)
+    again: bool = False  # the owner saw that it looks like an earlier post and still wants it
 
 
 def _open(id: int) -> dict:
@@ -40,7 +42,7 @@ def change(id: int, d: Draft):
     q = _open(id)
     if q["status"] in ("published", "scheduled"):
         raise HTTPException(409, f"It is already {q['status']}.")
-    repo.update("publishing_queue", id, metadata=repo.J({**q["metadata"], **d.model_dump()}))
+    repo.update("publishing_queue", id, metadata=repo.J({**q["metadata"], **d.model_dump(exclude_none=True)}))
     return {"ok": True}
 
 
@@ -52,7 +54,13 @@ def refresh(x_office_key: str = KEY):
 
 @router.post("/{id}/publish")
 def publish(id: int, d: Post, x_office_key: str = KEY):
-    return orchestrator.publish(id, x_office_key, d.scheduled_at)
+    return orchestrator.publish(id, x_office_key, d.scheduled_at, d.again)
+
+
+@router.post("/{id}/unschedule")
+def unschedule(id: int, x_office_key: str = KEY):
+    orchestrator.unschedule(id, x_office_key)
+    return {"ok": True}
 
 
 @router.post("/{id}/not-there")

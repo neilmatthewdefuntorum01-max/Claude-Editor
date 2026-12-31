@@ -1377,6 +1377,12 @@ $('export').onclick = async () => {
 /* ---------- The team on this PC ---------- */
 let local = null; // only when the page comes from start.bat
 /** A project of the PC team in the studio: Bruno's shots become the 2D animation, with the recorded narrator. */
+/** The words of a video from the PC team, written down in this browser. */
+async function hearFile(blob, tell) {
+  if (!await haveEar()) await getEar((n) => tell(`Downloading the listening tools (${HEAR_MB} MB, once)… ${Math.round(n * 100)}%`));
+  const sound = await soundOf(blob); const said = sound && await hearWords(Float32Array.from(sound.pcm, (v) => v / 32768), pieces(sound.quiet, 0, sound.seconds, 24), (n) => tell(`Listening… ${Math.round(n * 100)}%`));
+  return said?.length > 2 ? said.map((w) => w[0]).join(' ') : '';
+}
 async function fromPC(get) {
   if (job || desk.task) throw new Error('The studio is busy. Finish or cancel the current video first.');
   const d = await get(); const voices = await Promise.all(d.scenes.map(async (s) => { if (!s.voice) return null; const r = await fetch(`/api/files/${s.voice}`); if (!r.ok) throw new Error('A recording is missing.'); return r.blob(); }));
@@ -1387,7 +1393,7 @@ async function fromPC(get) {
   project = p; opened = true; await changed(); show('video'); toast('Check the animation, then export it. The export goes back to the PC project.');
 }
 if (document.querySelector('meta[name=office-backend]')) import('./local.js').then(({ Local }) => {
-  local = new Local({ office, toast, show, key: () => settings.officeKey, changed: () => showActivity(), bring: (_, get) => fromPC(get),
+  local = new Local({ office, toast, show, hear: canHear && hearFile, key: () => settings.officeKey, changed: () => showActivity(), bring: (_, get) => fromPC(get),
     ask: (a) => { if (!desk.list.some((x) => x.pc === a.pc)) { desk.list.push({ id: `pc${a.pc}`, type: 'local', tone: 'yellow', ...a }); desk.save(); } },
     answered: (open) => { const keep = desk.list.filter((a) => a.type !== 'local' || open.includes(a.pc)); if (keep.length !== desk.list.length) { desk.list = keep; desk.save(); } } });
   return local.start();

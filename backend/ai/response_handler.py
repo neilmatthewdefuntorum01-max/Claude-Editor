@@ -65,7 +65,12 @@ def many(item: dict) -> dict:
 
 STR = {"type": "string"}
 BOOL = {"type": "boolean"}
+NUM = {"type": "integer"}
 
 
 def choice(values) -> dict:
     return {"type": "string", "enum": list(values)}
+
+
+class Refusal(Exception):
+    """A request that can't be done now, with the reason for the owner."""

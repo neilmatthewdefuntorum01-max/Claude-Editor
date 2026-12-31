@@ -1,24 +1,26 @@
 """Sachi's desk: everything the owner can decide about a project goes through here."""
+import hashlib
 import json
 import threading
 from datetime import datetime, timedelta, timezone
 
 from ..agents.agent_registry import AGENTS
-from ..ai import provider_manager
+from ..ai import prompt_manager, provider_manager
+from ..ai.response_handler import Refusal
 from ..database import repositories as repo
 from ..database.database import now, one, query
 from ..integrations import ffmpeg_engine, social_media
 from ..storage import file_manager as files
 from . import event_manager as events
-from . import task_manager
+from . import caption_style, post_calendar, task_manager
 from .scheduler import scheduler
 from .workflow_engine import FLOWS, tell
 
 posting = threading.Lock()
 
 
-class Refusal(Exception):
-    """A request that can't be done now, with the reason for the owner."""
+class Twin(Refusal):
+    """It looks like a post that already went out. The owner may still want it."""
 
 
 def _project(pid: int) -> dict:
@@ -59,6 +61,32 @@ def cancel(pid: int) -> None:
     _settle_all()
 
 
+def pause(pid: int, on: bool) -> None:
+    """A step that already runs is finished; the next one waits."""
+    if _project(pid)["status"] != "active":
+        raise Refusal("This project isn't running.")
+    repo.update("projects", pid, paused=int(on), updated_at=now())
+    tell("paused" if on else "resumed", "You paused the project" if on else "You let the project go on", None, pid)
+    events.emit("project", id=pid, status="active")
+    scheduler.nudge()
+
+
+def restart(pid: int) -> None:
+    """All the work again, from the first step."""
+    redo(pid, FLOWS[_project(pid)["project_type"]][0]["key"], "")
+
+
+def heard(pid: int, words: str) -> None:
+    """The words of a dropped video, written down by the owner or by the listening in their browser."""
+    p = _project(pid)
+    if p["project_type"] != "repurpose":
+        raise Refusal("Only a project made from your own video needs this.")
+    _idle(pid)
+    repo.set_options(pid, {**p["options"], "words": words})
+    if repo.task_of(pid, "listen")["status"] != "pending":
+        redo(pid, "listen", "")
+
+
 def redo(pid: int, step: str, note: str) -> None:
     p = _project(pid)
     if step not in {s["key"] for s in FLOWS[p["project_type"]]}:
@@ -69,6 +97,7 @@ def redo(pid: int, step: str, note: str) -> None:
         raise Refusal("An earlier step isn't finished yet. Start from that one.")
     repo.revive(pid)
     repo.redo(pid, step, note)
+    repo.update("projects", pid, paused=0)
     tell("sent back", f"{t['title']}{f': {note}' if note else ''}", None, pid)
     events.emit("project", id=pid, status="active")
     _settle_all()
@@ -93,7 +122,7 @@ def decide(id: int, yes: bool, note: str, step: str = "") -> None:
         _idle(pid)
         if not note:
             raise Refusal("Say what should change.")
-        step = step or "script"
+        step = step or ("script" if repo.task_of(pid, "script") else "captions")
         if not repo.task_of(pid, step):
             raise Refusal("That step doesn't exist.")
     if not repo.decide(id, "approved" if yes else "rejected", note):
@@ -154,7 +183,7 @@ def video_of(pid: int) -> str:
     return v["file_path"]
 
 
-def publish(id: int, key: str, at: str | None) -> dict:
+def publish(id: int, key: str, at: str | None, again: bool = False) -> dict:
     """Runs only when the owner pressed Post and confirmed it, for one platform at a time."""
     if not posting.acquire(blocking=False):
         raise Refusal("Another post is being sent. Wait for it to finish.")
@@ -173,18 +202,25 @@ def publish(id: int, key: str, at: str | None) -> dict:
             when = datetime.fromisoformat(at.replace("Z", "+00:00"))
             if not when.tzinfo or when < datetime.now(timezone.utc) + timedelta(minutes=2):
                 raise Refusal("Choose a time at least two minutes from now.")
-        video = files.inside(video_of(q["project_id"]))
+        meta = q["metadata"]
+        video = files.inside(meta.get("video") or video_of(q["project_id"]))
+        if not video.is_file():
+            raise Refusal("The video of this post isn't there any more. Make its version again.")
+        meta["sha"] = hashlib.sha256(video.read_bytes()).hexdigest()
+        twin = "" if again else post_calendar.alike(q)
+        if twin:
+            raise Twin(twin)
         approval = repo.note_yes(q["project_id"], "publish", f"{q['platform']}: {q['metadata']['title']}")
         repo.update("publishing_queue", id, status="approved", approval_id=approval, scheduled_at=at)
         tell("approved", f"You approved posting to {q['platform']}", None, q["project_id"])
-        meta = q["metadata"]
         try:
             r = social_media.publish(key, q["platform"], video, {k: meta[k] for k in ("title", "description", "tags", "privacy", "page")}, int(when.timestamp() * 1000) if when else None)
         except social_media.PostError as e:
             repo.update("publishing_queue", id, status="failed", metadata=repo.J({**meta, "note": str(e), "unsure": e.unsure}))
             tell("not posted", f"{q['platform']}: {e}", "tofu", q["project_id"])
             raise Refusal(str(e)) from e
-        repo.update("publishing_queue", id, status=r["status"], metadata=repo.J({**meta, "note": r["note"], "later_id": r["later_id"], "unsure": False}))
+        repo.update("publishing_queue", id, status=r["status"], metadata=repo.J({**meta, "note": r["note"], "later_id": r["later_id"], "unsure": False}), published_url=r["url"])
+        caption_style.remember(q["platform"], _project(q["project_id"])["options"]["language"], meta["description"], meta.get("written", ""), r["url"])
         tell(r["status"], f"{q['platform']}: {r['note']}", "tofu", q["project_id"])
         return r
     finally:
@@ -204,5 +240,35 @@ def refresh_posts(key: str) -> None:
         j = jobs.get(q["metadata"].get("later_id"))
         if j and j.get("state") in ("done", "failed", "unsure"):
             ok = j["state"] == "done"
-            repo.update("publishing_queue", q["id"], status="published" if ok else "failed", metadata=repo.J({**q["metadata"], "note": j.get("note") or "", "unsure": j["state"] == "unsure"}))
+            repo.update("publishing_queue", q["id"], status="published" if ok else "failed", metadata=repo.J({**q["metadata"], "note": j.get("note") or "", "unsure": j["state"] == "unsure"}), published_url=j.get("url") or "")
+            if ok and j.get("url"):
+                caption_style.remember(q["platform"], "", q["metadata"]["description"], "", j["url"])
             tell("published" if ok else "not posted", f"{q['platform']}: {j.get('note') or j['state']}", "tofu", q["project_id"])
+
+
+def unschedule(id: int, key: str) -> None:
+    q = next(iter(repo.posts(id)), None)
+    if not q or q["status"] != "scheduled":
+        raise Refusal("That post isn't scheduled.")
+    try:
+        social_media.unschedule(key, q["metadata"]["later_id"])
+    except social_media.PostError as e:
+        raise Refusal(str(e)) from e
+    repo.update("publishing_queue", id, status="draft", scheduled_at=None, metadata=repo.J({**q["metadata"], "later_id": "", "note": "You took it out of the schedule."}))
+    tell("unscheduled", f"{q['platform']}: {q['metadata']['title']}", None, q["project_id"])
+
+
+def ask_as(employee_id: str):
+    """A question for one employee outside a project, such as Fluppy's report. The office's 3D bot works meanwhile."""
+    def ask(prompt: str, schema: dict, *, effort: str = "medium", language: str | bool = False):
+        why = provider_manager.missing()
+        if why:
+            raise Refusal(why)
+        e = repo.employee(employee_id)
+        task_manager.status(employee_id, AGENTS[employee_id].working)
+        try:
+            return provider_manager.ask(e, prompt_manager.system(e, language if isinstance(language, str) else "", ""), prompt, schema=schema, effort=effort)
+        finally:
+            if employee_id not in scheduler.running.values():
+                task_manager.settle(employee_id)
+    return ask

@@ -1,5 +1,6 @@
-from ..ai.response_handler import STR, BusyError, choice, many, obj
+from ..ai.response_handler import NUM, STR, BusyError, choice, many, obj
 from ..config import read
+from ..database.models import LIMITS, PLATFORMS, RATIOS
 from ..integrations.ffmpeg_engine import MOVES
 from .base_agent import BaseAgent
 from .sachi import lined
@@ -13,7 +14,8 @@ class Bruno(BaseAgent):
     id = "bruno"
     skill = "direct"
     SHOT = obj(set=ONE["set"], sky=ONE["sky"], cast=many(obj(who=ONE["who"], act=ONE["act"], mood=ONE["mood"])), vehicle=ONE["vehicle"], effect=ONE["effect"], camera=ONE["camera"], move=choice(MOVES), direction=STR)
-    steps = {"plan": (("script",), obj(shots=many(SHOT)))}
+    steps = {"plan": (("script",), obj(shots=many(SHOT))),
+             "reuse": (("watch", "listen"), obj(versions=many(obj(platform=choice(PLATFORMS), ratio=choice(["original", *RATIOS]), fit=choice(["blur", "crop"]), start_ms=NUM, end_ms=NUM, reason=STR))))}
 
     def plan(self, job):
         job.say("Planning every shot")
@@ -27,3 +29,25 @@ cast: 1 to 3 different characters, the main one first; the same person is the sa
         job.save("plan", "projects", "production-plan.json", r)
         job.say(f"{len(r['shots'])} shots planned")
         return r
+
+    def reuse(self, job):
+        job.say("Planning a version for each platform")
+        v, w, platforms = job.video, job.input["watch"], job.options["platforms"]
+        whole = int(v["seconds"] * 1000)
+        r = job.ask(f"""Plan how the owner's video is used again, one version for each of: {', '.join(platforms)}.
+The video: {v['width']}x{v['height']}, closest to {v['ratio']}, {whole} ms long. {w['summary']}
+Moments: {'; '.join(f"{m['second']} s {m['what']}" for m in w['moments']) or 'none noted'}
+Words: {job.input['listen']['words'][:3000] or 'not written down'}
+ratio: “original” unless another shape clearly suits the platform better; Reels and TikTok are watched as 9:16. fit: “blur” keeps the whole picture on a soft background, “crop” fills the shape and loses the sides; choose crop only when nothing important is at the edges. start_ms, end_ms: 0 and {whole} for the whole video; cut only a dead start or end, never a sentence. reason: one sentence.""", self.steps["reuse"][1], effort="low").data
+        by = {x["platform"]: x for x in r["versions"]}
+        if set(platforms) - set(by):
+            raise BusyError("The plan doesn't cover every platform.")
+        out = []
+        for p in platforms:
+            x = by[p]
+            if not 0 <= x["start_ms"] < x["end_ms"] <= whole or x["end_ms"] - x["start_ms"] < min(3000, whole):
+                x |= {"start_ms": 0, "end_ms": whole}
+            x["end_ms"] = min(x["end_ms"], x["start_ms"] + LIMITS[p][0] * 1000)
+            out.append(x)
+        job.save("plan", "projects", "repurposing-plan.json", out)
+        return {"versions": out}

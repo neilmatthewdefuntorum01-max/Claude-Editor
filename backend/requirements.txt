@@ -4,3 +4,4 @@ uvicorn>=0.38,<1
 httpx>=0.28,<1
 imageio-ffmpeg>=0.6,<1
 pillow>=11,<14
+tzdata>=2026.1

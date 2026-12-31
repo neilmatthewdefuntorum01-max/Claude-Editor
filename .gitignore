@@ -9,6 +9,7 @@ android/build/
 .gradle/
 local.properties
 data/
+Video Drop/
 .python/
 .python.new/
 .venv/

@@ -1,4 +1,6 @@
 """Claude through Anthropic's own SDK."""
+import base64
+
 import anthropic
 
 from ..config import secret
@@ -10,7 +12,7 @@ env = "ANTHROPIC_API_KEY"
 can_search = True
 
 
-def ask(model: str, system: str, prompt: str, schema: dict | None, web_search: bool, effort: str) -> Reply:
+def ask(model: str, system: str, prompt: str, schema: dict | None, web_search: bool, effort: str, images=()) -> Reply:
     client = anthropic.Anthropic(api_key=secret(env))  # it already retries short network and limit errors twice
     args: dict = {"model": model, "max_tokens": 16000, "system": system, "output_config": {"effort": effort}}
     if schema:
@@ -19,7 +21,8 @@ def ask(model: str, system: str, prompt: str, schema: dict | None, web_search: b
         args["tools"] = [{"type": "web_search_20260318", "name": "web_search", "max_uses": 4}]
     if "haiku" not in model:  # a safety refusal is tried once on another Claude model
         args |= {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
-    messages: list = [{"role": "user", "content": prompt}]
+    seen_first = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(i).decode()}} for i in images]
+    messages: list = [{"role": "user", "content": [*seen_first, {"type": "text", "text": prompt}] if images else prompt}]
     out = Reply("", "claude", model, cost=0.0)
     blocks: list = []
     try:

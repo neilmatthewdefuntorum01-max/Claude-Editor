@@ -35,6 +35,12 @@ class Job:
         self.ratio, self.language = self.options["ratio"], self.options["language"]
         self.input: dict = {}
 
+    @property
+    def video(self) -> dict:
+        """The owner's own video: its measurements, and where the office's copy is."""
+        a = next(a for a in repo.assets(self.pid) if a["asset_type"] == "original")
+        return {**a["metadata"], "file": a["file_path"]}
+
     def say(self, text: str) -> None:
         self.hooks.say(self, text)
 
@@ -45,12 +51,12 @@ class Job:
         """Raises when the project was cancelled, so a long step stops soon."""
         self.hooks.check(self)
 
-    def ask(self, prompt: str, schema: dict, *, search: bool = False, effort: str = "medium", language: bool = False):
+    def ask(self, prompt: str, schema: dict, *, search: bool = False, effort: str = "medium", language: bool = False, images=()):
         self.check()
         cover = self.owner.name if self.owner.id != self.employee["id"] else ""
         if self.note:
             prompt += f"\n\nThe last version was sent back. Do this: {self.note}"
-        r = provider_manager.ask(self.employee, prompt_manager.system(self.employee, self.language if language else "", cover), prompt, project_id=self.pid, schema=schema, web_search=search, effort=effort)
+        r = provider_manager.ask(self.employee, prompt_manager.system(self.employee, self.language if language else "", cover), prompt, project_id=self.pid, schema=schema, web_search=search, effort=effort, images=tuple(images))
         self.check()
         return r
 

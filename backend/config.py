@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("AI_OFFICE_DATA") or ROOT / "data")
 LOGS = DATA / "logs" if os.environ.get("AI_OFFICE_DATA") else ROOT / "backend" / "logs"
 WEB = ROOT / "docs"
+DROP = (DATA if os.environ.get("AI_OFFICE_DATA") else ROOT) / "Video Drop"
 
 
 def load_env(path: Path = ROOT / ".env") -> None:

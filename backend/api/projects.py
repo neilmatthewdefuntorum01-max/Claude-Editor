@@ -14,6 +14,17 @@ router = APIRouter(prefix="/projects")
 MOST = 1_000_000_000
 
 
+async def receive(request: Request, to: Path) -> None:
+    """A video comes in pieces, so a large one doesn't fill the memory."""
+    size = 0
+    with to.open("wb") as out:
+        async for part in request.stream():
+            size += len(part)
+            if size > MOST:
+                raise HTTPException(413, "That video is too large. Put it in a watched folder instead.")
+            out.write(part)
+
+
 class New(BaseModel):
     description: str = Field(min_length=3, max_length=2000)
     language: Literal["en", "tl", "taglish"]
@@ -73,15 +84,9 @@ def studio(pid: int):
 
 @router.post("/{pid}/animation")
 async def animation(pid: int, request: Request):
-    """The recording comes in pieces, so a large one doesn't fill the memory."""
     if request.headers.get("content-type", "").split(";")[0] not in ("video/mp4", "video/webm"):
         raise HTTPException(415, "Send an MP4 or WebM video.")
     with tempfile.TemporaryDirectory(dir=files.inside("videos").parent) as d:
-        f, size = Path(d) / "in", 0
-        with f.open("wb") as out:
-            async for part in request.stream():
-                size += len(part)
-                if size > MOST:
-                    raise HTTPException(413, "That video is too large.")
-                out.write(part)
+        f = Path(d) / "in"
+        await receive(request, f)
         return await run_in_threadpool(orchestrator.animated, pid, f)

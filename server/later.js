@@ -24,7 +24,7 @@ export class Later {
 
   async fetch(request) {
     const url = new URL(request.url); const id = url.pathname.slice(1); const { method } = request;
-    if (method === 'GET') return json((await this.jobs()).filter((j) => j.at).sort((a, b) => b.at - a.at).map(({ id, at, name, done, posts }) => ({ id, at, name, done: Boolean(done), posts: posts.map(({ app, state, note }) => ({ app, state, note })) })));
+    if (method === 'GET') return json((await this.jobs()).filter((j) => j.at).sort((a, b) => b.at - a.at).map(({ id, at, name, done, posts }) => ({ id, at, name, done: Boolean(done), posts: posts.map(({ app, state, note, url }) => ({ app, state, note, url })) })));
     if (id === 'file') return this.take(request, Object.fromEntries(url.searchParams));
     const job = await this.store.get(`job:${id}`);
     if (!job) return json({ error: 'That post is not on the server any more. Schedule it again.' }, 410);
@@ -77,7 +77,7 @@ export class Later {
       try {
         const file = await stage(composio, p.app, j.video, this.video(j.id), this.send);
         p.state = 'posting'; await this.save(j);
-        p.note = await publish(p.app, { ...p, file }, runner(p.app)); p.state = 'done';
+        Object.assign(p, await publish(p.app, { ...p, file }, runner(p.app)), { state: 'done' });
       } catch (e) {
         console.error('later', p.app, e.status ?? e.name); // walang detalye ng account sa log
         if (e instanceof PostError) Object.assign(p, { state: 'failed', note: e.message });

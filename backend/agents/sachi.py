@@ -13,7 +13,8 @@ class Sachi(BaseAgent):
     BRIEF = obj(title=STR, angle=STR, audience=STR, questions=many(STR), search=many(STR))
     REVIEW = obj(verdict=choice(["ready", "revise"]), strengths=STR, changes=STR)
     REPORT = obj(summary=STR, concerns=many(STR), ready=BOOL)
-    steps = {"init": ((), BRIEF), "review": (("init", "verify", "script", "script_check"), REVIEW), "final": (("init", "script", "script_check", "visuals", "audio", "assemble", "seo", "analysis"), REPORT)}
+    steps = {"init": ((), BRIEF), "review": (("init", "verify", "script", "script_check"), REVIEW), "final": (("init", "script", "script_check", "visuals", "audio", "assemble", "seo", "analysis"), REPORT),
+             "wrap": (("watch", "listen", "versions", "thumbs", "kit", "check", "advice"), REPORT)}
 
     def init(self, job):
         job.say("Writing the brief for the team")
@@ -49,4 +50,21 @@ Fluppy's suggestions: {' '.join(i['analysis']['suggestions'])}"""
 {state}
 summary: 2 or 3 sentences. concerns: what is unfinished or weak, or an empty list. ready: true only when nothing important is missing.""", self.REPORT, effort="low").data
         job.save("report", "exports", "final-report.md", f"# {i['script']['title']}\n\n{r['summary']}\n\n" + "".join(f"- {c}\n" for c in r["concerns"]) + f"\n## Measured\n\n{state}\n")
+        return r
+
+    def wrap(self, job):
+        job.say("Checking everything for the final report")
+        i = job.input
+        state = f"""Versions: {'; '.join(f"{v['platform']} {v['seconds']} s {v['width']}x{v['height']}" for v in i['versions']['versions'])}, each played through without an error.
+Words of the video: {'known' if i['listen']['words'] else 'NOT written down, so the captions follow the pictures and the owner\'s note only'}
+Thumbnails: {len(i['thumbs']['concepts'])} concepts in 3 shapes
+Title: {i['kit']['title']}
+Planned times: {', '.join(f"{p['platform']} {p['planned_at'][:16] or 'none'}" for p in i['kit']['posts'])}
+Claims: {', '.join(f"{f['claim']} ({f['status']})" for f in i['check']['facts']) or 'none'}
+Things to look at: {'; '.join(f"{p['platform']}: {p['problem']}" for p in i['check']['problems']) or 'none'}
+Fluppy's suggestions: {' '.join(i['advice']['suggestions'])}"""
+        r = job.ask(f"""Write the final report for the owner about their video “{i['watch']['title']}”, which the team prepared for posting. Use only this:
+{state}
+summary: 2 or 3 sentences. concerns: what is unfinished, weak or needs their decision, or an empty list. ready: true only when nothing important stands in the way.""", self.REPORT, effort="low").data
+        job.save("report", "exports", "final-report.md", f"# {i['watch']['title']}\n\n{r['summary']}\n\n" + "".join(f"- {c}\n" for c in r["concerns"]) + f"\n## Measured\n\n{state}\n")
         return r

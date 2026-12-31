@@ -1,13 +1,15 @@
 from ..ai.response_handler import STR, BusyError, many, obj
+from ..core import caption_style
+from ..database.models import PLATFORMS
 from .base_agent import BaseAgent
 
 
 class Cloudy(BaseAgent):
-    """Scriptwriter."""
+    """Scriptwriter, and the owner's own voice in captions."""
     id = "cloudy"
     skill = "write"
     SCRIPT = obj(title=STR, scenes=many(obj(narration=STR, caption=STR, query=STR)))
-    steps = {"script": (("init", "verify"), SCRIPT)}
+    steps = {"script": (("init", "verify"), SCRIPT), "captions": (("watch", "listen"), caption_style.shape(PLATFORMS))}
 
     def script(self, job):
         job.say("Rewriting the script" if job.note else "Writing the script")
@@ -26,4 +28,13 @@ narration: 1 to 3 short spoken sentences, only the words that are said. caption:
             raise BusyError("The script came back too short.")
         job.save("script", "scripts", "script.md", f"# {r['title']}\n\n" + "\n\n".join(f"{i}. **{s['caption']}**\n\n   {s['narration']}" for i, s in enumerate(r["scenes"], 1)))
         job.say(f"“{r['title']}”, {len(r['scenes'])} scenes")
+        return r
+
+    def captions(self, job):
+        w = job.input["watch"]
+        job.say("Writing captions in your style")
+        about = f"“{w['title']}”. {w['summary']}\nOn the screen: {w['on_screen'] or 'no text'}\nWords: {job.input['listen']['words'][:4000] or 'not written down'}\nThe owner says: {job.options.get('note') or 'nothing more'}"
+        r = caption_style.write(job.ask, about, job.options["platforms"], job.language)
+        job.save("captions", "scripts", "captions.json", r)
+        job.say(f"{sum(len(p['captions']) for p in r['platforms'])} captions for {len(r['platforms'])} platform{'s' if len(r['platforms']) > 1 else ''}")
         return r

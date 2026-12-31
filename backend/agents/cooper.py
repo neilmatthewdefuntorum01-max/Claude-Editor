@@ -1,5 +1,9 @@
 from ..ai import provider_manager
 from ..ai.response_handler import STR, BrainError, BusyError, choice, many, obj
+from ..core import post_calendar
+from ..database import repositories as repo
+from ..database.models import LIMITS
+from ..integrations.social_media import LIMIT
 from .base_agent import BaseAgent
 from .sachi import lined
 
@@ -11,7 +15,8 @@ class Cooper(BaseAgent):
     id = "cooper"
     skill = "verify"
     FACT = obj(claim=STR, status=choice(STATES), reason=STR, source_url=STR, source_title=STR)
-    steps = {"verify": (("research",), obj(facts=many(FACT))), "script_check": (("verify", "script"), obj(problems=many(obj(scene={"type": "integer"}, problem=STR))))}
+    steps = {"verify": (("research",), obj(facts=many(FACT))), "script_check": (("verify", "script"), obj(problems=many(obj(scene={"type": "integer"}, problem=STR)))),
+             "check": (("watch", "listen", "versions", "kit"), obj(facts=many(obj(claim=STR, status=choice(STATES), reason=STR)), problems=many(obj(platform=STR, problem=STR))))}
 
     def verify(self, job):
         r = job.input["research"]
@@ -45,3 +50,38 @@ problems: one entry for each problem, with the scene's number. An empty list whe
         a["problems"] = [p for p in a["problems"] if 1 <= p["scene"] <= len(s["scenes"])]
         job.say(f"{len(a['problems'])} problems found" if a["problems"] else "Every line is supported")
         return a
+
+    def check(self, job):
+        """What the captions claim, and what each platform needs. The rules are measured, not guessed."""
+        i, posts = job.input, [q for q in repo.posts() if q["project_id"] == job.pid]
+        rules = []
+        for v in i["versions"]["versions"]:
+            p = v["platform"]
+            if v["seconds"] > LIMITS[p][0]:
+                rules.append((p, f"The video is {v['seconds']} seconds; the most is {LIMITS[p][0]}."))
+            if v["bytes"] > LIMIT:
+                rules.append((p, "The file is over 95 MB, the most this can post."))
+            if p in ("instagram", "tiktok") and v["width"] >= v["height"]:
+                rules.append((p, "It isn't upright, so it shows with empty space."))
+            if p == "instagram" and v["seconds"] < 3:
+                rules.append((p, "A Reel needs at least 3 seconds."))
+        for q in posts:
+            twin = post_calendar.alike(q)
+            if twin:
+                rules.append((q["platform"], twin))
+        search = provider_manager.can_search(job.employee)
+        job.say("Checking the claims and the posting rules")
+        claims = i["watch"]["claims"]
+        r = job.ask(f"""Check the owner's video and its posts before they go out.
+The video: {i['watch']['summary']}
+Words: {i['listen']['words'][:4000] or 'not written down'}
+Claims in the video:
+{chr(10).join(f"{n}. {c}" for n, c in enumerate(claims, 1)) or 'none'}
+Posts:
+{chr(10).join(f"[{q['platform']}] {q['metadata']['title']}: {q['metadata']['description'][:900]}" for q in posts)}
+facts: one entry for each claim, in order. {'Search the web when a claim is about the world.' if search and claims else 'Judge only what the material itself supports.'} status: “confirmed” when it is supported, “rejected” when it is wrong, “uncertain” when it can't be checked, such as the owner's own prices or results. reason: one short sentence. problems: only real ones in the posts: something the video doesn't show or say, a promise it can't keep, or a likely rule problem such as an unmarked advertisement. An empty list when they are fine.""",
+                    self.steps["check"][1], search=search and bool(claims)).data
+        r["problems"] = [{"platform": p, "problem": x} for p, x in rules] + [x for x in r["problems"] if x["problem"].strip()]
+        job.save("fact-check", "research", "check.json", r)
+        job.say(f"{len(r['problems'])} things to look at" if r["problems"] else "Nothing stands in the way")
+        return r

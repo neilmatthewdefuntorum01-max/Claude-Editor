@@ -1,4 +1,5 @@
 """FFmpeg: every video made here is really encoded, then measured again."""
+import math
 import re
 import shutil
 import subprocess
@@ -98,3 +99,60 @@ def srt(lines: list[tuple[float, str]]) -> str:
         out.append(f"{i}\n{clock(t)} --> {clock(t + seconds)}\n{text}\n")
         t += seconds
     return "\n".join(out)
+
+
+def look(file: Path) -> dict:
+    """What a video's own header says, without playing it."""
+    r = subprocess.run([program(), "-hide_banner", "-nostdin", "-i", str(file)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, **QUIET).stderr
+    video = re.search(r"Stream #.*?Video: (\w+).*?[ ,](\d{2,5})x(\d{2,5})", r)
+    if not video:
+        raise BrainError("That file isn't a video that can be played.")
+    w, h = int(video[2]), int(video[3])
+    turned = re.search(r"rotation of (-?\d+)", r)
+    if turned and int(turned[1]) % 180:  # a phone held upright stores the picture on its side
+        w, h = h, w
+    long = re.search(r"Duration: (\d+):(\d+):([\d.]+)", r)
+    seconds = int(long[1]) * 3600 + int(long[2]) * 60 + float(long[3]) if long else probe(file)["seconds"]
+    fps = re.search(r"([\d.]+) fps", r)
+    return {"seconds": round(seconds, 2), "width": w, "height": h, "fps": float(fps[1]) if fps else 0, "codec": video[1], "sound": "Audio:" in r, "bytes": file.stat().st_size, "ratio": shape(w, h)}
+
+
+def shape(w: int, h: int) -> str:
+    """The office's shape closest to this one."""
+    return min(SIZES, key=lambda r: abs(math.log(w / h) - math.log(SIZES[r][0] / SIZES[r][1])))
+
+
+def preview(source: Path, out: Path, check) -> None:
+    run(["-i", str(source), "-map", "0:v:0", "-map", "0:a:0?", "-t", "600", "-vf", "scale=640:640:force_original_aspect_ratio=decrease:force_divisible_by=2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(out)], out.parent, check)
+
+
+def frame(source: Path, out: Path, second: float, check) -> bool:
+    """One still. False when the video has no picture at that moment."""
+    run(["-ss", f"{second:.2f}", "-i", str(source), "-frames:v", "1", "-vf", "scale=1920:1920:force_original_aspect_ratio=decrease", "-q:v", "2", str(out)], out.parent, check)
+    return out.exists()
+
+
+def loudness(source: Path, folder: Path, check) -> float | None:
+    """In LUFS, or None for silence. The platforms play at about -14."""
+    found = re.findall(r"I:\s+(-?[\d.]+) LUFS", run(["-i", str(source), "-map", "0:a:0", "-af", "ebur128", "-f", "null", "-"], folder, check))
+    return float(found[-1]) if found and float(found[-1]) > -69 else None
+
+
+def speech(source: Path, out: Path, check) -> None:
+    run(["-i", str(source), "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-b:a", "48k", str(out)], out.parent, check)
+
+
+def version(source: Path, out: Path, start: float, end: float, ratio: str, fit: str, sound: bool, check) -> None:
+    """A new file for posting. ratio: one of SIZES, or "original". fit: crop, or blur for a soft copy behind the whole picture."""
+    if ratio == "original":
+        graph = "[0:v]scale=1920:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[v]"
+    else:
+        w, h = SIZES[ratio]
+        graph = f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}[v]"
+        if fit == "blur":
+            graph = f"[0:v]split[a][b];[a]scale={w // 4}:{h // 4}:force_original_aspect_ratio=increase,crop={w // 4}:{h // 4},gblur=sigma=12,eq=brightness=-0.12,scale={w}:{h}[back];[b]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2[front];[back][front]overlay=(W-w)/2:(H-h)/2[v]"
+    most = min(8000, int(88_000_000 * 8 / 1000 / max(end - start, 1)) - 160)  # posting takes files up to 95 MB
+    if most < 300:
+        raise BrainError("This video is too long to post from here: it can't stay under 95 MB in a good quality.")
+    run(["-ss", f"{start:.3f}", "-to", f"{end:.3f}", "-i", str(source), "-filter_complex", graph, "-map", "[v]", "-map", "0:a:0?", *(["-af", "loudnorm=I=-14:TP=-1.5", "-ar", "44100"] if sound else []),
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-maxrate", f"{most}k", "-bufsize", f"{most * 2}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)], out.parent, check)

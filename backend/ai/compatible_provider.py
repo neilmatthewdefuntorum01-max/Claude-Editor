@@ -1,4 +1,6 @@
 """OpenRouter, Gemini and OpenAI: three services with the same kind of address."""
+import base64
+
 import httpx
 
 from ..config import secret
@@ -11,10 +13,12 @@ class Compatible:
     def __init__(self, id: str, label: str, env: str, base: str):
         self.id, self.label, self.env, self.base = id, label, env, base
 
-    def ask(self, model: str, system: str, prompt: str, schema: dict | None, web_search: bool, effort: str) -> Reply:
+    def ask(self, model: str, system: str, prompt: str, schema: dict | None, web_search: bool, effort: str, images=()) -> Reply:
         if schema:
             system += in_words(schema)
         body = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
+        if images:
+            body["messages"][1]["content"] = [*({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{base64.b64encode(i).decode()}"}} for i in images), {"type": "text", "text": prompt}]
         if schema:
             body["response_format"] = {"type": "json_object"}
         try:
@@ -28,7 +32,7 @@ class Compatible:
         if r.status_code == 429 or r.status_code >= 500:
             raise BusyError(f"{self.label} is busy or its limit is used up.")
         if r.status_code != 200:
-            raise BrainError(f"{self.label}: HTTP {r.status_code}. Check the model name in AI settings.")
+            raise BrainError(f"{self.label}: HTTP {r.status_code}. Check the model name in AI settings{', and choose one that can look at pictures' if images else ''}.")
         try:
             d = r.json()
             text = d["choices"][0]["message"]["content"] or ""

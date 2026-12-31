@@ -46,6 +46,7 @@ export async function stage(composio, app, { size, mimetype, md5 }, source, send
   return { name, mimetype, s3key: spot.key };
 }
 
+/** Posts the video. Returns { note, id, url }; the last two are empty when the platform doesn't give them. */
 export async function publish(app, d, run) {
   const { tool } = POST[app]; const file = { name: text(d.file?.name, 60), mimetype: text(d.file?.mimetype, 40), s3key: text(d.file?.s3key, 500) };
   if (!file.s3key || !VIDEO.includes(file.mimetype)) throw new PostError('Upload the video first.');
@@ -54,13 +55,13 @@ export async function publish(app, d, run) {
     if (!title) throw new PostError('YouTube needs a title.');
     if (!['public', 'unlisted', 'private'].includes(d.privacy)) throw new PostError('Choose who can see the YouTube video.');
     const tags = (Array.isArray(d.tags) ? d.tags : []).slice(0, 15).map((t) => text(t, 30).replace(/^#/, '')).filter(Boolean);
-    await run(tool, { title, description: description.replace(/[<>]/g, ''), tags, categoryId: '22', privacyStatus: d.privacy, videoFilePath: file });
-    return `Uploaded as ${d.privacy}.`;
+    const id = dig(await run(tool, { title, description: description.replace(/[<>]/g, ''), tags, categoryId: '22', privacyStatus: d.privacy, videoFilePath: file }), 'id') || ''; const ok = /^[\w-]{11}$/.test(id);
+    return { note: `Uploaded as ${d.privacy}.`, id: ok ? id : '', url: ok ? `https://youtu.be/${id}` : '' };
   }
   if (app === 'facebook') {
     if (!/^\d{3,30}$/.test(d.page || '')) throw new PostError('Choose a Facebook Page.');
-    await run(tool, { page_id: d.page, title, description, video: file, published: true });
-    return 'Posted to your Page.';
+    const id = (dig(await run(tool, { page_id: d.page, title, description, video: file, published: true }), 'id') || '').split('_').pop(); const ok = /^\d{3,30}$/.test(id);
+    return { note: 'Posted to your Page.', id: ok ? id : '', url: ok ? `https://www.facebook.com/watch/?v=${id}` : '' };
   }
   if (app === 'instagram') {
     if (file.mimetype !== 'video/mp4') throw new PostError('Instagram needs an MP4 video. Export it again on a phone or browser that saves MP4.');
@@ -69,26 +70,58 @@ export async function publish(app, d, run) {
     // Ayon sa docs ng Composio, %23 ang isusulat para sa # sa caption.
     const box = dig(await run(tool, { ig_user_id: id, media_type: 'REELS', caption: text(description, 2200).replaceAll('#', '%23'), video_file: file, share_to_feed: true }), 'id');
     if (!box) throw new PostError("Instagram didn't accept the video. Try again.");
-    await run('INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH', { ig_user_id: id, creation_id: box, max_wait_seconds: 90 });
-    return 'Posted as a Reel.';
+    const reel = dig(await run('INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH', { ig_user_id: id, creation_id: box, max_wait_seconds: 90 }), 'id') || '';
+    const url = reel && dig(await run('INSTAGRAM_GET_IG_MEDIA', { ig_media_id: reel, fields: 'id,permalink' }).catch(() => null), 'permalink'); // it is posted already, so a missing link is no failure
+    return { note: 'Posted as a Reel.', id: reel, url: /^https:\/\/www\.instagram\.com\//.test(url || '') ? url : '' };
   }
   // Sa inbox lang: sa mismong TikTok pinipili ng user ang caption at kung sino ang makakakita.
   await run(tool, { file_to_upload: file, publish: false });
-  return 'Sent to your TikTok inbox. Open TikTok to add the caption and post it.';
+  return { note: 'Sent to your TikTok inbox. Open TikTok to add the caption and post it.', id: '', url: '' };
 }
 
-/** The user's own last 15 uploads with their numbers. Reading only. kept (the part watched, in percent) is null when YouTube doesn't share it. */
+const found = (x, test, out = []) => { if (Array.isArray(x)) x.forEach((v) => found(v, test, out)); else if (x && typeof x === 'object') { if (test(x)) out.push(x); else Object.values(x).forEach((v) => found(v, test, out)); } return out; };
+/** A number a platform really sent, or null. A missing number is never shown as zero. */
+const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+
+/** The user's own last 15 uploads with their numbers. Reading only. kept (the part watched, in percent), minutes, shares and followers are null when YouTube doesn't share them. */
 export async function numbers(run) {
-  const found = (x, test, out = []) => { if (Array.isArray(x)) x.forEach((v) => found(v, test, out)); else if (x && typeof x === 'object') { if (test(x)) out.push(x); else Object.values(x).forEach((v) => found(v, test, out)); } return out; };
   const list = await run('YOUTUBE_LIST_CHANNEL_VIDEOS', { mine: true, part: 'snippet', maxResults: 15 });
   const ids = [...new Set(found(list, (x) => /^[\w-]{11}$/.test(x.videoId)).map((x) => x.videoId))].slice(0, 15); if (!ids.length) return [];
   const videos = found(await run('YOUTUBE_GET_VIDEO_DETAILS_BATCH', { id: ids, parts: ['snippet', 'statistics'] }), (x) => ids.includes(x.id) && x.statistics);
   // Some sign-ins don't include YouTube Analytics; the views still count then.
-  const seen = await run('YOUTUBE_QUERY_ANALYTICS', { ids: 'channel==MINE', startDate: '2005-01-01', endDate: new Date().toISOString().slice(0, 10), metrics: 'averageViewPercentage', dimensions: 'video', filters: `video==${ids.join(',')}` }).catch(() => null);
-  const rows = found(seen, (x) => Array.isArray(x.rows))[0]?.rows || []; const kept = new Map(rows.map((r) => [r[0], Number(r[1])]));
+  const seen = await run('YOUTUBE_QUERY_ANALYTICS', { ids: 'channel==MINE', startDate: '2005-01-01', endDate: new Date().toISOString().slice(0, 10), metrics: 'averageViewPercentage,estimatedMinutesWatched,shares,subscribersGained', dimensions: 'video', filters: `video==${ids.join(',')}` }).catch(() => null);
+  const rows = found(seen, (x) => Array.isArray(x.rows))[0]?.rows || []; const more = new Map(rows.map((r) => [r[0], r]));
   const n = (v) => Number(v) || 0;
-  return videos.map((v) => ({ id: v.id, title: text(v.snippet?.title, 100), at: text(v.snippet?.publishedAt, 30), views: n(v.statistics.viewCount), likes: n(v.statistics.likeCount), comments: n(v.statistics.commentCount), kept: Number.isFinite(kept.get(v.id)) ? kept.get(v.id) : null }));
+  return videos.map((v) => ({ id: v.id, title: text(v.snippet?.title, 100), at: text(v.snippet?.publishedAt, 30), views: num(v.statistics.viewCount), likes: num(v.statistics.likeCount), comments: num(v.statistics.commentCount), kept: num(more.get(v.id)?.[1]), minutes: num(more.get(v.id)?.[2]), shares: num(more.get(v.id)?.[3]), followers: num(more.get(v.id)?.[4]), url: `https://youtu.be/${v.id}` }));
 }
+
+/** The same numbers for the other platforms, in the same shape. */
+const NUMBERS = {
+  youtube: numbers,
+  async instagram(run) {
+    const list = found(await run('INSTAGRAM_GET_IG_USER_MEDIA', { ig_user_id: 'me', limit: 10, fields: 'id,caption,media_type,permalink,timestamp,like_count,comments_count' }), (x) => x.id && x.media_type === 'VIDEO');
+    return Promise.all(list.map(async (v) => {
+      const got = found(await run('INSTAGRAM_GET_IG_MEDIA_INSIGHTS', { ig_media_id: v.id, metric: ['views', 'shares', 'ig_reels_video_view_total_time'] }).catch(() => null), (x) => typeof x.name === 'string' && (Array.isArray(x.values) || x.total_value));
+      const of = (name) => { const m = got.find((x) => x.name === name); return num(m?.values?.[0]?.value ?? m?.total_value?.value); }; const ms = of('ig_reels_video_view_total_time');
+      return { id: String(v.id), title: text(v.caption, 100), at: text(v.timestamp, 30), views: of('views'), likes: num(v.like_count), comments: num(v.comments_count), shares: of('shares'), minutes: ms === null ? null : ms / 60000, kept: null, followers: null, url: text(v.permalink, 200) };
+    }));
+  },
+  async facebook(run, page) {
+    const list = found(await run('FACEBOOK_GET_PAGE_VIDEOS', { page_id: page, limit: 15, fields: 'id,title,description,created_time,permalink_url,views,likes.limit(0).summary(true),comments.limit(0).summary(true)' }), (x) => x.id && x.created_time);
+    return list.map((v) => ({ id: String(v.id), title: text(v.title || v.description, 100), at: text(v.created_time, 30), views: num(v.views), likes: num(v.likes?.summary?.total_count), comments: num(v.comments?.summary?.total_count), shares: null, minutes: null, kept: null, followers: null, url: `https://www.facebook.com/watch/?v=${v.id}` }));
+  },
+  async tiktok(run) {
+    const list = found(await run('TIKTOK_LIST_VIDEOS', { max_count: 15 }), (x) => x.id && 'create_time' in x);
+    return list.map((v) => ({ id: String(v.id), title: text(v.title || v.video_description, 100), at: num(v.create_time) ? new Date(v.create_time * 1000).toISOString() : '', views: num(v.view_count), likes: num(v.like_count), comments: num(v.comment_count), shares: num(v.share_count), minutes: null, kept: null, followers: null, url: text(v.share_url, 300) }));
+  },
+};
+/** How many follow the account now, or null. */
+const FOLLOWERS = {
+  youtube: async (run) => dig(await run('YOUTUBE_GET_CHANNEL_STATISTICS', { mine: true }), 'subscriberCount'),
+  instagram: async (run) => dig(await run('INSTAGRAM_GET_USER_INFO', { ig_user_id: 'me', fields: 'id,followers_count' }), 'followers_count'),
+  facebook: async (run, page) => dig(await run('FACEBOOK_GET_PAGE_DETAILS', { page_id: page, fields: 'id,followers_count' }), 'followers_count'),
+  tiktok: async (run) => dig(await run('TIKTOK_GET_USER_STATS', { fields: ['follower_count'] }), 'follower_count'),
+};
 
 export const makeClient = (env) => {
   const composio = new Composio({ apiKey: env.COMPOSIO_API_KEY, allowTracking: false, disableVersionCheck: true });
@@ -178,12 +211,17 @@ export async function handle(request, env, client = makeClient, send = fetch) {
       (function walk(x) { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { if (x.id && x.name) pages.push({ id: String(x.id), name: String(x.name) }); else Object.values(x).forEach(walk); } })(d);
       return json(pages); // id at pangalan lang; hindi inilalabas ang token ng Page
     }
-    if (request.method === 'GET' && action === 'stats' && app === 'youtube') return json(await numbers(run));
+    if (request.method === 'GET' && action === 'stats') {
+      const page = searchParams.get('page') || '';
+      if (app === 'facebook' && !/^\d{3,30}$/.test(page)) throw new PostError('Choose a Facebook Page.');
+      const videos = await NUMBERS[app](run, page); if (!searchParams.has('all')) return json(videos);
+      return json({ videos, followers: num(await FOLLOWERS[app](run, page).catch(() => null)) });
+    }
     if (request.method === 'POST' && action === 'file') return json(await stage(composio, app, checked(request, searchParams), request.body, send));
     if (request.method === 'POST' && action === 'post') {
       const d = await request.json().catch(() => ({}));
       posting = true;
-      return json({ ok: true, note: await publish(app, d, run) });
+      return json({ ok: true, ...await publish(app, d, run) });
     }
     if (request.method === 'POST' && action === 'connect') {
       const session = await composio.create(USER, { toolkits: [app] });

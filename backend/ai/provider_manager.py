@@ -36,7 +36,7 @@ def can_search(employee: dict) -> bool:
     return PROVIDERS[chosen(employee)[0]].can_search
 
 
-def ask(employee: dict, system: str, prompt: str, *, project_id: int | None = None, schema: dict | None = None, web_search: bool = False, effort: str = "medium") -> Reply:
+def ask(employee: dict, system: str, prompt: str, *, project_id: int | None = None, schema: dict | None = None, web_search: bool = False, effort: str = "medium", images: tuple[bytes, ...] = ()) -> Reply:
     p, model = chosen(employee)
     if not configured(p):
         raise BrainError(f"{PROVIDERS[p].label} needs its key in .env.")
@@ -44,7 +44,7 @@ def ask(employee: dict, system: str, prompt: str, *, project_id: int | None = No
     web_search = web_search and PROVIDERS[p].can_search
     if web_search and schema:  # an answer with web citations can't be forced into a shape
         system += in_words(schema)
-    r = PROVIDERS[p].ask(model, system, prompt, None if web_search else schema, web_search, effort)
+    r = PROVIDERS[p].ask(model, system, prompt, None if web_search else schema, web_search, effort, images)
     token_tracker.record(employee["id"], project_id, r)  # an answer in the wrong form was still paid for
     log.info("answer", extra={"data": {"employee": employee["id"], "project": project_id, "provider": r.provider, "model": r.model, "in": r.input_tokens, "out": r.output_tokens, "usd": r.cost}})
     if schema:

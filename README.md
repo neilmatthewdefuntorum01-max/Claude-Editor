@@ -83,6 +83,17 @@ On a Mac or Linux: `python3 -m venv .venv && .venv/bin/pip install -r backend/re
 
 **Two videos.** Casper's MP4 is made of pictures with camera moves, narration and captions. **Open as 2D animation** opens the same script and shots in the studio, which draws the 2D characters in the 3D world; its export goes back to the project and is the one that gets posted.
 
+**Your own videos.** Under **Projects → Use my own video**, or in a folder that the **Automation** page watches, an MP4, MOV, AVI, MKV or WebM becomes a project: Casper measures it, makes a preview and ranks its stills, Bitong checks the sound, Nofie watches it, Bruno plans a version for each platform, Cloudy writes three captions for each, Oreo makes three thumbnails in three shapes, Tofu prepares the posts with a time from your calendar, Cooper checks the claims and the posting rules, Fluppy compares it with your earlier posts, and Sachi reports. The original is copied and then moved to `Processed` in its own folder; it is never changed. The same video is never taken twice.
+
+| Page | What it does |
+| --- | --- |
+| Automation | Watched folders, the queue, failed jobs, employees and history. Pause, resume, stop or restart one project, or pause everything |
+| Captions | Your old captions as examples. The ones most like the new video are looked up and shown to Cloudy; no model is trained. Every caption you post or correct joins them |
+| Thumbnails | Every thumbnail, and your own from a still or any moment. Always a new file |
+| Calendar | Weekly posting times in this PC's time zone, month and list. A planned time posts nothing: each post needs your yes in Publishing |
+| Publishing | Post or schedule, one platform at a time. It warns when a post looks like an earlier one, tries a broken upload again, and keeps the link of the post |
+| Analytics | What YouTube, Instagram, TikTok and Facebook really counted. “Not shared” when they send nothing. Fluppy's advice uses only these numbers |
+
 **What each part needs**
 
 | Part | Needs |
@@ -90,6 +101,8 @@ On a Mac or Linux: `python3 -m venv .venv && .venv/bin/pip install -r backend/re
 | The team's brain | One key in `.env`: Claude, OpenRouter, Gemini or OpenAI. A brain can be chosen for each employee |
 | Research on the whole web | Claude. The other brains read Wikipedia |
 | Pictures | Nothing: free, credited pictures from Openverse. Or your own picture service |
+| Watching your own videos | A brain that can look at pictures, such as Claude |
+| The words of your own video | Nothing: a subtitle file beside it, or this browser listens for free. Or ElevenLabs, after your yes |
 | Narration | An ElevenLabs key and voice id. You approve the number of characters first |
 | Posting | Accounts connected in the Connect page. You press Post and confirm it for each platform; approving a video posts nothing |
 
@@ -105,7 +118,7 @@ On a Mac or Linux: `python3 -m venv .venv && .venv/bin/pip install -r backend/re
 | `backend/database` | SQLite, migrations and queries |
 | `backend/integrations`, `backend/storage`, `backend/api` | The web, pictures, voice, FFmpeg, posting; files; the local API |
 | `config` | Employees and their prompts, the workflow, settings, and the words the animation engine knows |
-| `docs` | The same frontend as the website, with `js/local.js` for the PC team |
+| `docs` | The same frontend as the website, with `js/local.js` and `js/auto.js` for the PC team |
 | `data` | Database and all project files (made on the first start) |
 
 ### The production board
@@ -293,6 +306,7 @@ npm test           # logic and server
 npm run test:e2e   # full flow in a browser (needs playwright and ffmpeg)
 python -m unittest tests.test_backend # the PC team's backend: workflow, approvals, retries, safety, a real MP4 (pip install -r backend/requirements.txt first)
 node tests/backend.mjs # the same in the browser; set PYTHON to the Python that has the requirements
+node tests/drop.mjs    # your own videos in the browser: watched folder, captions, thumbnails, calendar, posting
 npm run test:native # the parts only the Android app uses
 node tests/snap.mjs  # finger snap, with a fake microphone
 node tests/pc.mjs    # the PC layout and its folder

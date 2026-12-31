@@ -14,11 +14,12 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .agents.base_agent import PROFILES
-from .ai.response_handler import BrainError
-from .api import analytics, approvals, employees, office, projects, publishing, security, tasks
+from .ai.response_handler import BrainError, BusyError
+from .api import analytics, approvals, automation, employees, office, projects, publishing, security, tasks
 from .config import DATA, LOGS, SETTINGS, WEB
-from .core.orchestrator import Refusal
+from .core.orchestrator import Refusal, Twin
 from .core.scheduler import scheduler
+from .core.video_drop import watcher
 from .database import repositories as repo
 from .database.database import backup, migrate
 from .storage.file_manager import FOLDERS, Refused
@@ -56,15 +57,17 @@ async def life(_):
         repo.log("recovered", f"{n} unfinished task{'s' if n > 1 else ''} went back to the queue after a restart")
     office.stopping = scheduler.stopping = False
     scheduler.start()
+    watcher.start()
     log.info("open")
     yield
     office.stopping = True
+    watcher.stop()
     scheduler.stop()
     log.info("closed")
 
 
 app = FastAPI(title="AI Office", lifespan=life, docs_url=None, redoc_url=None, openapi_url=None)
-for part in (office, projects, employees, tasks, approvals, publishing, analytics):
+for part in (office, projects, employees, tasks, approvals, publishing, analytics, automation):
     app.include_router(part.router, prefix="/api", dependencies=[Depends(security.guard)])
 
 
@@ -73,9 +76,19 @@ def refusal(_, e):
     return JSONResponse({"detail": str(e)}, 409)
 
 
+@app.exception_handler(Twin)
+def twin(_, e):
+    return JSONResponse({"detail": str(e), "twin": True}, 409)
+
+
 @app.exception_handler(BrainError)
 def unusable(_, e):
     return JSONResponse({"detail": str(e)}, 422)
+
+
+@app.exception_handler(BusyError)
+def busy(_, e):
+    return JSONResponse({"detail": f"{e} Try again in a minute."}, 503)
 
 
 @app.exception_handler(Refused)

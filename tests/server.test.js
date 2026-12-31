@@ -110,3 +110,17 @@ test('post: walang account, tinanggihan, at hindi sigurado', async () => {
   f = fake(on('youtube'), { YOUTUBE_UPLOAD_VIDEO: new Error('timeout') });
   assert.match((await (await send('youtube', { privacy: 'private' }, f)).json()).error, /may already be there/);
 });
+
+test('link ng post at bilang ng bawat app: totoo lang, null kapag hindi ibinigay', async () => {
+  const link = async (app, d, more) => { const r = await (await send(app, d, fake(on(app), more))).json(); return r.url; };
+  assert.equal(await link('youtube', { privacy: 'private' }, { YOUTUBE_UPLOAD_VIDEO: { data: { id: 'abcdefghijk' } } }), 'https://youtu.be/abcdefghijk');
+  assert.equal(await link('youtube', { privacy: 'private' }, {}), '');
+  assert.equal(await link('instagram', {}, { INSTAGRAM_GET_USER_INFO: { data: { id: '9' } }, INSTAGRAM_POST_IG_USER_MEDIA: { id: '55' }, INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH: { id: '66' }, INSTAGRAM_GET_IG_MEDIA: { permalink: 'https://www.instagram.com/reel/x/' } }), 'https://www.instagram.com/reel/x/');
+  const stats = async (app, more, page = '') => (await handle(req(`/api/accounts/${app}/stats?all=1${page}`), env, fake(on(app), more).make)).json();
+  const ig = await stats('instagram', { INSTAGRAM_GET_IG_USER_MEDIA: { data: [{ id: '1', media_type: 'VIDEO', caption: 'Ulam', permalink: 'p', timestamp: 't', like_count: 3 }, { id: '2', media_type: 'IMAGE' }] }, INSTAGRAM_GET_IG_MEDIA_INSIGHTS: { data: [{ name: 'views', values: [{ value: 90 }] }] }, INSTAGRAM_GET_USER_INFO: { followers_count: 7 } });
+  assert.deepEqual(ig, { videos: [{ id: '1', title: 'Ulam', at: 't', views: 90, likes: 3, comments: null, shares: null, minutes: null, kept: null, followers: null, url: 'p' }], followers: 7 });
+  const tk = await stats('tiktok', { TIKTOK_LIST_VIDEOS: { videos: [{ id: '5', create_time: 0, title: 'A', view_count: 0 }] }, TIKTOK_GET_USER_STATS: new Error('scope') });
+  assert.deepEqual([tk.videos[0].views, tk.videos[0].likes, tk.followers], [0, null, null]);
+  assert.match((await stats('facebook', {})).error, /Page/);
+  assert.equal((await stats('facebook', { FACEBOOK_GET_PAGE_VIDEOS: { data: [{ id: '8', created_time: 't', likes: { summary: { total_count: 2 } } }] } }, '&page=123')).videos[0].likes, 2);
+});

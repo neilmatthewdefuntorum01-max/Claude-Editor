@@ -1,4 +1,5 @@
 from ..ai.response_handler import STR, many, obj
+from ..core import performance
 from ..database import repositories as repo
 from .base_agent import BaseAgent
 
@@ -7,7 +8,7 @@ class Fluppy(BaseAgent):
     """Analytics Specialist: measured numbers first, then advice about them."""
     id = "fluppy"
     skill = "analyse"
-    steps = {"analysis": (("verify", "script", "visuals", "audio", "assemble", "seo"), obj(numbers=many(STR), suggestions=many(STR)))}
+    steps = {"analysis": (("verify", "script", "visuals", "audio", "assemble", "seo"), obj(numbers=many(STR), suggestions=many(STR))), "advice": (("intake", "listen", "watch", "versions", "kit"), obj(numbers=many(STR), suggestions=many(STR)))}
 
     def analysis(self, job):
         job.say("Measuring the video")
@@ -28,4 +29,22 @@ suggestions: 2 to 4 concrete changes these numbers support, one sentence each. M
         out = {"numbers": numbers, "suggestions": r["suggestions"]}
         job.save("analysis", "exports", "analysis.json", out)
         job.say("The numbers are ready")
+        return out
+
+    def advice(self, job):
+        job.say("Comparing with your earlier posts")
+        i, v = job.input, job.video
+        frames = i["intake"]["frames"]
+        numbers = [f"The original: {v['seconds']:g} seconds, {v['width']}×{v['height']}, {v['bytes'] / 1e6:.1f} MB", f"Sound: {i['listen']['loudness']}", f"Stills: {sum(not f['problem'] for f in frames)} of {len(frames)} are sharp and well lit",
+                   *(f"{x['platform']}: {x['seconds']} seconds, {x['width']}×{x['height']}, {x['bytes'] / 1e6:.1f} MB" for x in i["versions"]["versions"])]
+        words = len(i["listen"]["words"].split())
+        if words:
+            numbers.append(f"Pace: {round(words / (v['seconds'] / 60))} words a minute")
+        past = performance.lines(12)
+        r = job.ask(f"""The owner's video “{i['watch']['title']}” is ready but not posted, so it has no views yet. Measured:
+{chr(10).join(numbers)}
+{"Real numbers of the owner's earlier posts:" + chr(10) + chr(10).join(past) if past else "No numbers of earlier posts are known, so don't compare with any."}
+suggestions: 2 to 4 concrete things these numbers support, one sentence each. Mention no number that isn't above, and predict no views.""", obj(suggestions=many(STR)), effort="low").data
+        out = {"numbers": numbers + ([f"Compared with {len(past)} earlier posts"] if past else ["No earlier posts to compare with yet"]), "suggestions": r["suggestions"]}
+        job.save("advice", "exports", "advice.json", out)
         return out

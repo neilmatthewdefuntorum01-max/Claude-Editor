@@ -34,6 +34,7 @@ from backend.integrations import ffmpeg_engine, image_generation, social_media, 
 from backend.storage import file_manager as files  # noqa: E402
 
 SETTINGS["retry_seconds"] = 0.01
+SETTINGS["watch_seconds"] = 0.1
 FIND = image_generation.find
 OPTIONS = {"language": "taglish", "ratio": "1:1", "seconds": 30, "platforms": ["youtube", "facebook"]}
 
@@ -43,21 +44,25 @@ class Brain:
     env, label, can_search = "ANTHROPIC_API_KEY", "Claude", True
 
     def __init__(self):
-        self.trouble, self.asked, self.hold = {}, [], None
+        self.trouble, self.asked, self.hold, self.pictures = {}, [], None, 0
 
     def fill(self, s, key=""):
         t = s["type"]
         if t == "object":
             return {k: self.fill(v, k) for k, v in s["properties"].items()}
         if t == "array":
-            return [self.fill(s["items"], key) for _ in range({"picks": 0, "problems": 0, "cast": 1}.get(key, 5))]
+            each = s["items"].get("properties", {}).get("platform", {}).get("enum")
+            if each:  # one entry for every platform
+                return [{**self.fill(s["items"], key), "platform": e} for e in each]
+            return [self.fill(s["items"], key) for _ in range({"picks": 0, "problems": 0, "cast": 1, "captions": 3, "concepts": 3}.get(key, 5))]
         if t == "integer":
             return 1
         if t == "boolean":
             return True
         return "https://example.org/a" if key == "source_url" else s["enum"][0] if "enum" in s else {"narration": "Ito ang Bulkang Mayon.", "caption": "₱ MAYON"}.get(key, f"{key} text")
 
-    def ask(self, model, system, prompt, schema, web_search, effort):
+    def ask(self, model, system, prompt, schema, web_search, effort, images=()):
+        self.pictures += len(images)
         self.asked.append((system, prompt, web_search))
         if self.hold:
             self.hold.wait(20)
@@ -199,6 +204,8 @@ class Backend(unittest.TestCase):
         pid = self.new()
         t = self.wait(pid, "init", "in_progress")
         self.assertFalse(repo.claim(t["id"], "sachi", {}), "a task that runs can't be taken again")
+        while not self.brain.asked:  # claimed is not yet at work
+            time.sleep(0.01)
         self.ok(self.web.post(f"/api/projects/{pid}/cancel"))
         self.assertEqual(self.web.post(f"/api/projects/{pid}/continue").status_code, 409, "the old work has to stop first")
         self.brain.hold.set()
@@ -236,6 +243,131 @@ class Backend(unittest.TestCase):
             self.ok(self.web.post(f"/api/projects/{pid}/cancel"))
         finally:
             os.environ["ELEVENLABS_API_KEY"] = os.environ["ELEVENLABS_VOICE_ID"] = ""
+
+    def test_9_video_drop_to_posts(self):
+        """A video in a watched folder, through all ten employees, to posts that wait for a yes."""
+        box = files.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, box, True)
+        film = box / "Lutong Ulam.mov"
+        ffmpeg_engine.run(["-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=3", "-f", "lavfi", "-i", "color=black:s=640x360:r=25:d=2", "-f", "lavfi", "-i", "sine=d=5", "-filter_complex", "[0:v][1:v]concat[v]", "-map", "[v]", "-map", "2:a", "-pix_fmt", "yuv420p", str(film)], files.DATA)
+        original = film.read_bytes()
+        (box / "Lutong Ulam.srt").write_text("1\n00:00:00,000 --> 00:00:02,000\nMasarap ang adobo\n", encoding="utf-8")
+        (box / "bad.mp4").write_bytes(b"not a video")
+        (box / "notes.txt").write_text("mine")
+        want = {"path": str(box), "language": "taglish", "platforms": ["youtube", "tiktok"], "note": "Luto ni Nanay"}
+        for bad in ("Video Drop", str(files.DATA), str(box / "none"), "/"):
+            self.assertEqual(self.web.post("/api/folders", json={**want, "path": bad}).status_code, 409, bad)
+        self.assertEqual(self.web.post("/api/folders", json={**want, "language": ""}).status_code, 422, "the language is always chosen")
+        # The owner's captions come first
+        self.assertEqual(self.ok(self.web.post("/api/captions/import", json={"text": "Adobo ni Nanay, sarap!\n---\nTara kain na 😋 #ulam\n---\nSulit ang presyo nito", "platform": "tiktok", "language": "taglish"})), {"found": 3, "new": 3})
+        self.ok(self.web.post("/api/captions/style"))
+        self.ok(self.web.put("/api/calendar", json={"timezone": "Asia/Manila", "slots": [{"days": [0, 1, 2, 3, 4, 5, 6], "time": "18:00", "platforms": ["youtube", "tiktok"]}]}))
+        self.brain.asked = []
+        SETTINGS["paused"] = True
+        self.ok(self.web.post("/api/folders", json=want))
+        time.sleep(0.5)
+        self.assertTrue(film.exists(), "paused means nothing is taken")
+        self.ok(self.web.put("/api/automation", json={"on": True}))
+        end = time.time() + 20
+        while (film.exists() or (box / "bad.mp4").exists()) and time.time() < end:
+            time.sleep(0.05)
+        kept = list((box / "Processed").rglob("*.mov"))
+        self.assertEqual([k.read_bytes() for k in kept], [original], "moved, not changed")
+        self.assertEqual(sorted(p.name for p in box.iterdir()), ["Could not open", "Processed", "notes.txt"])
+        pid = self.ok(self.web.get("/api/automation"))["videos"][0]["project_id"]
+        self.wait(pid, "wrap", "waiting_approval", "failed", seconds=120)
+        p = self.ok(self.web.get(f"/api/projects/{pid}"))
+        out = {t["step"]: t["output"] for t in p["tasks"]}
+        self.assertEqual((p["status"], {t["employee_id"] for t in p["tasks"]}), ("active", set(AGENTS)))
+        frames = out["intake"]["frames"]
+        self.assertEqual(frames[0]["problem"], "")
+        self.assertTrue(all(f["problem"] for f in frames if f["ms"] > 3100), "black pictures are never good")
+        self.assertEqual(out["listen"]["words"], "Masarap ang adobo")
+        self.assertGreater(self.brain.pictures, 4, "Nofie and Oreo really looked")
+        written = next(p for _, p, _ in self.brain.asked if "Write the captions" in p)
+        self.assertIn("Adobo ni Nanay", written, "the most alike example")
+        self.assertIn("tone text", written)
+        self.assertEqual(len(out["thumbs"]["concepts"]), 3)
+        for ratio, size in (("wide", (1280, 720)), ("tall", (1080, 1920)), ("square", (1080, 1080))):
+            with Image.open(files.inside(out["thumbs"]["concepts"][0]["files"][ratio])) as im:
+                self.assertEqual(im.size, size)
+        tall = files.DATA / "tall.mp4"
+        ffmpeg_engine.version(files.inside(p and next(a for a in p["assets"] if a["asset_type"] == "original")["file_path"]), tall, 1, 3, "9:16", "blur", True, lambda: None)
+        self.assertEqual({k: ffmpeg_engine.probe(tall)[k] for k in ("width", "height")}, {"width": 1080, "height": 1920})
+        posts = [q for q in repo.posts() if q["project_id"] == pid]
+        times = [q["metadata"]["planned_at"] for q in posts]
+        self.assertTrue(all(t.endswith("T10:00:00+00:00") for t in times), "18:00 in Manila")
+        # A thumbnail of the owner's own is a new file; the first ones stay
+        a, b = (self.ok(self.web.post(f"/api/projects/{pid}/thumbnail", json={"second": 1, "headline": "Sarap", "ratio": "1:1"}))["file"] for _ in "ab")
+        self.assertNotEqual(a, b)
+        self.assertEqual(self.web.post(f"/api/projects/{pid}/thumbnail", json={"still": "../access.key", "ratio": "1:1"}).status_code, 409)
+        self.assertEqual(self.answer(pid, False).status_code, 409)
+        # Posting: refused before the yes, retried only while uploading, never twice
+        sent, busy = [], [social_media.PostError("busy", busy=True)]
+
+        def server(key, method, path, **m):
+            sent.append(f"{method} {path}")
+            if path.endswith("/file") and busy:
+                raise busy.pop()
+            return {"note": "Done.", "id": "7", "url": "https://youtu.be/abcdefghijk"}
+        old, social_media._call = social_media._call, server
+        nap, social_media.time.sleep = social_media.time.sleep, lambda s: nap(min(s, 0.05))
+        try:
+            draft, other = posts
+            go = lambda q, **m: self.web.post(f"/api/publishing/{q['id']}/publish", json={"confirm": True, **m}, headers={"x-office-key": "a" * 64})  # noqa: E731
+            self.assertEqual((go(draft).status_code, sent), (409, []))
+            self.ok(self.answer(pid))
+            m = draft["metadata"]
+            self.ok(self.web.put(f"/api/publishing/{draft['id']}", json={"title": m["title"], "description": "Luto ni Nanay ngayong gabi", "tags": [], "privacy": "private"}))
+            self.assertEqual(self.ok(go(draft))["status"], "published")
+            self.assertEqual(sent, ["POST /youtube/file"] * 2 + ["POST /youtube/post"])
+            done = repo.posts(draft["id"])[0]
+            self.assertEqual(done["published_url"], "https://youtu.be/abcdefghijk")
+            learned = self.ok(self.web.get("/api/captions"))["items"][0]
+            self.assertEqual((learned["source"], learned["text"], bool(learned["before"])), ("corrected", "Luto ni Nanay ngayong gabi", True))
+            twin = repo.create_project("x", "x", "repurpose", OPTIONS, workflow_engine.FLOWS["repurpose"], paused=True)
+            repo.queue_post(twin, "youtube", {**done["metadata"], "sha": ""})
+            repo.update("projects", twin, status="completed")
+            again = next(q for q in repo.posts() if q["project_id"] == twin)
+            self.assertIs(go(again).json()["twin"], True)
+            soon = "2099-01-01T00:00:00Z"
+            self.assertEqual(self.ok(go(other, scheduled_at=soon))["status"], "scheduled")
+            self.ok(self.web.post(f"/api/publishing/{other['id']}/unschedule", headers={"x-office-key": "a" * 64}))
+            self.assertEqual((sent[-1], repo.posts(other["id"])[0]["status"]), ("DELETE /later/7", "draft"))
+            # Real numbers only
+            row = {"id": "abcdefghijk", "title": "Ulam", "at": "2026-12-01", "url": "https://youtu.be/abcdefghijk", "views": 200, "likes": 10, "comments": None, "shares": None, "minutes": None, "kept": None, "followers": None}
+            social_media._call = lambda key, method, path, **m: {"videos": [row], "followers": 50} if path.endswith("stats") else {"youtube": "connected", "tiktok": "off"}
+            n = self.ok(self.web.post("/api/performance/refresh", json={}, headers={"x-office-key": "a" * 64}))
+            self.assertEqual((n["posts"][0]["engagement"], n["posts"][0]["shares"], n["accounts"][0]["followers"]), (5.0, None, 50))
+            self.ok(self.web.post("/api/performance/advice"))
+            self.assertIn("200 views, 10 likes, 5 % engagement", self.brain.asked[-1][1])
+        finally:
+            social_media._call, social_media.time.sleep = old, nap
+        # The same video again is put aside, not made twice
+        (box / "copy.mov").write_bytes(original)
+        end = time.time() + 20
+        while (box / "copy.mov").exists() and time.time() < end:
+            time.sleep(0.05)
+        self.assertTrue((box / "Already used" / "copy.mov").exists())
+        self.assertEqual(len(self.ok(self.web.get("/api/automation"))["videos"]), 1)
+        self.ok(self.web.delete("/api/folders/1"))
+        # From the browser: into a project that exists, and pause, resume, restart
+        self.ok(self.web.post(f"/api/projects/{pid}/footage?name=dagdag.mov", content=original))
+        self.assertEqual(self.web.post("/api/drop?name=x.exe&language=en&platforms=youtube", content=b"x").status_code, 415)
+        self.assertEqual(self.web.post("/api/drop?name=x.mov&language=en&platforms=youtube", content=original).status_code, 409)
+        self.ok(self.web.post(f"/api/projects/{pid}/words", json={"words": "Bagong salita"}))
+        self.ok(self.web.post(f"/api/projects/{pid}/pause"))
+        end = time.time() + 20
+        while any(t["status"] == "in_progress" for t in repo.tasks(pid)) and time.time() < end:
+            time.sleep(0.05)
+        still = [t["status"] for t in repo.tasks(pid)]
+        time.sleep(0.4)
+        self.assertEqual([t["status"] for t in repo.tasks(pid)], still)
+        self.ok(self.web.post(f"/api/projects/{pid}/resume"))
+        self.wait(pid, "wrap", "waiting_approval", seconds=60)
+        self.assertEqual(repo.posts(draft["id"])[0]["published_url"], "https://youtu.be/abcdefghijk", "a new round never touches what is posted")
+        self.ok(self.web.post(f"/api/projects/{pid}/restart"))
+        self.ok(self.web.post(f"/api/projects/{pid}/cancel"))
 
     def test_5_doors(self):
         f = "/api/projects"
@@ -333,11 +465,11 @@ class Backend(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["serve"]:  # for tests/backend.mjs: the real server with the same made-up answers
+    if sys.argv[1:2] == ["serve"]:  # for tests/backend.mjs: the real server with the same made-up answers
         brain, slow = pretend(), Brain.ask
         Brain.ask = lambda *a, **k: time.sleep(0.4) or slow(*a, **k)
-        SETTINGS["port"] = 8799
+        SETTINGS["port"] = port = int((sys.argv[2:] or [8799])[0])
         print(security.key(), flush=True)
-        main.uvicorn.run(main.app, host="127.0.0.1", port=8799, log_config=None)
+        main.uvicorn.run(main.app, host="127.0.0.1", port=port, log_config=None)
     else:
         unittest.main()

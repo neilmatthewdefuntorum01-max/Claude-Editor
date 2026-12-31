@@ -42,7 +42,7 @@ test('mga folder at tunay na ZIP', async () => {
 
 test('YouTube: totoong bilang lang, at blangko kapag hindi ibinigay', async () => {
   const id = 'abcdefghijk'; const calls = []; const run = (analytics) => async (tool, a) => { calls.push([tool, a]); return { YOUTUBE_LIST_CHANNEL_VIDEOS: { response_data: { items: [{ snippet: { resourceId: { videoId: id } } }] } }, YOUTUBE_GET_VIDEO_DETAILS_BATCH: { items: [{ id, snippet: { title: 'Mayon' }, statistics: { viewCount: '120', likeCount: '4' } }] }, YOUTUBE_QUERY_ANALYTICS: analytics() }[tool]; };
-  assert.deepEqual(await numbers(run(() => ({ rows: [[id, 41.5]] }))), [{ id, title: 'Mayon', at: '', views: 120, likes: 4, comments: 0, kept: 41.5 }]);
+  assert.deepEqual(await numbers(run(() => ({ rows: [[id, 41.5, 12, null, 3]] }))), [{ id, title: 'Mayon', at: '', views: 120, likes: 4, comments: null, kept: 41.5, minutes: 12, shares: null, followers: 3, url: `https://youtu.be/${id}` }]);
   assert.equal((await numbers(async (t, a) => { if (t === 'YOUTUBE_QUERY_ANALYTICS') throw new Error('scope'); return run(() => null)(t, a); }))[0].kept, null); assert.ok(calls.every(([t]) => /LIST|GET|QUERY/.test(t)));
   assert.match(tubeTips([{ title: 'A', views: 900, likes: 0, comments: 1, kept: 30 }, { title: 'B', views: 10, comments: 1, kept: null }, { title: 'C', views: 10, comments: 1, kept: null }]).join(' '), /“A” has 900 views[\s\S]*30%/);
 });

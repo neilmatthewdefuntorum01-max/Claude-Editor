@@ -1,9 +1,10 @@
 """Pictures: cropping, title cards, captions and thumbnails."""
 import io
+import math
 import os
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps, ImageStat
 
 from ..config import WEB
 
@@ -78,8 +79,38 @@ def caption(text: str, to: Path, ratio: str) -> None:
     im.save(to)
 
 
-def thumbnail(picture: Path, headline: str, to: Path) -> None:
+THUMBS = {"16:9": (1280, 720), "9:16": (1080, 1920), "1:1": (1080, 1080)}
+SHAPES = {"wide": "16:9", "tall": "9:16", "square": "1:1"}
+PLACES = {"top": 0.2, "middle": 0.52, "bottom": 0.82}
+
+
+def thumbnail(picture: Path, headline: str, to: Path, ratio: str = "16:9", place: str = "middle") -> None:
     with Image.open(picture) as src:
-        im = ImageEnhance.Color(ImageEnhance.Brightness(ImageOps.fit(src.convert("RGB"), (1280, 720))).enhance(0.72)).enhance(1.25)
-    _text(im, headline.upper(), 150, 0.52, "#ffd84a")
+        im = ImageEnhance.Color(ImageEnhance.Brightness(ImageOps.fit(src.convert("RGB"), THUMBS[ratio])).enhance(0.72 if headline else 1)).enhance(1.25 if headline else 1.08)
+    if headline:
+        _text(im, headline.upper(), min(im.size) // 5, PLACES[place], "#ffd84a")
     im.save(to, "JPEG", quality=92)
+
+
+LAPLACE = ImageFilter.Kernel((3, 3), (0, 1, 0, 1, -4, 1, 0, 1, 0), scale=1, offset=128)
+
+
+def judge(picture: Path) -> dict:
+    """How well a still would do as a thumbnail: measured sharpness, light, contrast and colour. problem says what is wrong with it."""
+    with Image.open(picture) as src:
+        im = ImageOps.contain(src.convert("RGB"), (480, 480))
+    grey = im.convert("L")
+    edges = grey.filter(LAPLACE).crop((1, 1, grey.width - 1, grey.height - 1))
+    sharp, light, contrast = ImageStat.Stat(edges).var[0], ImageStat.Stat(grey).mean[0], ImageStat.Stat(grey).stddev[0]
+    colour = ImageStat.Stat(im.convert("HSV")).mean[1]
+    problem = "empty" if contrast < 12 else "too dark" if light < 38 else "too bright" if light > 222 else "blurry" if sharp < 25 else ""
+    score = 45 * min(math.log1p(sharp) / math.log1p(900), 1) + 25 * (1 - abs(light - 125) / 130) + 20 * min(contrast / 65, 1) + 10 * min(colour / 110, 1)
+    return {"score": max(0, round(score)) // (3 if problem else 1), "problem": problem}
+
+
+def small(picture: Path, side: int = 640) -> bytes:
+    """A light copy for a brain to look at."""
+    out = io.BytesIO()
+    with Image.open(picture) as src:
+        ImageOps.contain(src.convert("RGB"), (side, side)).save(out, "JPEG", quality=80)
+    return out.getvalue()

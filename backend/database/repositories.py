@@ -36,10 +36,10 @@ def update(table: str, id, **values) -> None:
         c.execute(f"UPDATE {table} SET {','.join(f'{k}=?' for k in values)} WHERE id=?", (*values.values(), id))
 
 
-def create_project(name: str, description: str, kind: str, options: dict, steps: list[dict]) -> int:
+def create_project(name: str, description: str, kind: str, options: dict, steps: list[dict], paused: bool = False) -> int:
     with tx() as c:
         t = now()
-        pid = c.execute("INSERT INTO projects(name,description,project_type,options,created_at,updated_at) VALUES(?,?,?,?,?,?)", (name, description, kind, J(options), t, t)).lastrowid
+        pid = c.execute("INSERT INTO projects(name,description,project_type,options,paused,created_at,updated_at) VALUES(?,?,?,?,?,?,?)", (name, description, kind, J(options), paused, t, t)).lastrowid
         ids = {}
         for i, s in enumerate(steps):
             ids[s["key"]] = c.execute("INSERT INTO tasks(project_id,step,title,priority,created_at,updated_at) VALUES(?,?,?,?,?,?)", (pid, s["key"], s["title"], i, t, t)).lastrowid
@@ -93,7 +93,7 @@ def tasks(project_id: int | None = None) -> list[dict]:
 
 def ready() -> list[dict]:
     """Tasks nobody has taken whose earlier work is all finished."""
-    return [_task(t) for t in query("""SELECT t.* FROM tasks t JOIN projects p ON p.id=t.project_id WHERE p.status='active' AND t.status IN ('pending','assigned')
+    return [_task(t) for t in query("""SELECT t.* FROM tasks t JOIN projects p ON p.id=t.project_id WHERE p.status='active' AND p.paused=0 AND t.status IN ('pending','assigned')
       AND NOT EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks b ON b.id=d.depends_on_task_id WHERE d.task_id=t.id AND b.status<>'completed')
       ORDER BY t.project_id, t.priority""")]
 
@@ -133,6 +133,8 @@ def recover() -> int:
     """After a restart: work that was cut off goes back to the queue."""
     with tx() as c:
         c.execute("UPDATE employees SET status='IDLE'")
+        # A video whose arrival was cut off is still in its folder and will be taken again.
+        c.execute("DELETE FROM projects WHERE project_type='repurpose' AND id NOT IN (SELECT project_id FROM videos)")
         # A post that was being sent may already be out, so it waits until the owner has looked.
         c.execute("""UPDATE publishing_queue SET status='failed', metadata=json_set(metadata,'$.unsure',json('true'),'$.note','The office closed while this was being posted. Look at the account first.') WHERE status='approved'""")
         return c.execute("UPDATE tasks SET status='assigned', updated_at=? WHERE status='in_progress'", (now(),)).rowcount
@@ -162,6 +164,11 @@ def revive(project_id: int) -> None:
 
 def set_options(project_id: int, options: dict) -> None:
     update("projects", project_id, options=J(options))
+
+
+def drop_project(project_id: int) -> None:
+    with tx() as c:
+        c.execute("DELETE FROM projects WHERE id=?", (project_id,))
 
 
 def cancel(project_id: int) -> None:
@@ -207,7 +214,7 @@ def add_asset(project_id: int, kind: str, path: str, meta: dict) -> None:
 
 
 def assets(project_id: int | None = None) -> list[dict]:
-    rows = query(f"SELECT a.*, p.name project FROM assets a JOIN projects p ON p.id=a.project_id {'WHERE a.project_id=?' if project_id else ''} ORDER BY a.id DESC LIMIT 500", *([project_id] if project_id else []))
+    rows = query(f"SELECT a.*, p.name project FROM assets a JOIN projects p ON p.id=a.project_id {'WHERE a.project_id=?' if project_id else "WHERE a.asset_type<>'still'"} ORDER BY a.id DESC LIMIT 500", *([project_id] if project_id else []))
     for r in rows:
         r["metadata"] = json.loads(r["metadata"])
     return rows
@@ -226,7 +233,7 @@ def spent(project_id: int) -> float:
 def queue_post(project_id: int, platform: str, meta: dict) -> None:
     with tx() as c:
         c.execute("""INSERT INTO publishing_queue(project_id,platform,metadata) VALUES(?,?,?) ON CONFLICT(project_id,platform)
-          DO UPDATE SET metadata=excluded.metadata, status=CASE WHEN status IN ('published','scheduled') THEN status ELSE 'draft' END, approval_id=CASE WHEN status IN ('published','scheduled') THEN approval_id END""",
+          DO UPDATE SET metadata=CASE WHEN status IN ('published','scheduled') THEN metadata ELSE excluded.metadata END, status=CASE WHEN status IN ('published','scheduled') THEN status ELSE 'draft' END, approval_id=CASE WHEN status IN ('published','scheduled') THEN approval_id END""",
                   (project_id, platform, J(meta)))
 
 

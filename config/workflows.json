@@ -13,5 +13,18 @@
     { "key": "seo", "title": "SEO and publishing kit", "skill": "publish", "after": ["assemble"] },
     { "key": "analysis", "title": "Performance analysis", "skill": "analyse", "after": ["seo"] },
     { "key": "final", "title": "Final report", "skill": "manage", "after": ["analysis"], "approval": "final" }
+  ],
+  "repurpose": [
+    { "key": "intake", "title": "Video intake and frames", "skill": "edit", "after": [] },
+    { "key": "listen", "title": "Sound check and spoken words", "skill": "sound", "after": ["intake"] },
+    { "key": "watch", "title": "Video analysis", "skill": "research", "after": ["listen"] },
+    { "key": "reuse", "title": "Repurposing plan", "skill": "direct", "after": ["watch"] },
+    { "key": "captions", "title": "Caption variations", "skill": "write", "after": ["watch"] },
+    { "key": "versions", "title": "Versions for each platform", "skill": "edit", "after": ["reuse"] },
+    { "key": "thumbs", "title": "Thumbnail concepts", "skill": "design", "after": ["reuse"] },
+    { "key": "kit", "title": "SEO and schedule", "skill": "publish", "after": ["captions", "versions", "thumbs"] },
+    { "key": "check", "title": "Facts and posting requirements", "skill": "verify", "after": ["kit"] },
+    { "key": "advice", "title": "Performance advice", "skill": "analyse", "after": ["kit"] },
+    { "key": "wrap", "title": "Final report", "skill": "manage", "after": ["check", "advice"], "approval": "final" }
   ]
 }

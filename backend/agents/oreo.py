@@ -1,6 +1,6 @@
 import hashlib
 
-from ..ai.response_handler import STR, BusyError, choice, many, obj
+from ..ai.response_handler import NUM, STR, BusyError, choice, many, obj
 from ..integrations import image_generation as images
 from ..storage import file_manager as files
 from ..storage import media_manager as media
@@ -12,7 +12,8 @@ class Oreo(BaseAgent):
     id = "oreo"
     skill = "design"
     PICTURE = obj(file=STR, kind=choice(["free", "generated", "card"]), credit=STR, link=STR)
-    steps = {"visuals": (("script", "plan"), obj(scenes=many(PICTURE), thumbnail=STR, headline=STR))}
+    steps = {"visuals": (("script", "plan"), obj(scenes=many(PICTURE), thumbnail=STR, headline=STR)),
+             "thumbs": (("intake", "watch"), obj(concepts=many(obj(headline=STR, idea=STR, frame=STR, place=STR, files=obj(wide=STR, tall=STR, square=STR)))))}
 
     def visuals(self, job):
         script, shots = job.input["script"], job.input["plan"]["shots"]
@@ -80,3 +81,32 @@ picks: one number for each scene, in order: the picture that truly shows what th
         to = job.path("images", f"scene-{i + 1:02}.jpg")
         media.card(s["caption"] or s["query"], to, job.ratio, hue + i * 9)
         return {"file": job.keep("image", to, scene=i + 1, credit="Title card"), "kind": "card", "credit": "", "link": ""}
+
+    def thumbs(self, job):
+        """Casper ranked the stills; Oreo looks at the best ones and designs three different thumbnails in every shape."""
+        w, ranked = job.input["watch"], job.input["intake"]["frames"]
+        good = [f for f in ranked if not f["problem"]] or ranked[:1]
+        best: list[dict] = []
+        gap = job.video["seconds"] * 1000 / 16
+        for f in good:  # not eight times the same moment
+            if len(best) < 8 and all(abs(f["ms"] - b["ms"]) > gap for b in best):
+                best.append(f)
+        job.say(f"Designing thumbnails from {len(best)} good stills")
+        r = job.ask(f"""Design 3 clearly different thumbnails for “{w['title']}”. {w['summary']}
+The pictures are Casper's sharpest and best lit stills, numbered from 1 to {len(best)}.
+concepts: frame: the picture's number. headline: 2 to 4 strong words that are true of the video, or empty when the picture says it alone. place: where the words cover nothing important, no face above all. idea: one sentence about why it makes people look.""",
+                    obj(concepts=many(obj(frame=NUM, headline=STR, place=choice(media.PLACES), idea=STR))), images=[media.small(files.inside(f["file"])) for f in best], language=True).data["concepts"][:3]
+        if not r:
+            raise BusyError("No thumbnail idea came back.")
+        out = []
+        for n, c in enumerate(r, 1):
+            still = best[min(max(c["frame"], 1), len(best)) - 1]
+            made = {}
+            for key, ratio in media.SHAPES.items():
+                job.check()
+                to = job.path("thumbnails", f"concept-{n}-{key}.jpg")
+                media.thumbnail(files.inside(still["file"]), c["headline"], to, ratio, c["place"])
+                made[key] = job.keep("thumbnail", to, headline=c["headline"], ratio=ratio, concept=n, still=still["file"], place=c["place"])
+            out.append({"headline": c["headline"], "idea": c["idea"], "frame": still["file"], "place": c["place"], "files": made})
+        job.say(f"{len(out)} thumbnail concepts, each in 3 shapes")
+        return {"concepts": out}
