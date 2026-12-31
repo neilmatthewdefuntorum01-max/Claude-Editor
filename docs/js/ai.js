@@ -99,6 +99,12 @@ export async function ask(cfg, { system, messages, schema, loose, ...rest }) {
   };
   const go = () => call(cfg.ai, '/chat/completions', key, { body, signal: rest.signal });
   const d = await go().catch(async (e) => {
+    if (cfg.ai === 'openrouter' && model.endsWith(':free') && (e.status === 429 || e.status >= 500)) { // busy, or no free calls left today? Asking costs no call
+      const left = (await call('openrouter', '/key', key, { signal: rest.signal }).catch(() => null))?.data?.free_model_daily_requests;
+      if (left?.remaining <= 0) throw new FreeError(`You used all ${left.limit} free OpenRouter calls for today. They come back at ${new Date(new Date().setUTCHours(24, 0, 0, 0)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`);
+      body.model = 'openrouter/free'; // any free model that has room
+      return go().catch((again) => { throw again.status === 429 ? new FreeError('The free models on OpenRouter are busy. Try again in a few minutes, or pick another model in the Connect tab.') : again; });
+    }
     if (e.status !== 429 || e.retry > 30) throw e;
     await pause(e.retry, rest.signal);
     return go();
