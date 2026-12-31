@@ -38,6 +38,8 @@ export function blenderPrompt(p) {
 
 Show me the still first. If it looks good, drop --still for the full video.
 
+If the Blender MCP (github.com/ahujasid/mcp-for-blender) is connected, open the .blend from the out folder in Blender first, look at it with get_scene_info, and use execute_blender_code to improve the light, camera and materials before the full render. Don't change the story, the words or the timing.
+
 \`\`\`json
 ${JSON.stringify(projectJSON(p), null, 1)}
 \`\`\``;

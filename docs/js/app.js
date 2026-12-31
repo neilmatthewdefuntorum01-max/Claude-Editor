@@ -8,6 +8,11 @@ import { CUTS, FX, planEdit, subtitles } from './cuts.js';
 import { Desk } from './desk.js';
 import { analyse, reportRows } from './report.js';
 import { TRACKS } from './sound.js';
+import { BEAT_RATE, beatsOf } from './beat.js';
+import { PX } from './fx.js';
+import { cutWav, retime, timed } from './heard.js';
+import { pieces } from './timing.js';
+import { Gallery } from './gallery.js';
 import { ownPack, productText, shopLink, SHOPS } from './motion.js';
 import { Panel } from './panel.js';
 import { finishFor } from './finish.js';
@@ -23,9 +28,9 @@ import { cleanSign, ledSign, SIGN } from './sign.js';
 import { LONGEST, langOf, scriptSaid } from './script.js';
 import { creditsText, extractTopic, langAsked, langSaid, parseCommand, readSeconds, shortCaption, wantsFacts } from './brain.js';
 import { allowClaude, HOME, ready, saveAccountFile } from './account.js';
-import { CLAUDES, explain, keyOf, modelOf, PROVIDERS, testKey, transcribe } from './ai.js';
+import { CLAUDES, explain, keyOf, modelOf, PROVIDERS, testKey, seeProduct, transcribe } from './ai.js';
 import { MODELS } from './claude.js';
-import { joinTurns, listen, Player, toon } from './editor.js';
+import { joinTurns, listen, Player, samplesOf, toon } from './editor.js';
 import { castVoices, giveLines, keyOfLines, leadOf, linesOf, madeOf, nameOf, NARRATOR, paidLines, quiet, sentencesOf, speakers, talking as inTurns, tongue, wanted } from './dialogue.js';
 import { download, PLATFORMS, searchMedia } from './media.js';
 import { ACCOUNTS, api, ConnectError, newKey, postLater, postVideo } from './connect.js';
@@ -219,7 +224,7 @@ function show(view, tab = false) {
   if (view === 'board') board.render(); else board.clear();
   return view === 'publish' && !HOME ? loadAccounts() : null;
 }
-document.querySelector('.tabs').onclick = (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) show(v, true); };
+document.querySelector('.tabs').onclick = (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === 'media') gallery.open ? gallery.close() : openGallery(); else if (v) { gallery.close(); show(v, true); } };
 
 /** Isang trabaho lang sa isang pagkakataon; may Itigil na pindutan. */
 async function work(label, fn, onFail) {
@@ -508,9 +513,12 @@ async function approvePost(alert, now = false) {
 }
 /* ---------- Affiliate Mode: TikTok Shop kay Mijo, Shopee kay Bob ---------- */
 const publisher = () => SHOPS[project?.shop]?.agent || 'tofu';
+const presenter = () => SHOPS[project.shop]?.agent || 'bruno'; // who puts the product in the video
 /** Ang susunod na tanong bago mag-post: saang shop, anong produkto, at saka ang pag-apruba. */
 function askPost(ask = raise) {
-  for (const type of ['about', 'shop', 'product', 'publish']) desk.resolve(type);
+  for (const type of ['photo', 'about', 'shop', 'product', 'publish']) desk.resolve(type);
+  if (project.own && project.motion && !project.product && project.photo === undefined) return ask({ agent: 'bruno', type: 'photo', tone: 'yellow' });
+  if (project.wants && !settings.affiliate && !project.product?.name) return ask({ agent: 'bruno', type: 'product', tone: 'yellow' });
   if (project.own && project.about === undefined && !project.heard) return ask({ agent: 'tofu', type: 'about', tone: 'yellow' });
   if (settings.affiliate && !project.shop) return ask({ agent: 'tofu', type: 'shop', tone: 'yellow' });
   if (SHOPS[project.shop]) { if (!project.product?.name) return ask({ agent: publisher(), type: 'product', tone: 'yellow' }); project.pack ||= ownPack(project); }
@@ -519,13 +527,20 @@ function askPost(ask = raise) {
 /** Pinakikinggan ni Bitong ang sariling video. Nasa project.heard ang mga salita; '' kung walang narinig, at walang laman kapag pumalya. */
 const earKey = () => !HOME && settings.freeKeys.openrouter;
 async function listenTo(paid) {
-  const file = project.scenes[0]?.media?.blob; let heard = '';
+  const file = project.scenes[0]?.media?.blob; let heard = ''; let said = [];
   await work('', logged('sound', async () => {
     say('bitong', 'Listening to what your video says…', 'work');
     if (file.size > 3e8) { say('bitong', 'That file is too big for me to listen to on this phone.', 'warn'); return; }
     const wav = (await joinTurns([file], 16000).catch(() => null))?.blob; const loud = wav && new Int16Array(await wav.slice(44).arrayBuffer()).some((v) => Math.abs(v) > 600);
-    if (loud) heard = await transcribe(earKey(), await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = () => no(r.error); r.readAsDataURL(wav); }), { paid, signal: job.signal });
-    if (heard || !project.heard) project.heard = heard; save();
+    if (loud) {
+      const { quiet, seconds } = await listen(wav); const b64 = (b) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = () => no(r.error); r.readAsDataURL(b); }); const parts = [];
+      for (const [from, to] of paid ? [[0, seconds]] : pieces(quiet, 0, seconds, Math.max(10, seconds / 6))) { // short pieces keep the subtitles on the voice; at most about eight free requests
+        const r = await transcribe(earKey(), await b64(paid ? wav : cutWav(await wav.arrayBuffer(), from, to, 16000)), { paid, signal: job.signal }); parts.push({ text: r.text, from, to }); if (r.words) said = r.words;
+      }
+      heard = parts.map((p) => p.text).filter(Boolean).join(' ').slice(0, 6000); if (heard.split(' ').length < 3) heard = ''; // only music or noise
+      if (!heard) said = []; else if (!said.length) said = timed(parts, quiet);
+    }
+    if (heard || !project.heard) Object.assign(project, { heard, said }); await player.setProject(project); save();
     say('bitong', heard ? `I wrote down what your video says: “${shortCaption(heard, 20)}” You can correct it in the Publish tab.` : 'I heard no words in that video.');
   }));
   return Boolean(heard);
@@ -538,8 +553,9 @@ async function tellAbout(text) {
 }
 async function chooseShop(id) {
   bubble('me', SHOPS[id]?.name || 'No product'); $('post-to').replaceChildren();
-  Object.assign(project, { shop: id, ...(SHOPS[id] && { motion: true }) }); if (!SHOPS[id]) project.product = null;
-  desk.resolve('shop'); await changed(); if (!SHOPS[id] && !project.pack) { await makePack(); return ''; }
+  if (project.photo === undefined) project.photo = null;
+  Object.assign(project, { shop: id, ...(SHOPS[id] && { motion: true }) }); if (!SHOPS[id]) Object.assign(project, { product: null, wants: false });
+  desk.resolve('shop'); await changed(); if (!SHOPS[id] && !project.pack) { if (project.own && project.about === undefined && !project.heard) return onward(); await makePack(); return ''; }
   askPost(); if (SHOPS[id]) panel.open(publisher()); return '';
 }
 function affiliateMode(on) {
@@ -551,13 +567,14 @@ function affiliateMode(on) {
 }
 /** Ang form ng produkto; nasa alert ang draft para hindi mawala kapag nagsara ang app. */
 function productForm(a) {
-  const d = (a.draft ||= { points: [], ...project.product }); const keep = (fn) => (e) => { fn(e.target.value.trim()); desk.keep(); }; const tiktok = project.shop === 'tiktok';
-  return el('div', { className: 'stack post-draft' },
+  const d = (a.draft ||= { points: [], ...project.seen, ...project.product }); const keep = (fn) => (e) => { fn(e.target.value.trim()); desk.keep(); }; const tiktok = project.shop === 'tiktok';
+  const shop = SHOPS[project.shop]; const pic = project.photo && el('img', { className: 'shot', alt: 'Your product picture', src: URL.createObjectURL(project.photo), onload: (e) => URL.revokeObjectURL(e.target.src) });
+  return el('div', { className: 'stack post-draft' }, ...(pic ? [pic] : []), ...(project.seen && !project.product ? [el('small', { textContent: 'I read this from your picture. Correct anything that is wrong.' })] : []),
     el('label', {}, 'Product name', el('input', { value: d.name || '', maxLength: 60, oninput: keep((v) => { d.name = v; }) })),
     el('label', {}, 'Price (optional)', el('input', { value: d.price || '', maxLength: 20, placeholder: '₱199', oninput: keep((v) => { d.price = v; }) })),
-    el('label', {}, tiktok ? 'TikTok product link (optional)' : 'Shopee link', el('input', { type: 'url', value: d.link || '', maxLength: 500, placeholder: tiktok ? 'https://vt.tiktok.com/…' : 'https://s.shopee.ph/…', oninput: keep((v) => { d.link = v; }) })),
+    shop ? el('label', {}, tiktok ? 'TikTok product link (optional)' : 'Shopee link', el('input', { type: 'url', value: d.link || '', maxLength: 500, placeholder: tiktok ? 'https://vt.tiktok.com/…' : 'https://s.shopee.ph/…', oninput: keep((v) => { d.link = v; }) })) : '',
     el('label', {}, 'What is good about it? (optional, up to 3, separated by commas)', el('input', { value: d.points.join(', '), maxLength: 120, placeholder: 'Waterproof, Fast charging', oninput: keep((v) => { d.points = v.split(',').map((x) => x.trim().slice(0, 34)).filter(Boolean).slice(0, 3); }) })),
-    el('small', { textContent: tiktok ? "TikTok doesn't let other apps attach a Shop product. I put it in the video and the caption and send both to your TikTok inbox. There you add the product before you post." : 'I put the product in the video, and the link in the caption of your Facebook Page post.' }));
+    el('small', { textContent: tiktok ? "TikTok doesn't let other apps attach a Shop product. I put it in the video and the caption and send both to your TikTok inbox. There you add the product before you post." : shop ? 'I put the product in the video, and the link in the caption of your Facebook Page post.' : 'I put these in the motion graphics of the video.' }));
 }
 async function saveProduct(a) {
   const d = a.draft || {}; const no = (t) => { toast(t); if (!panel.box.open) panel.open(a.agent); return ''; };
@@ -565,7 +582,9 @@ async function saveProduct(a) {
   const link = d.link && shopLink(project.shop, d.link); if (d.link && !link) return no(`That isn't a ${project.shop === 'tiktok' ? 'TikTok' : 'Shopee'} link. Copy it from the app and paste it whole.`);
   if (project.shop === 'shopee' && !link) return no('Paste the Shopee link first.');
   project.product = { name: d.name, price: d.price || '', link: link || '', points: d.points || [] }; project.motion = true;
-  desk.resolve(a); await changed(); say(publisher(), `“${d.name}” is now in the motion graphics and the caption.`); askPost(); return '';
+  desk.resolve(a); await changed(); say(presenter(), `“${d.name}” is now in the motion graphics${SHOPS[project.shop] ? ' and the caption' : ''}.`);
+  if (project.about === undefined && !project.heard) project.about = [d.name, d.price, ...(d.points || [])].filter(Boolean).join(', '); // the user's own words are enough for a caption
+  return onward();
 }
 /** Ang sariling video ng user, ipinadala kay Sachi. */
 const LONG = 180;
@@ -582,20 +601,45 @@ async function takeVideo(file, words = '') {
   for (let at = 0; seconds - at > 0.2; at += 60) project.scenes.push({ ...blankScene(), media, trim: at, seconds: Math.round(Math.min(60, seconds - at) * 10) / 10 });
   if (words) project.about = words;
   await work('', logged('cover', async () => { say('oreo', 'Looking for the best frame…', 'work'); const best = await bestFrame(file, seconds); if (best) Object.assign(project, { frame: best.blob, cover: { scene: 0, headline: title } }); say('oreo', best ? `The sharpest, brightest frame is at ${clock(best.at)}. It is the thumbnail now.` : "I couldn't read the frames on this phone, so there is no thumbnail yet."); }));
-  if (settings.affiliate) await work('', logged('edit', async () => { say('casper', 'Adding motion graphics…', 'work'); project.motion = true; await player.setProject(project); }));
+  await work('', logged('edit', async () => { say('casper', 'Listening for the beat…', 'work'); Object.assign(project, { motion: true, subs: true, sound: { music: '', sfx: true, volume: project.musicVolume } }); await findBeat(); await player.setProject(project);
+    say('casper', `The motion graphics are on “${title}”, ${project.beat?.steady ? `on the beat of its music (about ${project.beat.bpm} beats a minute)` : project.beat?.at.length ? 'timed to its own sound' : 'at even times, because I found no sound to follow'}.`); }));
   if (earKey()) await listenTo();
   await changed(); show('video');
-  if (project.heard || (project.about && !settings.affiliate)) { await makePack(); return ''; }
-  if (!settings.affiliate) { say('sachi', `Got “${title}”. It is in the Video tab. Turn on Affiliate Mode in the Team chart if you want motion graphics on it.`); return askPost(); }
-  say('casper', `The motion graphics are on “${title}”. Play it in the Video tab.`); return askPost();
+  say('sachi', `“${title}” is in the Video tab.`); return onward();
 }
+/** Where the video's own sound has its beats; null when there is no sound to read. */
+async function findBeat() { const file = project.scenes[0]?.media?.blob; project.beat = file?.size < 3e8 ? await samplesOf(file, BEAT_RATE).then(beatsOf).catch(() => null) : null; }
+/** Bruno asks for the product first; the caption is made once that is settled, so it is written only once. */
+async function onward() {
+  if (project.photo !== undefined && (!project.wants || project.product || settings.affiliate) && !project.pack && (project.heard || (project.about && !settings.affiliate))) { panel.close(); await makePack(); return ''; }
+  askPost(); const next = ['photo', 'product', 'about', 'shop'].map((type) => desk.find(type)).find(Boolean); if (next) panel.open(next.agent); return '';
+}
+/** The picture of the product: Bruno reads the name, price and good points from it, and the user checks them. */
+async function takePhoto(file) {
+  const c = document.createElement('canvas'); const b = await createImageBitmap(file).catch(() => null); if (!b) { toast("I couldn't open that picture. Try a JPG or PNG."); return; }
+  const k = Math.min(1, 1024 / Math.max(b.width, b.height)); Object.assign(c, { width: Math.round(b.width * k), height: Math.round(b.height * k) }); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height);
+  bubble('me', 'A picture of the product'); Object.assign(project, { photo: await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.88)), wants: true, seen: null, product: null });
+  if (keyOf(cfg())) await work('', logged('edit', async () => {
+    say('bruno', 'Reading the product in your picture…', 'work');
+    try { project.seen = await seeProduct(cfg(), project.photo, job.signal); say('bruno', project.seen.name ? `I see “${project.seen.name}”${project.seen.price ? ` for ${project.seen.price}` : '. I see no price in the picture'}. Please check it.` : "I couldn't read a name in that picture. Please type it."); } catch (e) { if (job.signal.aborted) throw e; say('bruno', `I couldn't read the picture (${explain(e)}) Please type the product.`, 'warn'); }
+  }));
+  await changed(); await onward();
+}
+$('own-photo').onchange = async (e) => { const [f] = e.target.files; e.target.value = ''; if (!f || !project?.own) return; if (job) { toast('The team is still working. Tap Stop to cancel.'); return; } panel.close(); await takePhoto(f); };
+const gallery = new Gallery($('gallery'), { zone: document.querySelector('.wall'), input: $('own-video'), find: () => show('media'),
+  onToggle: (on) => { for (const b of document.querySelectorAll('.tabs [data-v]')) (on ? b.dataset.v === 'media' : b.dataset.v === 'office') ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); },
+  send: async (v) => {
+    if (v.seconds > LONG) { toast(`That video is ${Math.round(v.seconds / 60)} minutes long. I can take up to 3 minutes.`); return; }
+    const words = $('say').value.trim(); $('say').value = ''; office.chat(true); let f; try { toast(`Got “${v.name}”. The team is on it.`); f = await v.file(); } catch (err) { toast(err.message); return; }
+    await takeVideo(f, words);
+  } });
+function openGallery() { panel.close(); show('office'); gallery.show(); }
 const videoSize = (file) => new Promise((ok) => {
   const v = document.createElement('video'); const url = URL.createObjectURL(file); const end = (r) => { clearTimeout(late); v.src = ''; URL.revokeObjectURL(url); ok(r); }; const late = setTimeout(() => end(null), 15000);
   const done = () => { if (v.videoWidth && Number.isFinite(v.duration)) end({ w: v.videoWidth, h: v.videoHeight, seconds: v.duration }); };
   v.preload = 'metadata'; v.muted = true; v.onloadedmetadata = () => { if (Number.isFinite(v.duration)) done(); else v.currentTime = 1e9; }; v.ondurationchange = done; v.onerror = () => end(null); v.src = url; // a recorded clip only knows its length at the end
 });
-$('send-video').onclick = () => $('own-video').click();
-$('own-video').onchange = async (e) => { const [f] = e.target.files; e.target.value = ''; if (!f) return; const words = $('say').value.trim(); $('say').value = ''; panel.close(); office.chat(true); await takeVideo(f, words); };
+$('send-video').onclick = openGallery;
 function coverPicker(alert) {
   if (player.project !== project) return el('p', { className: 'hint', textContent: 'Loading the pictures…' });
   return el('div', { className: 'choices pics', role: 'group', ariaLabel: 'Thumbnails' }, ...project.covers.map((c, i) => {
@@ -705,8 +749,10 @@ const VIEWS = {
     buttons: [['Write the caption', answer((t) => tellAbout(t)), 'reply'], ...(earKey() && project.heard === undefined ? [['Listen to the video', answer(() => listenThen())]] : []), ['Skip', answer(() => tellAbout(''))]] }),
   shop: () => ({ need: `“${project.title}” is an affiliate video.`, ask: 'Is this post for TikTok or Shopee?', body: el('p', { className: 'hint', textContent: 'TikTok goes to Mijo. Shopee goes to Bob, who posts on your Facebook Page.' }),
     buttons: [['TikTok', answer(() => chooseShop('tiktok')), 'main'], ['Shopee', answer(() => chooseShop('shopee')), 'main'], ['No product this time', answer(() => chooseShop('none'))]] }),
-  product: (a) => ({ need: project.shop === 'tiktok' ? 'I handle the TikTok Shop post.' : 'I handle the Shopee post on Facebook.', ask: 'Which product is in this video?', body: productForm(a),
-    buttons: [['Add it to the video', answer(() => saveProduct(a)), 'main'], [project.shop === 'tiktok' ? 'Shopee instead' : 'TikTok instead', answer(() => chooseShop(project.shop === 'tiktok' ? 'shopee' : 'tiktok'))]] }),
+  photo: () => ({ need: `“${project.title}” has its motion graphics${project.beat?.steady ? ', on the beat of its music' : ''}. Now I need the product.`, ask: 'Can you send me a picture of the product?', body: el('p', { className: 'hint', textContent: keyOf(cfg()) && settings.ai !== 'groq' ? 'I read the name, the price and the good points printed on it, and I put the picture in the video. You check everything before I add it. The picture goes to the AI you connected.' : 'I put the picture in the video. No AI that can see pictures is connected, so you type the name and the price.' }),
+    buttons: [['Send a picture', () => $('own-photo').click(), 'main'], ['Type it instead', answer(() => { Object.assign(project, { photo: null, wants: true }); return onward(); })], ['No product', answer(() => chooseShop('none'))]] }),
+  product: (a) => ({ need: !SHOPS[project.shop] ? 'These go in the motion graphics.' : project.shop === 'tiktok' ? 'I handle the TikTok Shop post.' : 'I handle the Shopee post on Facebook.', ask: 'Which product is in this video?', body: productForm(a),
+    buttons: [['Add it to the video', answer(() => saveProduct(a)), 'main'], ...(!SHOPS[project.shop] ? [[project.photo ? 'Another picture' : 'Send a picture', () => $('own-photo').click()], ['No product', answer(() => chooseShop('none'))]] : [[project.shop === 'tiktok' ? 'Shopee instead' : 'TikTok instead', answer(() => chooseShop(project.shop === 'tiktok' ? 'shopee' : 'tiktok'))]])] }),
   publish: (a) => { const at = project.pack.at; const waits = a.approved && !a.due && at && new Date(at) > new Date(); return {
     need: a.due ? `It is time to post “${project.title}”.` : waits ? `Scheduled for ${nice(at)}. Keep the app open and I will call you then.` : a.approved ? 'Approved, but not posted yet.' : 'The post is ready for publishing.', ask: waits ? '' : a.approved ? 'Should I post it now?' : 'Do you approve this post?',
     body: el('div', {}, postEditor(a), checked('pack')), reply: 'What should I rewrite?',
@@ -733,7 +779,7 @@ async function tell(agent, text) {
   await act({ reply: '', scene: 0, ...as }, text);
 }
 const panel = new Panel($('panel'), desk, { view: (a) => VIEWS[a.type](a), tell, busy: () => Boolean(job),
-  extra: (id) => (id === 'sachi' ? el('button', { className: 'btn alt own', type: 'button', textContent: 'Send my video', onclick: () => $('own-video').click() }) : id === 'bruno' && !desk.find('model') && el('button', { className: 'btn alt own', type: 'button', textContent: 'Add GLB file', onclick: () => $('own-model').click() })) });
+  extra: (id) => (id === 'sachi' ? el('button', { className: 'btn alt own', type: 'button', textContent: 'Send my video', onclick: openGallery }) : id === 'bruno' && !desk.find('model') && el('button', { className: 'btn alt own', type: 'button', textContent: 'Add GLB file', onclick: () => $('own-model').click() })) });
 
 /* ---------- Production board ---------- */
 /** Tapos na pero hindi pa sinusuri ng user (hal. tuloy-tuloy ang trabaho): puwede pa ring aprubahan, ibalik o tanggihan. */
@@ -759,7 +805,7 @@ function restore(v) {
   else if (v.kind === 'script') { if (early) task.draft = data; else { Object.assign(project, { title: data.title, lang: data.lang || project.lang, scenes: mergeScenes(project.scenes, data.scenes).map((s, i) => ({ ...s, seconds: s.voice ? s.seconds : data.scenes[i].seconds })) }); extra = project.pack ? ' Check that the captions still fit.' : ''; } }
   else if (v.kind === 'style') { if (early) task.style = data.style; else Object.assign(project, { style: data.style, look: 'auto' }); }
   else if (v.kind === 'sound') { if (early) task.sound = data; else Object.assign(project, { sound: data, musicVolume: data.volume }); }
-  else if (v.kind === 'edit') project.scenes.forEach((s, i) => Object.assign(s, data.edits[i]));
+  else if (v.kind === 'edit') project.scenes.forEach((s, i) => Object.assign(s, { px: '' }, data.edits[i]));
   else if (v.kind === 'video') project.scenes.forEach((s, i) => { const shot = data.scenes[i]?.shot; if (shot) s.shot = shot; });
   else if (v.kind === 'cover') Object.assign(project, { covers: data.covers, cover: data.cover || { ...data.covers[0] } });
   else project.pack = { ...data, ...(project.pack?.at && { at: project.pack.at }) };
@@ -973,7 +1019,7 @@ let finished = null; // {blob, name}: ang huling na-export
 let linked = []; // mga nakakonektang account
 let laters = []; // mga post na nasa server at naghihintay ng oras
 let pages = null; // mga Facebook Page
-async function changed() { opened = true; pause(); finished = null; $('export-note').textContent = ''; render(); save(); await refresh(); }
+async function changed() { opened = true; pause(); if (project?.own && project.motion && project.beat === undefined) await findBeat(); finished = null; $('export-note').textContent = ''; render(); save(); await refresh(); }
 function tick(t) { $('seek').value = t; $('clock').textContent = `${clock(t)} / ${clock(player.duration)}`; }
 
 /** Sa 2D, ang Look ay ang mga istilong iginuguhit ni Bruno; sa mga larawan, kulay lang. */
@@ -988,7 +1034,7 @@ function render() {
   $('video-empty').hidden = any || shelf.length > 0; $('video-main').hidden = !any || !opened; renderShelf();
   renderPack(); if (awake) { desk.prune(project); chartFacts(); } // not before the saved video is back
   if (!any) return;
-  $('title').value = project.title; $('format').value = project.format || 'footage'; $('ratio').value = project.ratio; $('motion').value = project.motion ? '1' : ''; setLooks();
+  $('title').value = project.title; $('format').value = project.format || 'footage'; $('ratio').value = project.ratio; $('motion').value = project.motion ? '1' : ''; $('subs').value = project.subs ? '1' : ''; $('subs').parentNode.hidden = !project.said?.length; setLooks();
   $('music-vol').value = project.musicVolume; $('music-off').hidden = !project.music;
   $('music-pick').replaceChildren(...[...(project.music ? [['own', 'My file']] : []), ['', 'No music'], ...Object.entries(TRACKS).map(([k, v]) => [k, v.name])].map(([value, textContent]) => el('option', { value, textContent }))); $('music-pick').value = project.music ? 'own' : project.sound?.music || ''; $('sfx').value = project.sound?.sfx ? '1' : '';
   const flat = project.format === '2d';
@@ -1010,8 +1056,8 @@ function render() {
     if (flat) acts.append(el('label', {}, 'Sound word', el('input', { value: s.pop || '', maxLength: 24, placeholder: 'BEEP!', oninput: edit('pop') })));
     if (flat && s.shot.board) acts.append(el('button', { className: 'btn alt', textContent: s.media ? 'Change picture' : 'Choose picture', onclick: choose }));
     if (s.media?.kind === 'video') acts.append(el('label', {}, 'Clip start', el('input', { type: 'number', min: 0, step: 0.5, value: s.trim || 0, onchange: (e) => { s.trim = Math.max(0, Number(e.target.value) || 0); const v = player.els.get(s)?.el; if (v) { s.trim = Math.min(s.trim, Math.max(0, v.duration - 0.5) || 0); v.currentTime = s.trim; } changed(); } })));
-    const choice = (label, map, key, now) => { const sel = el('select', { ariaLabel: `${label}, scene ${i + 1}`, onchange: () => { s[key] = sel.value; changed(); } }, ...Object.entries(map).map(([value, textContent]) => el('option', { value, textContent }))); sel.value = s[key] || now; return el('label', {}, label, sel); };
-    acts.append(choice('Effect', FX, 'fx', 'none')); if (!flat && i) acts.append(choice('Transition', CUTS, 'cut', 'fade'));
+    const choice = (label, map, key, now) => { const sel = el('select', { ariaLabel: `${label}, scene ${i + 1}`, onchange: () => { s[key] = sel.value; changed(); } }, ...Object.entries(map).map(([value, v]) => el('option', { value, textContent: v.name || v }))); sel.value = s[key] || now; return el('label', {}, label, sel); };
+    acts.append(choice('Effect', FX, 'fx', 'none'), choice('Pixel effect', { '': 'None', ...PX }, 'px', '')); if (!flat && i) acts.append(choice('Transition', CUTS, 'cut', 'fade'));
     const move = (d) => () => { project.scenes.splice(i, 1); project.scenes.splice(i + d, 0, s); changed(); };
     acts.append(
       el('button', { className: 'btn alt', textContent: 'Move up', disabled: i === 0, onclick: move(-1) }),
@@ -1175,6 +1221,7 @@ $('add-scene').onclick = () => { project.scenes.push(blankScene()); changed(); }
 $('title').onchange = (e) => { project.title = e.target.value.trim() || 'New video'; save(); renderPack(); };
 $('format').onchange = (e) => { project.format = settings.format = e.target.value; saveSettings(settings); changed(); };
 $('motion').onchange = (e) => { project.motion = Boolean(e.target.value); changed(); };
+$('subs').onchange = (e) => { project.subs = Boolean(e.target.value); changed(); };
 $('ratio').onchange = (e) => { project.ratio = e.target.value; changed(); };
 $('look').onchange = (e) => { const [kind, id] = e.target.value.split(':'); if (id) project.style = id; project.look = id ? 'auto' : kind; changed(); };
 $('music-vol').onchange = (e) => { project.musicVolume = Number(e.target.value); save(); };
@@ -1264,7 +1311,7 @@ function renderReport() {
 function heardBox() {
   if (!project?.own || (!earKey() && !project.heard)) return [];
   return [el('h3', { textContent: 'What your video says' }),
-    ...(project.heard ? [el('textarea', { rows: 5, value: project.heard, maxLength: 6000, ariaLabel: 'What your video says', onchange: (e) => { project.heard = e.target.value.trim(); save(); } }), el('p', { className: 'hint', textContent: 'OpenRouter wrote this down from the sound. Correct any wrong words, then tap Make a new one for a new caption.' })] : []),
+    ...(project.heard ? [el('textarea', { rows: 5, value: project.heard, maxLength: 6000, ariaLabel: 'What your video says', onchange: (e) => { project.heard = e.target.value.trim(); if (project.said) project.said = retime(project.said, project.heard); save(); player.draw(player.t); } }), el('p', { className: 'hint', textContent: 'OpenRouter wrote this down from the sound. Correct any wrong words, then tap Make a new one for a new caption.' })] : []),
     ...(earKey() ? [el('button', { className: 'btn alt wide', textContent: project.heard ? 'Listen again with Whisper (under $0.01 of OpenRouter credits)' : 'Listen to the video (free)', onclick: () => listenThen(Boolean(project.heard)) })] : [])];
 }
 function renderPack() {

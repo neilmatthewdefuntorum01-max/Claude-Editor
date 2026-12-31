@@ -1,6 +1,8 @@
 // Casper's edit: how scenes change, how the camera moves, how long lines stay, and the subtitle file.
 import { shortCaption } from './brain.js';
 import { heard, sentencesOf, spokenIn, turnsOf } from './dialogue.js';
+import { pxFor, pxNamed } from './fx.js';
+import { shownAt } from './heard.js';
 
 export const CUTS = { fade: 'Fade', cut: 'Straight cut', slide: 'Slide', flash: 'Flash' };
 export const FX = { none: 'None', push: 'Zoom in', pull: 'Zoom out', shake: 'Impact' };
@@ -11,10 +13,11 @@ export const least = (s) => Math.ceil((count(s.narration) / 3.2 + 0.4) * 2) / 2;
 
 /** The first edit of a video: a strong opening, an impact on numbers and surprises, and never the same change twice in a row. */
 export function planEdit(project) {
-  const flat = project.format === '2d'; const last = project.scenes.length - 1; let turn = 0;
+  const flat = project.format === '2d'; const last = project.scenes.length - 1; let turn = 0; let lit = -2; // the last scene with a pixel effect
   return project.scenes.map((s, i) => {
     const loud = i > 0 && i < last && /\d|!/.test(s.narration); const fx = loud && turn !== 'shake' ? 'shake' : i % 2 ? 'pull' : 'push'; turn = fx;
-    return { fx, ...(!flat && { cut: !i ? 'cut' : i === last ? 'fade' : fx === 'shake' ? 'flash' : ['slide', 'fade'][i % 2] }) };
+    const px = i - lit > 1 && (s.shot?.effect || 'none') === 'none' ? pxFor(s.narration) : ''; if (px) lit = i;
+    return { fx, ...(px && { px }), ...(!flat && { cut: !i ? 'cut' : i === last ? 'fade' : fx === 'shake' ? 'flash' : ['slide', 'fade'][i % 2] }) };
   });
 }
 /** Puts the edit in the scenes. Scenes with a recorded voice keep their length. Returns what changed. */
@@ -32,6 +35,8 @@ const NAMES = [['slide', /slide|dulas/i], ['flash', /flash/i], ['fade', /fade|di
 export function editFrom(note, project) {
   const { scenes } = project; const n = Number(note.match(/(?:scene|eksena)\s*#?\s*(\d+)/i)?.[1]); const list = scenes[n - 1] ? [scenes[n - 1]] : scenes; let hit = false;
   const set = (key, v) => { for (const s of list) s[key] = v; hit = true; };
+  const px = pxNamed(note); const off = /\b(?:no|remove|without|walang|tanggal\w*|alis\w*)\b/i.test(note);
+  if (px || /pixel/i.test(note)) { if (off) set('px', ''); else if (px) for (const s of scenes[n - 1] ? list : [scenes.find((x) => pxFor(x.narration) === px) || scenes[0]]) { s.px = px; hit = true; } return hit; }
   if (/\b(?:no|remove|without|walang|tanggal\w*)\b[^,.]*\b(?:effects?|zooms?|shake|impact)/i.test(note)) set('fx', 'none');
   else if (/zoom out/i.test(note)) set('fx', 'pull'); else if (/zoom/i.test(note)) set('fx', 'push'); else if (/shake|impact/i.test(note)) set('fx', 'shake');
   const cut = project.format !== '2d' && NAMES.find(([, re]) => re.test(note)); if (cut) set('cut', cut[0]);
@@ -53,6 +58,10 @@ const stamp = (t) => { const ms = Math.round(t * 1000); const two = (n) => Strin
 /** Subtitles as an .srt file, timed like the words in the video. YouTube and Facebook accept it. */
 export function subtitles(project) {
   const out = []; let start = 0;
+  if (project.own && project.said?.length) { // the user's own voice
+    for (const w of shownAt(project, project.said)) { const now = out.at(-1); if (now && now[2].split(' ').length < 8 && w[1] - now[1] < 0.6 && !/[.!?]$/.test(now[2])) { now[1] = w[2]; now[2] += ` ${w[0]}`; } else out.push([w[1], w[2], w[0]]); }
+    return srt(out);
+  }
   for (const scene of project.scenes) {
     const real = spokenIn(project, scene);
     if (real) { // the moment each word is heard
@@ -74,5 +83,6 @@ export function subtitles(project) {
     }
     start += scene.seconds;
   }
-  return out.map(([a, b, text], i) => `${i + 1}\n${stamp(a)} --> ${stamp(b)}\n${text}\n`).join('\n');
+  return srt(out);
 }
+const srt = (rows) => rows.map(([a, b, text], i) => `${i + 1}\n${stamp(a)} --> ${stamp(b)}\n${text}\n`).join('\n');

@@ -4,10 +4,14 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Bitmap;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.SystemClock;
@@ -18,6 +22,7 @@ import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
+import android.util.Size;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -32,6 +37,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -51,7 +57,7 @@ import org.json.JSONObject;
 /** Shows the bundled web app and gives it what a WebView lacks: speech, a voice, saving and sharing. */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net"; // reserved by Google for in-app pages
-    private static final int MIC = 1, FILES = 2;
+    private static final int MIC = 1, FILES = 2, GALLERY = 3;
 
     private WebView web;
     private SpeechRecognizer ears;
@@ -145,6 +151,7 @@ public class MainActivity extends Activity {
             if (!HOST.equals(u.getHost())) return null;
             String path = u.getPath() == null ? "/" : u.getPath();
             if (path.startsWith("/api/")) return server(r, u.getEncodedQuery() == null ? path : path + "?" + u.getEncodedQuery());
+            if (path.startsWith("/gallery/")) return gallery(path);
             String file = path.equals("/") ? "index.html" : path.substring(1);
             try {
                 return reply(200, type(file), getAssets().open(file));
@@ -260,10 +267,51 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        if (code == GALLERY) { gallery(); return; }
         if (code != MIC) return;
         Runnable next = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED ? afterMic : noMic;
         afterMic = noMic = null;
         if (next != null) next.run();
+    }
+
+    // ---------- Gallery ----------
+    private boolean allowed(String permission) { return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED; }
+
+    /** "all", "some" (Android 14+: only the videos the person picked) or "no". */
+    private String galleryAccess() {
+        if (allowed(Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO : Manifest.permission.READ_EXTERNAL_STORAGE)) return "all";
+        return Build.VERSION.SDK_INT >= 34 && allowed(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) ? "some" : "no";
+    }
+
+    /** Sends the newest videos to the page: [id, name, seconds, bytes]. */
+    private void gallery() {
+        String access = galleryAccess();
+        if (access.equals("no")) { emit("gallery", access, new JSONArray()); return; }
+        new Thread(() -> {
+            JSONArray list = new JSONArray();
+            String[] want = {MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.DURATION, MediaStore.Video.Media.SIZE};
+            try (Cursor c = getContentResolver().query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, want, null, null, MediaStore.Video.Media.DATE_ADDED + " DESC")) {
+                while (c != null && c.moveToNext() && list.length() < 300) {
+                    String name = c.getString(1);
+                    list.put(new JSONArray().put(c.getLong(0)).put(name == null ? "Video" : name).put(c.getLong(2) / 1000).put(c.getLong(3)));
+                }
+            } catch (Exception e) { emit("gallery", "error", new JSONArray()); return; }
+            emit("gallery", access, list);
+        }).start();
+    }
+
+    /** /gallery/thumb/ID and /gallery/video/ID, for our own page only. */
+    private WebResourceResponse gallery(String path) {
+        try {
+            String[] p = path.split("/");
+            Uri u = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, Long.parseLong(p[3]));
+            if (p[2].equals("video")) return reply(200, getContentResolver().getType(u), getContentResolver().openInputStream(u));
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            getContentResolver().loadThumbnail(u, new Size(320, 320), null).compress(Bitmap.CompressFormat.JPEG, 80, o);
+            return reply(200, "image/jpeg", new ByteArrayInputStream(o.toByteArray()));
+        } catch (Exception e) {
+            return reply(404, "text/plain", new ByteArrayInputStream(new byte[0])); // deleted, or no longer allowed
+        }
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
@@ -331,6 +379,14 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void askMic() {
             runOnUiThread(() -> withMic(() -> emit("mic", true), () -> emit("mic", false)));
+        }
+        /** ask: show Android's question first. On Android 14 and later it also changes which videos are shared. */
+        @JavascriptInterface public void gallery(boolean ask) {
+            runOnUiThread(() -> {
+                if (!ask || galleryAccess().equals("all")) { MainActivity.this.gallery(); return; }
+                requestPermissions(Build.VERSION.SDK_INT >= 34 ? new String[] {Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED}
+                    : new String[] {Build.VERSION.SDK_INT == 33 ? Manifest.permission.READ_MEDIA_VIDEO : Manifest.permission.READ_EXTERNAL_STORAGE}, GALLERY);
+            });
         }
         @JavascriptInterface public void stopListening(boolean cancel) {
             runOnUiThread(() -> {

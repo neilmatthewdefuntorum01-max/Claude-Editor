@@ -1,5 +1,6 @@
 // Purong logic na walang DOM: pag-intindi ng utos at libreng (walang API key) script writer.
 import { styleAsked } from './finish.js';
+import { pxNamed } from './fx.js';
 import { modelsIn } from './models.js';
 
 const norm = (s) => s.toLowerCase().normalize('NFKC').replace(/\s+/g, ' ').trim();
@@ -59,6 +60,7 @@ export function parseCommand(text) {
   if (plain2 && has(t, /^(?:please |paki)?(?:check|verify|suriin|i-?check)\b.*\bfacts?\b|fact.?check/)) return { action: 'facts', topic: '', scene: 0 };
   if (plain2 && has(t, /^(?:please |paki)?(?:add|put|remove|change|make|use|turn|no|walang|lagyan|palitan|tanggal\w*|alis\w*|lakasan|hinaan)\b.*\b(?:music|musika|sound ?effects?|sfx|volume)\b/)) return { action: 'sound', topic: text, scene: 0 };
   if (plain2 && has(t, /^(?:please |paki)?(?:add|put|remove|change|use|make|no|walang|lagyan|palitan|tanggal\w*|alis\w*)\b.*\b(?:transitions?|zoom|video effects?)\b/)) return { action: 'edit', topic: text, scene: 0 };
+  if (plain2 && !has(t, /\bvideo\b/) && has(t, /^(?:please |paki)?(?:add|put|remove|no|walang|lagyan|maglagay|tanggal\w*|alis\w*)\b/) && (pxNamed(t) || has(t, /pixel effects?/))) return { action: 'edit', topic: text, scene: 0 };
   if (plain2 && has(t, /^(?:please |paki)?(?:make|show|give|create|gawa\w*|gawan)\b.*\b(?:report|analytics)\b/)) return { action: 'report', topic: '', scene: 0 };
   if (has(t, /thumbnail/) && !has(t, /\babout\b|tungkol/)) return { action: 'thumbnail', topic: '', scene: 0 };
   if (has(t, /hashtag|caption para|captions? for|i-?publish|i-?post|description|marketing/)) return { action: 'publish', topic: '', scene: 0 };

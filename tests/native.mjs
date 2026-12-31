@@ -31,6 +31,7 @@ await page.addInitScript(() => {
     listen: (lang, id) => { calls.push(['listen', lang, id]); window.turn = id; },
     stopListening: (cancel) => calls.push(['stop', cancel]),
     speak: (text, lang, id) => { calls.push(['speak', text, lang]); setTimeout(() => window.officeEvent('said', [id]), 20); },
+    gallery: (ask) => { calls.push(['gallery', ask]); if (ask) window.allowed = true; setTimeout(() => window.officeEvent('gallery', window.allowed ? ['all', [[7, 'sapatos.mp4', 24, 9000000], [8, 'mahaba.mp4', 400, 9]]] : ['no', []]), 10); },
     askMic: () => { calls.push(['askMic']); setTimeout(() => window.officeEvent('mic', [false]), 10); },
     hush() {}, copy: (t) => calls.push(['copy', t]), awake: (on) => calls.push(['awake', on]),
     saveStart: (name, type) => { parts = []; calls.push(['save', name, type]); return ''; },
@@ -41,6 +42,12 @@ await page.addInitScript(() => {
 try {
   await page.goto(`http://localhost:${server.address().port}/`);
   assert.equal(await page.evaluate(() => window.officeBack()), false, 'sa Office, lalabas ang app');
+
+  // Gallery ng phone: nagpapaalam muna, tapos lumalabas ang mga video; bumabalik sa Back
+  await page.click('.tabs [data-v=media]'); await page.locator('.gal-item').nth(1).waitFor(); assert.deepEqual(await page.evaluate(() => window.calls.filter(([c]) => c === 'gallery').map((c) => c[1])), [false, true]);
+  assert.equal(await page.locator('.gal-item span').first().textContent(), '0:24'); assert.equal(await page.locator('.gal-item img').first().getAttribute('src'), 'gallery/thumb/7');
+  await page.locator('.gal-item').nth(1).click(); await page.locator('#gallery').getByRole('button', { name: 'Send', exact: true }).click(); await page.getByText('up to 3 minutes').first().waitFor();
+  await page.click('.tabs [data-v=media]'); assert.equal(await page.evaluate(() => window.officeBack()), true); assert.equal(await page.isVisible('#gallery'), false);
 
   await page.click('.chat'); await page.click('#mic');
   await page.waitForFunction(() => window.turn);

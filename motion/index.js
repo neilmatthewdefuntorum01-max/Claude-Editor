@@ -1,0 +1,21 @@
+// What docs/js/fx.js and docs/js/motion.js draw with. Build: npm run vendor:motion
+export { clearFrame, composite, createFrame, createFx } from 'pixelfx';
+export { createTikTokStyleCaptions } from '@remotion/captions';
+export { makeStar } from '../node_modules/@remotion/shapes/dist/utils/make-star.js';
+import * as confetti from 'pixelfx/fx/ui/confetti';
+import * as fireworks from 'pixelfx/fx/explosions/firework-burst';
+import * as coins from 'pixelfx/fx/spawn/coin-drop';
+import * as hearts from 'pixelfx/fx/status/charmed';
+import * as sparkle from 'pixelfx/fx/pickups/collect-burst';
+import * as fire from 'pixelfx/fx/fire/campfire';
+import * as explosion from 'pixelfx/fx/explosions/big-explosion';
+import * as pow from 'pixelfx/fx/explosions/cartoon-pow';
+import * as lightning from 'pixelfx/fx/lightning/lightning-strike';
+import * as splash from 'pixelfx/fx/water/splash';
+import * as smoke from 'pixelfx/fx/spawn/poof';
+import * as star from 'pixelfx/fx/pickups/power-star';
+import * as level from 'pixelfx/fx/ui/level-up';
+import * as alert from 'pixelfx/fx/ui/exclamation';
+import * as portal from 'pixelfx/fx/arcane/portal';
+import * as sun from 'pixelfx/fx/holy/sunburst';
+export const EFFECTS = { confetti, fireworks, coins, hearts, sparkle, fire, explosion, pow, lightning, splash, smoke, star, level, alert, portal, sun };

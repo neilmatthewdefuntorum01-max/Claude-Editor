@@ -16,14 +16,15 @@ const WHY = {
 };
 export class AccountError extends Error {}
 
-export async function askAccount({ system, messages, webSearch = false, signal, tier }) {
+export async function askAccount({ system, messages, webSearch = false, signal, tier, images }) {
   const sample = await sampler;
   if (!sample) throw new AccountError("Claude isn't available here. Open this page in claude.ai while signed in.");
   const search = webSearch && Boolean((await sample.limits().catch(() => null))?.webSearch);
+  if (images && !(await sample.limits().catch(() => null))?.images) throw new AccountError("Claude can't look at pictures in this view.");
   const t0 = performance.now();
   const log = (status) => logApi({ service: 'claude-plan', status, ms: Math.round(performance.now() - t0) });
   try {
-    const r = await sample([{ role: 'user', content: system }, ...messages], { cache: false, signal, ...(tier && { modelTier: tier }), ...(search && { webSearch: true }) });
+    const r = await sample([{ role: 'user', content: system }, ...messages], { cache: false, signal, ...(images && { images }), ...(tier && { modelTier: tier }), ...(search && { webSearch: true }) });
     log(200);
     if (r.truncated) throw new AccountError('The answer was cut short. Try again.');
     const pages = (r.sources || []).filter((s) => /^https?:/.test(s.url)).map((s) => ({ url: s.url, title: s.title || s.url }));

@@ -324,7 +324,7 @@ export async function marketing(cfg, project, say, note = '') {
   const pack = await smart(cfg, say, who, async () => (await ask(cfg, {
     schema: PACK, signal: cfg.signal,
     system: `${house(cfg, who)} ${being(who, 'tofu')} Give 3 titles (up to 60 characters, no misleading clickbait), one description ending with a question, 5 to 8 hashtags with #, one concrete posting tip, and "when": the day and time you suggest for posting, with the reason in one short sentence. No made-up statistics.`,
-    messages: [{ role: 'user', content: `${project.title}\n${project.about ? `This is the user's own video. In their words it is about: ${project.about}\n` : ''}${project.heard ? `This is what is said in the user's own video, written down by a machine, so some words can be wrong. Use only what it says, and write in its language:\n${project.heard}\n` : ''}${project.scenes.map((s) => s.narration).join('\n')}${note ? `\n\nThe user asked: ${note}` : ''}` }],
+    messages: [{ role: 'user', content: `${project.title}\n${project.about ? `This is the user's own video. In their words it is about: ${project.about}\n` : ''}${project.product?.name ? `The product in it: ${[project.product.name, project.product.price, ...(project.product.points || [])].filter(Boolean).join(', ')}\n` : ''}${project.heard ? `This is what is said in the user's own video, written down by a machine, so some words can be wrong. Use only what it says, and write in its language:\n${project.heard}\n` : ''}${project.scenes.map((s) => s.narration).join('\n')}${note ? `\n\nThe user asked: ${note}` : ''}` }],
   })).data, () => (project.own ? ownPack(project) : offlinePack(project.title)));
   say(who, 'The publishing pack is ready.', 'done');
   return pack;
@@ -404,7 +404,7 @@ export const STEPS = {
     say('casper', task.note ? 'Changing the edit…' : 'Editing the video…', 'work');
     const fresh = !project.scenes.some((s) => s.fx); const done = applyEdit(project, fresh ? planEdit(project) : project.scenes.map(() => ({}))); const ok = !task.note || editFrom(task.note, project);
     const extra = [done.paced && `gave ${done.paced} line${done.paced > 1 ? 's' : ''} more time`, done.captions && `shortened ${done.captions} caption${done.captions > 1 ? 's' : ''}`].filter(Boolean).join(' and ');
-    say('casper', ok ? `The edit is done${extra ? `. I ${extra}` : ''}. The subtitles follow the new timing.` : `I can change the ${project.format === '2d' ? '' : 'transitions (fade, slide, flash, straight cut), the '}effects (zoom in, zoom out, impact, none) and the pace (faster, slower).`, 'done');
+    say('casper', ok ? `The edit is done${extra ? `. I ${extra}` : ''}. The subtitles follow the new timing.` : `I can change the ${project.format === '2d' ? '' : 'transitions (fade, slide, flash, straight cut), the '}effects (zoom in, zoom out, impact, none), the pixel effects (like “add confetti to scene 2”) and the pace (faster, slower).`, 'done');
     task.note = ''; onProject(project);
   } },
   facts: { next: 'pack', async run(cfg, task, project, say, onProject) { project.proof = await verify(cfg, project, task.fix, say); task.fix = false; task.note = ''; onProject(project); } },

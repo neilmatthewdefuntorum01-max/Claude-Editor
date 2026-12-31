@@ -44,3 +44,13 @@ export function timeWords(words, quiet, from, to) {
   const out = []; for (let i = N - 1; i >= 0; i--) { const a = t - from1[i][t]; out.unshift([(first + a) * STEP, (first + t) * STEP]); if (i) t = rest[i - 1][a]; }
   return out;
 }
+/** Cuts a long recording into pieces of about `most` seconds, each time in the longest quiet moment, so one wrong word can't push the rest. Returns [[from, to]]. */
+export function pieces(quiet, from, to, most = 12) {
+  const out = []; let a = from;
+  while (to - a > most * 1.25) {
+    let best = -1; let cut = a + most;
+    for (let t = a + most * 0.5; t < a + most; t += STEP) { const k = Math.round(t / STEP); let s = 0; for (let d = -5; d <= 5; d++) s += quiet[k + d] || 0; if (s >= best) { best = s; cut = k * STEP; } }
+    out.push([a, cut]); a = cut;
+  }
+  return [...out, [a, to]];
+}

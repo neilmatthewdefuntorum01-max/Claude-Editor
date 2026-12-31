@@ -219,7 +219,7 @@ await page.click('[data-v=publish]');
 step('studio file sa utos lang');
 await page.evaluate(() => document.querySelector('.view:not([hidden])').scrollTo(0, 0));
 await shot('6-publish');
-await page.click('[data-v=media]');
+await page.click('[data-v=media]'); await page.locator('#gallery').getByRole('button', { name: 'Search online' }).click();
 await page.fill('#media-q', 'Mayon'); await page.keyboard.press('Enter');
 await page.waitForSelector('.grid .pick img');
 await page.waitForTimeout(400);

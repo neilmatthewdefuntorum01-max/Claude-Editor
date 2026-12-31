@@ -29,6 +29,10 @@ Tap **POV** to walk around the office yourself. You are an eleventh robot, white
 
 **Affiliate Mode.** A switch at the top of the Team chart. On: Mijo and Bob join, and new videos get motion graphics (`docs/js/motion.js`). Send Sachi your own video (up to 3 minutes) and the title, product card, good points and end card are added on top; its own sound stays. Oreo picks the sharpest, brightest frame as the thumbnail. With OpenRouter connected, Bitong sends the sound (16 kHz, never the picture) to a free OpenRouter speech-to-text model, which may keep what it receives. The words go into the caption and hashtags, and you can correct them in the Publish tab, or listen again with Whisper for under $0.01 of OpenRouter credits. If there is no speech, or OpenRouter isn't connected (or in the claude.ai edition), Tofu asks what the video is about. Tofu then asks TikTok or Shopee, and Mijo or Bob asks for the product and posts after you approve. TikTok posts land in your TikTok inbox, where you add the TikTok Shop product yourself: TikTok has no way for apps to do it. Bob puts the Shopee link in the Facebook Page caption, with #affiliate. Off: both bots leave.
 
+**Gallery** (`docs/js/gallery.js`). The Gallery tab opens over the lower half of the office. Drag a video up into the office, or tap it and then **Send**, and the team starts at once: motion graphics, subtitles and a thumbnail. The Android app lists the videos on the phone after you allow it; a web page can't do that, so there **Add videos** opens the phone's own picker, and on a computer you can drop a file on the office. Bruno then asks for a picture of the product. A connected AI that can see pictures (Claude, or OpenRouter with a free model) reads the name, price and good points printed on it, and you check them before they go in the video. **Search online** is the media search that used to be in this tab.
+
+**Movie tools.** Pixel effects for every video (`docs/js/fx.js`), and for your own videos: a beat finder (`docs/js/beat.js`), word-by-word subtitles (`docs/js/heard.js`) and graphics that move and sound on the beat (`docs/js/motion.js`). All of it runs on the phone.
+
 **My videos.** The Video tab lists every finished video by title. Tap one to open it.
 
 **New Year fireworks.** From December 26 to January 6 the bots hold a show on their breaks: one lights the rockets while the others watch and jump. Any time of the year, tap **New Year fireworks** in the round place button or tell Sachi “fireworks”. Working bots stay at their desks. The show has no sound. Turn the season off in **Settings**.
@@ -209,6 +213,10 @@ Add `--engine eevee` on a computer with a GPU. Effects such as confetti, and mod
 - 3D models in `docs/models/`, from Sketchfab under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cleaned up, reduced and recoloured: [Jeepney](https://sketchfab.com/3d-models/jeepney-0b8bcde5df19458da9fa5606989b1e7d) by Maclin Macalindong, [Yamaha R1M](https://sketchfab.com/3d-models/yamaha-r1m-cc5e33e96a6241afa88ec00cd6867b80) by shindedhirendra780, [Auto mezzanine deck trailer](https://sketchfab.com/3d-models/auto-mezzanine-deck-trailer-6ca42681c69845caabe58ddda39ab348) by 3D (scratchi), [Honda click 110](https://sketchfab.com/3d-models/honda-click-110-64dc76a417b44033ac9b43e3ed4f41fc) by tkkjee, [motorcycle](https://sketchfab.com/3d-models/motorcycle-d3077af5fcf8464c884c6c1d611ff69b) by Chenchanchong, [Low Poly Autorickshaw](https://sketchfab.com/3d-models/low-poly-autorickshaw-aka-tuktuk-c7c87455ad014b3f9fc8c9fb2d164a61) by Nirmal.Justin, [Generic Sedan Car](https://sketchfab.com/3d-models/generic-sedan-car-58c33766470d46e7b2aed542650494e5) by Márcio Meireles, [Flatbed Trailer Truck](https://sketchfab.com/3d-models/flatbed-trailer-truck-866df18f7d3c462ca520d09b99535f79) by doty_aecom, [Toyota AE86](https://sketchfab.com/3d-models/toyota-ae86-da84f6e22f20486a91b7a012556d80f6) by metalmorag. The app adds the credit to the publishing pack when a video uses one.
 - [Roboto](https://github.com/googlefonts/roboto-classic), SIL Open Font License 1.1 (`docs/fonts/LICENSE.txt`).
 - [three.js](https://threejs.org), MIT.
+- [pixelfx](https://github.com/patch-gg/pixelfx) by Patch, MIT: the pixel effects in `docs/vendor/motion.js`.
+- [Remotion](https://github.com/remotion-dev/remotion) captions and shapes packages, MIT: word-by-word caption pages and the price star.
+- [librosa](https://github.com/librosa/librosa), ISC: its onset and beat tracking method, rewritten in JavaScript.
+- [video-shotcraft](https://github.com/Vincentwei1021/video-shotcraft), Apache 2.0, [mojs](https://github.com/mojs/mojs), MIT, and [motion-graphics](https://github.com/Barty-Bart/motion-graphics), MIT: the ideas behind the camera hits, bursts and springs; sound effects in `docs/sfx/` are CC0.
 
 ## For developers
 
@@ -235,6 +243,7 @@ node tests/sign.mjs   # the LED billboard: tap, write, post, saved
 node tests/board.mjs  # production board: tasks, reviews, knowledge, versions
 node tests/claude.mjs # claude.ai edition, with a mock account
 npm run vendor     # rebundle the Anthropic SDK
+npm run vendor:motion # rebundle the pixel effects, caption pages and shapes after changing motion/
 npm run vendor:office # rebundle the 3D office after changing office3d/ (models: tools/blender/office)
 npm run vendor:toon # rebundle the 2D animation engine after changing toon/
 ```

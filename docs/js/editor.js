@@ -5,12 +5,15 @@ import { leadOf, saidNow, talking, turnAt } from './dialogue.js';
 import { isKeyWord, labelOf } from './director.js';
 import { cut, FINISH, finish } from './finish.js';
 import { MODELS } from './models.js';
-import { drawMotion } from './motion.js';
+import { drawPx, motionKit, PX } from './fx.js';
+import { phraseAt } from './heard.js';
+import { drawMotion, motionCues, punch } from './motion.js';
 import { cell, pixelText } from './pixel.js';
 import { cues, effect, music, RATE } from './sound.js';
 import { hush, STEP, talkIn } from './timing.js';
 
 export const RATIOS = { '9:16': [720, 1280], '1:1': [1080, 1080], '16:9': [1280, 720] };
+const LIKE = { whoosh: 'whoosh', riser: 'whoosh', impact: 'hit', pop: 'pop', tick: 'pop', click: 'pop' }; // for a phone that can't open .ogg
 let engine; // Three.js, kinukuha lang kapag may 2D animation
 export const toon = () => (engine ||= import('../vendor/toon.js').catch((e) => { engine = null; throw e; }));
 
@@ -43,6 +46,7 @@ export class Player {
     this.t = 0;
     this.playing = false;
     this.quality = 1; // binababaan kapag hindi kaya ng phone ang 2D animation
+    this.kits = {}; // the recorded sound effects
     this.onTick = this.onScene = this.onEnd = () => {};
   }
 
@@ -69,8 +73,9 @@ export class Player {
       if (!project.scenes.includes(scene) || scene.media?.blob !== e.blob) { URL.revokeObjectURL(e.url); e.el.src = ''; this.els.delete(scene); }
     }
     for (const s of project.scenes) if (s.voice && !s.quiet) s.quiet = (await listen(s.voice).catch(() => null))?.quiet || null; // voices from before 1.27
-    const bad = []; this.best = project.frame ? await createImageBitmap(project.frame).catch(() => null) : null;
+    const bad = []; this.photo = project.product && project.photo ? await createImageBitmap(project.photo).catch(() => null) : null; this.best = project.frame ? await createImageBitmap(project.frame).catch(() => null) : null;
     if (project.format === '2d') await this.prepare(project, bad);
+    if (project.motion || project.subs || project.scenes.some((s) => s.px)) this.kit = await motionKit().catch((e) => { bad.push([0, `The pixel effects and motion graphics couldn't load (${e.message}).`]); return null; });
     await Promise.all(project.scenes.map(async (scene, i) => {
       const { media } = scene;
       if (!media?.blob || this.els.has(scene)) return;
@@ -127,7 +132,7 @@ export class Player {
     const g = c.getContext('2d'); const u = Math.min(W, H);
     const live = this.g; this.g = g;
     const pic = !n && this.best; // the best frame of the user's own video
-    try { if (pic) { const k = Math.max(W / pic.width, H / pic.height); g.drawImage(pic, (W - pic.width * k) / 2, (H - pic.height * k) / 2, pic.width * k, pic.height * k); } else if (project.format === '2d') { this.drawToon(scene, Math.min(1.5, scene.seconds / 2)); if (project.look === 'auto' && !this.skin.pixel) finish(g, W, H, project.style, 1.5); } else this.drawMedia(scene, scene.seconds / 2, 0); } finally { this.g = live; }
+    try { if (pic) { const k = Math.max(W / pic.width, H / pic.height); g.drawImage(pic, (W - pic.width * k) / 2, (H - pic.height * k) / 2, pic.width * k, pic.height * k); } else if (project.format === '2d') { this.drawToon(scene, Math.min(1.5, scene.seconds / 2)); if (project.look === 'auto' && !this.skin.pixel) finish(g, W, H, project.style, 1.5); } else this.drawMedia(scene, scene.seconds / 2, 0); drawPx(g, W, H, this.kit, scene, 0.3 + (PX[scene.px]?.peak || 0)); } finally { this.g = live; }
     const shade = g.createLinearGradient(0, H * 0.45, 0, H); shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,.82)'); g.fillStyle = shade; g.fillRect(0, 0, W, H);
     if (this.skin.pixel) { finish(g, W, H, project.style, 1.5); const words = headline.split(/\s+/); pixelText(g, W, H, words.map((t, n) => ({ t, color: n === words.length - 1 ? '#ffc93c' : '#ffffff' })), H * 0.8, { size: 4, most: 3 }); }
     let size = u * 0.17; let lines;
@@ -176,18 +181,25 @@ export class Player {
       g.fillStyle = 'rgba(22,16,34,.92)'; g.beginPath(); g.roundRect((W - w) / 2, y - size, w, size * 2, size * 0.4); g.fill();
       g.fillStyle = '#ffd84a'; g.textAlign = 'center'; g.fillText(label.toUpperCase(), W / 2, y + size * 0.06);
     }
-    const { text, age } = this.now(scene, local);
-    if (text) {
+    const { text, age } = this.now(scene, local); if (text) this.drawPhrase(text.split(' '), age, isKeyWord);
+    g.restore();
+  }
+
+  /** One phrase of the subtitles; `bright` picks the yellow words. */
+  drawPhrase(words, age, bright) {
+    const { g } = this; const { width: W, height: H } = this.canvas; const u = Math.min(W, H); const text = words.join(' ');
+    g.save(); g.textBaseline = 'middle'; g.lineJoin = 'round';
+    {
       let size = u * 0.082;
       const font = () => { g.font = `900 ${size}px Montserrat, Roboto, system-ui, sans-serif`; };
       font(); const wide = g.measureText(text).width; if (wide > W * 0.9) { size *= (W * 0.9) / wide; font(); }
-      const words = text.split(' '); const gap = g.measureText(' ').width; const widths = words.map((w) => g.measureText(w).width);
+      const gap = g.measureText(' ').width; const widths = words.map((w) => g.measureText(w).width);
       let x = (W - widths.reduce((a, b) => a + b, gap * (words.length - 1))) / 2; const y = H * (H > W ? 0.73 : 0.86);
       const pop = 1 + 0.14 * Math.max(0, 1 - age / 0.12); g.translate(W / 2, y); g.scale(pop, pop); g.translate(-W / 2, -y); // each phrase lands with its word
       g.textAlign = 'left'; g.lineWidth = size * 0.26; g.strokeStyle = '#120c1a';
       const at = words.map((w, n) => { const p = x; x += widths[n] + gap; return p; });
       words.forEach((w, n) => g.strokeText(w, at[n], y));
-      words.forEach((w, n) => { g.fillStyle = isKeyWord(w, n) ? '#ffd84a' : '#fff'; g.fillText(w, at[n], y); });
+      words.forEach((w, n) => { g.fillStyle = bright(w, n) ? '#ffd84a' : '#fff'; g.fillText(w, at[n], y); });
     }
     g.restore();
   }
@@ -240,8 +252,9 @@ export class Player {
     g.save();
     if (!flat && e && scene.cut === 'slide') g.translate(W * e * e, 0);
     if (move) { g.translate(W / 2 + move.x * W, H / 2 + move.y * W); g.scale(move.k, move.k); g.translate(-W / 2, -H / 2); }
+    const hit = project.own && project.motion && punch(t, this.duration, project); if (hit) { g.translate(W / 2 + hit.x * W, H / 2 + hit.y * W); g.scale(hit.k, hit.k); g.translate(-W / 2, -H / 2); }
     if (flat) this.drawToon(scene, local); else this.drawMedia(scene, local, i);
-    g.restore(); g.globalAlpha = 1;
+    g.restore(); g.globalAlpha = 1; drawPx(g, W, H, this.kit, scene, local);
     if (!flat && e && scene.cut === 'flash') { g.fillStyle = `rgba(255,255,255,${(e * 0.85).toFixed(3)})`; g.fillRect(0, 0, W, H); }
 
     if (project.look === 'vintage') {
@@ -277,12 +290,13 @@ export class Player {
       });
       g.restore();
     }
+    if (project.subs && project.said?.length && this.kit) { const p = phraseAt(this.kit, project.said, (scene.trim || 0) + local); if (p) this.drawPhrase(p.words, p.age, (w, n) => n === p.now); } // the word being said is yellow
     const m = scene.media;
     if (m && m.source !== 'Phone' && (!flat || this.picture(scene))) {
       g.font = `500 ${u * 0.022}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = 'rgba(255,255,255,.8)';
       g.fillText(`${m.author || m.source} · ${m.license}`.slice(0, 70), W / 2, H * 0.985);
     }
-    if (project.motion) drawMotion(g, W, H, t, this.duration, project);
+    if (project.motion) drawMotion(g, W, H, t, this.duration, project, this.kit, this.photo);
   }
 
   /** Jumps to a moment; a clip shows its own frame there. */
@@ -305,7 +319,9 @@ export class Player {
     const { sound } = this.project; const said = plan.map((p) => [p.at, p.at + p.buffer.duration - (p.skip || 0)]);
     if (this.project.music) plan.push({ buffer: await decode(this.project.music), at: 0, gain: this.project.musicVolume, loop: true });
     else if (sound?.music) plan.push({ buffer: made(music(sound.music)), at: 0, gain: this.project.musicVolume, loop: true, under: said });
-    for (const c of cues(this.project)) plan.push({ buffer: made(effect(c.id)), at: c.at, gain: c.gain });
+    const moves = motionCues(this.duration, this.project);
+    for (const c of moves) { const buffer = await (this.kits[c.id] ||= fetch(`sfx/${c.id}.ogg`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).catch(() => made(effect(LIKE[c.id])))); plan.push({ buffer, at: c.until ? Math.max(0, c.until - buffer.duration) : c.at, gain: c.gain }); }
+    if (!moves.length) for (const c of cues(this.project)) plan.push({ buffer: made(effect(c.id)), at: c.at, gain: c.gain });
     return { ac, out, plan };
   }
 
@@ -413,6 +429,9 @@ export async function joinTurns(blobs, rate = 24000, breath = 0.18) {
   for (const p of parts) { marks.push([at / rate, (at + p.length) / rate]); for (let i = 0; i < p.length; i++) v.setInt16(44 + (at + i) * 2, Math.max(-1, Math.min(1, p[i])) * 32767, true); at += p.length + gap; }
   return { blob: new Blob([v], { type: 'audio/wav' }), marks };
 }
+
+/** The sound of a file as plain samples. */
+export const samplesOf = async (blob, rate) => (await new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, rate).decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
 
 /** Listens to a recording on the phone itself: how long it is, and where it is silent. */
 export async function listen(blob) {

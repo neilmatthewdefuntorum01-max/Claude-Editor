@@ -22,7 +22,7 @@ export function snapshot(kind, task, project) {
   if (!project) return null;
   if (kind === 'video') return { scenes: project.scenes.map((s) => ({ shot: s.shot || null, media: s.media?.title || '' })) };
   if (kind === 'cover') return project.covers?.length ? { covers: [...project.covers], cover: project.cover || null } : null;
-  if (kind === 'edit') return project.scenes.some((s) => s.fx || s.cut) ? { edits: project.scenes.map((s) => ({ fx: s.fx || 'none', ...(s.cut && { cut: s.cut }) })) } : null;
+  if (kind === 'edit') return project.scenes.some((s) => s.fx || s.cut) ? { edits: project.scenes.map((s) => ({ fx: s.fx || 'none', ...(s.px && { px: s.px }), ...(s.cut && { cut: s.cut }) })) } : null;
   if (kind === 'facts') return project.proof || null;
   if (kind === 'report') return project.report || null;
   if (kind !== 'pack' || !project.pack) return null;

@@ -38,7 +38,12 @@
     return record(what);
   });
 
+  let list = null;
+  /** The videos on the phone: { access: 'all' | 'some' | 'no' | 'error', videos: [[id, name, seconds, bytes]] }. */
+  window.officeGallery = (ask) => new Promise((done) => { list?.({ access: 'no', videos: [] }); list = done; app.gallery(ask); });
+
   window.officeEvent = (name, [id, value, last]) => {
+    if (name === 'gallery') { list?.({ access: id, videos: value }); list = null; return; }
     if (name === 'mic') { micAnswer?.(id); micAnswer = null; return; }
     if (name === 'said') { const u = said.get(id); said.delete(id); u?.onend?.(); return; }
     if (name === 'word') { said.get(id)?.onboundary?.({ charIndex: value }); return; }
@@ -76,6 +81,8 @@
   window.officeBack = () => {
     const box = document.querySelector('dialog[open]');
     if (box) { box.close(); return true; }
+    const gal = document.querySelector('#gallery:not([hidden]) .gal-x');
+    if (gal) { gal.click(); return true; }
     if (!document.getElementById('talk').hidden) { document.getElementById('talk-end').click(); return true; }
     const home = document.querySelector('.tabs [data-v=office]');
     if (home.hasAttribute('aria-current')) return false;
