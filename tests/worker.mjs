@@ -13,7 +13,7 @@ const fake = createServer(async (q, r) => {
   const send = (b) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(b)); };
   if (q.method === 'PUT') return r.end();
   if (path.endsWith('/files/upload/request')) return send({ id: 'f', key: 'k/1', new_presigned_url: `${base}/put`, newPresignedUrl: `${base}/put`, type: 'new', metadata: { storage_backend: 's3' } });
-  if (path.includes('/tools/execute/')) return send({ data: { id: 'v1' }, error: null, successful: true, log_id: 'l' });
+  if (path.includes('/tools/execute/')) return send({ data: { id: 'abcdefghijk' }, error: null, successful: true, log_id: 'l' });
   if (path.includes('/connected_accounts')) return send({ items: [{ id: 'ca_1', status: 'ACTIVE', status_reason: null, word_id: 'a', alias: null, user_id: 'ai-office-owner', is_disabled: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', toolkit: { slug: 'youtube' }, auth_config: { id: 'ac', auth_scheme: 'OAUTH2', is_composio_managed: true, is_disabled: false }, state: { authScheme: 'OAUTH2', val: { status: 'ACTIVE' } }, data: {}, params: {}, test_request_endpoint: '' }], next_cursor: null, total_pages: 1, total_items: 1, current_page: 1 });
   const slug = path.split('/').pop();
   return send({ slug, name: slug, description: 'x', human_description: 'x', tags: [], no_auth: false, version: '20261221_00', available_versions: ['20261221_00'], toolkit: { slug: 'youtube', name: 'YouTube', logo: '' }, input_parameters: { type: 'object', properties: {} }, output_parameters: { type: 'object', properties: {} }, scopes: [], is_deprecated: false, deprecated: { displayName: 'x', version: 'x', available_versions: [], is_deprecated: false, toolkit: { logo: '' } } });
@@ -46,7 +46,7 @@ try {
   assert.deepEqual((await ask(''))[1].map((j) => [j.id, j.done]), [[two.id, false], [one.id, false]]); assert.equal((await ask(`/${two.id}`, 'DELETE'))[0], 200);
   const other = await fetch(`http://127.0.0.1:${port}/api/accounts/later`, { headers: { 'x-office-key': 'cd'.repeat(32) } }); assert.deepEqual(await other.json(), [], 'ibang phone, walang nakikita');
   seen.length = 0; let list; while (Date.now() < at + 15e3) { await new Promise((ok) => setTimeout(ok, 1000)); [, list] = await ask(''); if (list[0].done) break; if (Date.now() < at - 1500) assert.ok(!seen.some((x) => x.m === 'PUT'), 'maaga'); }
-  assert.deepEqual(list, [{ id: one.id, at, name: 'Mayon', done: true, posts: [{ app: 'youtube', state: 'done', note: 'Uploaded as private.' }] }], log);
+  assert.deepEqual(list, [{ id: one.id, at, name: 'Mayon', done: true, posts: [{ app: 'youtube', state: 'done', note: 'Uploaded as private.', url: 'https://youtu.be/abcdefghijk' }] }], log);
   await new Promise((ok) => setTimeout(ok, 4000)); const puts = seen.filter((x) => x.m === 'PUT'); assert.equal(puts.length, 1); assert.equal(createHash('md5').update(puts[0].body).digest('hex'), sum); assert.equal(puts[0].h['content-length'], '8000000');
   assert.equal(seen.filter((x) => x.path.includes('/tools/execute/')).length, 1, 'isang beses lang');
   console.log('ok - Worker sa workerd: buo ang video, tama ang utos sa Composio');

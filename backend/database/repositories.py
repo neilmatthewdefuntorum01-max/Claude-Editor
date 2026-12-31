@@ -103,7 +103,7 @@ def claim(id: int, employee_id: str, inputs: dict) -> bool:
     with tx() as c:
         t = now()
         return c.execute("""UPDATE tasks SET status='in_progress', employee_id=?, input_data=?, attempts=attempts+1, error_message='', started_at=coalesce(started_at,?), ended_at=NULL, updated_at=?
-          WHERE id=? AND status IN ('pending','assigned')""", (employee_id, J(inputs), t, t, id)).rowcount == 1
+          WHERE id=? AND status IN ('pending','assigned') AND (SELECT paused FROM projects p WHERE p.id=project_id)=0""", (employee_id, J(inputs), t, t, id)).rowcount == 1
 
 
 def finish(id: int, output) -> bool:

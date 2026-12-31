@@ -360,6 +360,7 @@ class Backend(unittest.TestCase):
         end = time.time() + 20
         while any(t["status"] == "in_progress" for t in repo.tasks(pid)) and time.time() < end:
             time.sleep(0.05)
+        time.sleep(0.2)
         still = [t["status"] for t in repo.tasks(pid)]
         time.sleep(0.4)
         self.assertEqual([t["status"] for t in repo.tasks(pid)], still)
