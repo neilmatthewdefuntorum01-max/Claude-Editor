@@ -45,7 +45,7 @@ export const hush = () => synth?.cancel();
 // Kailangan ng iPhone na may unang salita mula mismo sa pindot.
 export const unlock = () => { if (synth && !synth.speaking) synth.speak(new SpeechSynthesisUtterance('')); };
 
-export function speak(text, lang) {
+export function speak(text, lang, onWord, rate = 1.05) {
   if (!synth) return Promise.resolve();
   hush();
   return new Promise((ok) => {
@@ -54,7 +54,7 @@ export function speak(text, lang) {
     const want = lang.startsWith('en') ? /^en/i : /^(fil|tl)/i;
     u.voice = voices.find((v) => want.test(v.lang)) || null;
     u.lang = u.voice?.lang || lang;
-    u.rate = 1.05;
+    u.rate = rate; if (onWord) u.onboundary = (e) => onWord(e.charIndex);
     // May mga phone na hindi nagpapadala ng "end"; huwag maipit.
     const t = setTimeout(ok, 4000 + text.length * 120);
     u.onend = u.onerror = () => { clearTimeout(t); ok(); };

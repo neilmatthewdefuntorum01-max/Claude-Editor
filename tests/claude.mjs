@@ -111,7 +111,7 @@ try {
   assert.equal(await go.textContent(), 'Add the finished voice'); assert.equal(await page.getByText('Remove voice').count(), 0);
   await page.evaluate(() => { window.cutShort = false; }); await go.click(); await page.getByText('Every scene has a voice').waitFor();
   assert.equal(await paid(), 2); assert.equal(await page.getByText('Remove voice').count(), 2);
-  assert.deepEqual(await page.locator('.scene .acts input[type=number]').evaluateAll((l) => l.map((x) => x.value)), ['1.5', '2.5'], 'sunod sa haba ng boses');
+  assert.deepEqual(await page.locator('.scene .acts input[type=number]').evaluateAll((l) => l.map((x) => x.value)), ['1.2', '2.3'], 'sunod sa haba ng boses');
   assert.ok(await page.evaluate(() => window.tools.every((t) => t.server === 'Elevenlabs MCP')));
   await page.locator('textarea').first().fill('A new line.'); await page.locator('textarea').first().blur(); await page.getByText('Voice 1 scene: check the price').waitFor();
   await page.locator('textarea').first().fill('Line 1 about the jeepney.'); await page.locator('textarea').first().blur(); await page.getByText('Every scene has a voice').waitFor();

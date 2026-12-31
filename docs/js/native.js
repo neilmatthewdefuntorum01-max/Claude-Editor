@@ -25,7 +25,7 @@
     get speaking() { return said.size > 0; },
     getVoices: () => [],
     cancel() { app.hush(); const all = [...said.values()]; said.clear(); all.forEach((u) => u.onend?.()); },
-    speak(u) { if (!u.text) return; const id = String(++n); said.set(id, u); app.speak(u.text, u.lang || 'en-US', id); },
+    speak(u) { if (!u.text) return; const id = String(++n); said.set(id, u); app.speak(u.text, u.lang || 'en-US', id, String(u.rate || 1.05)); },
   });
 
   // A WebView sees no microphone at all until the app itself has the permission.
@@ -41,6 +41,7 @@
   window.officeEvent = (name, [id, value, last]) => {
     if (name === 'mic') { micAnswer?.(id); micAnswer = null; return; }
     if (name === 'said') { const u = said.get(id); said.delete(id); u?.onend?.(); return; }
+    if (name === 'word') { said.get(id)?.onboundary?.({ charIndex: value }); return; }
     if (!ear || ear.id !== id) return;
     if (name === 'hearError') { ear.finish(value); return; }
     if (value) ear.onresult?.({ results: [[{ transcript: value }]] });

@@ -1,6 +1,6 @@
 // Casper's edit: how scenes change, how the camera moves, how long lines stay, and the subtitle file.
 import { shortCaption } from './brain.js';
-import { heard, turnsOf } from './dialogue.js';
+import { heard, sentencesOf, spokenIn, turnsOf } from './dialogue.js';
 
 export const CUTS = { fade: 'Fade', cut: 'Straight cut', slide: 'Slide', flash: 'Flash' };
 export const FX = { none: 'None', push: 'Zoom in', pull: 'Zoom out', shake: 'Impact' };
@@ -54,6 +54,18 @@ const stamp = (t) => { const ms = Math.round(t * 1000); const two = (n) => Strin
 export function subtitles(project) {
   const out = []; let start = 0;
   for (const scene of project.scenes) {
+    const real = spokenIn(project, scene);
+    if (real) { // the moment each word is heard
+      for (const t of real) {
+        let k = 0;
+        for (const line of sentencesOf(t.text)) {
+          const words = line.split(/\s+/); const size = Math.ceil(words.length / Math.ceil(words.length / 8));
+          for (let i = 0; i < words.length; i += size) { const end = Math.min(words.length, i + size); out.push([start + t.at[k + i][0], start + t.at[k + end - 1][1], words.slice(i, end).join(' ')]); }
+          k += words.length;
+        }
+      }
+      start += scene.seconds; continue;
+    }
     const turns = turnsOf(project, scene); const marks = heard(project, scene, turns); // the real timing once Bitong's voices are in
     const parts = marks ? turns.map((t, i) => [t.text, marks[i][0], marks[i][1]]) : [[scene.narration, 0, scene.seconds]];
     for (const [said, at, end] of parts) {

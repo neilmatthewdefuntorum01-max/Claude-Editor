@@ -4,8 +4,8 @@
 # OFFICE_KEYSTORE + OFFICE_KEYSTORE_PASSWORD sign it. Updates install only if signed with the same key.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION_CODE=27
-VERSION_NAME=1.26
+VERSION_CODE=28
+VERSION_NAME=1.27
 OFFICE_SERVER=${OFFICE_SERVER:-} # https://… of your Worker, for connecting social media; without it those buttons can't work
 [[ -z $OFFICE_SERVER || $OFFICE_SERVER =~ ^https://[a-z0-9.-]+$ ]] || { echo 'OFFICE_SERVER must look like https://name.workers.dev'; exit 1; }
 : "${OFFICE_KEYSTORE:?}" "${OFFICE_KEYSTORE_PASSWORD:?}"

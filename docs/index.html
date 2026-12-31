@@ -101,10 +101,16 @@
         <div id="post-to"></div>
         <label id="post-privacy-box">YouTube visibility<select id="post-privacy"><option value="private">Private (only you)</option><option value="unlisted">Unlisted (anyone with the link)</option><option value="public">Public</option></select></label>
         <label id="post-page-box">Facebook Page<select id="post-page"></select></label>
+        <label>Time to post (leave it empty to post now)<input id="post-at" type="datetime-local"></label>
         <button id="post-go" class="btn wide">Post</button>
       </div>
       <ul id="post-result" role="status"></ul>
     </form>
+    <div id="later" class="card" hidden>
+      <h3>Scheduled posts</h3>
+      <p class="hint">These go out on time even when the app is closed.</p>
+      <ul id="later-list" class="rows"></ul>
+    </div>
     </div>
     <div id="cover" class="card" hidden>
       <h3>Oreo's thumbnail</h3>

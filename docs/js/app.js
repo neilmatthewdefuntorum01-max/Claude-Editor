@@ -25,10 +25,10 @@ import { creditsText, extractTopic, langAsked, langSaid, parseCommand, readSecon
 import { allowClaude, HOME, ready, saveAccountFile } from './account.js';
 import { CLAUDES, explain, keyOf, modelOf, PROVIDERS, testKey, transcribe } from './ai.js';
 import { MODELS } from './claude.js';
-import { audioSeconds, joinTurns, Player, toon } from './editor.js';
-import { castVoices, giveLines, keyOfLines, linesOf, madeOf, nameOf, NARRATOR, paidLines, quiet, sentencesOf, speakers, talking as inTurns, tongue, wanted } from './dialogue.js';
+import { joinTurns, listen, Player, toon } from './editor.js';
+import { castVoices, giveLines, keyOfLines, leadOf, linesOf, madeOf, nameOf, NARRATOR, paidLines, quiet, sentencesOf, speakers, talking as inTurns, tongue, wanted } from './dialogue.js';
 import { download, PLATFORMS, searchMedia } from './media.js';
-import { ACCOUNTS, api, ConnectError, newKey, postVideo } from './connect.js';
+import { ACCOUNTS, api, ConnectError, newKey, postLater, postVideo } from './connect.js';
 import { clearLog, readLog, setGrafana } from './log.js';
 import { dropVideo, listVideos, loadModelFile, loadProject, loadVideo, loadRecord, loadSettings, saveModelFile, saveProject, saveRecord, saveSettings } from './store.js';
 import { countSnaps, listenForSnaps } from './snap.js';
@@ -493,14 +493,16 @@ const nice = (at) => new Date(at).toLocaleString('en-US', { weekday: 'short', mo
 /** Pag-apruba ni Tofu: sa itinakdang oras kung mayroon, kung hindi ay ngayon na. */
 async function approvePost(alert, now = false) {
   const { pack } = project; if (!alert.approved) judged('pack', 'approved');
-  if (!now && pack.at && new Date(pack.at) > new Date()) { Object.assign(alert, { approved: true, due: false, tone: 'yellow' }); desk.save(); toast(`Scheduled for ${nice(pack.at)}. Tofu will call you here.`); return ''; }
+  const at = !now && pack.at && new Date(pack.at) > new Date() ? pack.at : ''; const app = SHOPS[project.shop]?.app;
+  if (at && !HOME && settings.officeKey && !linked.length) await loadAccounts();
+  if (at && (!linked.length || (app && !linked.includes(app)))) { Object.assign(alert, { approved: true, due: false, tone: 'yellow' }); desk.save(); toast(`Scheduled for ${nice(at)}. Tofu will call you here.${HOME ? '' : ` Connect ${app ? ACCOUNTS[app].label : 'an account'} and it can post by itself.`}`); return ''; }
   Object.assign(alert, { approved: true, tone: alert.due ? 'red' : 'yellow' }); desk.save(); panel.close();
   await show('publish');
   if (HOME) { desk.resolve(alert); toast('Approved. Copy the title and caption, then post your video.'); return ''; }
-  const app = SHOPS[project.shop]?.app; if (!linked.length || (app && !linked.includes(app))) { toast(`Approved. Now connect ${app ? ACCOUNTS[app].label : 'an account'} to post it.`); return ''; }
+  if (!linked.length || (app && !linked.includes(app))) { toast(`Approved. Now connect ${app ? ACCOUNTS[app].label : 'an account'} to post it.`); return ''; }
   if (!finished) await $('post-export').onclick();
   if (!finished) return '';
-  $('post').scrollIntoView({ block: 'start' });
+  $('post').scrollIntoView({ block: 'start' }); setPostAt(at);
   if (chosen().length) $('post').requestSubmit(); else toast('Choose the accounts, then tap Post.');
   return '';
 }
@@ -777,12 +779,13 @@ desk.onChange = showAlerts;
 /** Kapag oras na ng post, tinatawag ni Tofu ang user. */
 function checkTime() {
   const a = desk.find('publish'); const at = project?.pack?.at;
+  if (laters.some((j) => !j.done && j.at <= Date.now())) loadLater();
   if (a?.approved && !a.due && at && new Date(at) <= new Date()) raise(Object.assign(a, { due: true, tone: 'red' }));
 }
 setInterval(checkTime, 15000);
 /** Pagbukas ulit ng app: ituloy ang hindi natapos, at alisin ang alert na wala nang gawain. */
 function wakeDesk() {
-  awake = true; if (settings.chart) chartAccounts();
+  awake = true; if (settings.chart) chartAccounts(); if (settings.laters.length) loadLater();
   if (desk.task?.built && !project) desk.task.built = false;
   if (['cover', 'edit', 'facts', 'pack', 'report'].includes(desk.task?.step) && !project) desk.task.step = 'video';
   desk.prune(project);
@@ -968,6 +971,7 @@ async function refresh() {
 }
 let finished = null; // {blob, name}: ang huling na-export
 let linked = []; // mga nakakonektang account
+let laters = []; // mga post na nasa server at naghihintay ng oras
 let pages = null; // mga Facebook Page
 async function changed() { opened = true; pause(); finished = null; $('export-note').textContent = ''; render(); save(); await refresh(); }
 function tick(t) { $('seek').value = t; $('clock').textContent = `${clock(t)} / ${clock(player.duration)}`; }
@@ -999,7 +1003,7 @@ function render() {
     const edit = (key) => (e) => { s[key] = e.target.value; save(); player.draw(player.startOf(i) + 0.5); };
     const cap = el('input', { value: s.caption, placeholder: flat ? 'Short label at the top (up to 5 words)' : 'On-screen caption', ariaLabel: `Caption for scene ${i + 1}`, oninput: edit('caption') });
     const nar = el('textarea', { value: s.narration, placeholder: inTurns(project) ? 'What the characters say' : 'What the narrator says', ariaLabel: `Narration for scene ${i + 1}`, oninput: edit('narration'), onchange: () => { if (!s.voice && s.narration) { s.seconds = readSeconds(s.narration); changed(); } else showEleven(); } });
-    const secs = el('input', { type: 'number', min: 1, max: 60, step: 0.5, value: s.seconds, onchange: (e) => { s.seconds = Math.min(60, Math.max(1, Number(e.target.value) || 4)); changed(); } });
+    const secs = el('input', { type: 'number', min: 1, max: 60, step: 0.1, value: s.seconds, onchange: (e) => { s.seconds = Math.min(60, Math.max(1, Number(e.target.value) || 4)); changed(); } });
     const rec = el('button', { className: `btn ${recording?.scene === s ? 'rec' : 'alt'}`, textContent: recording?.scene === s ? 'Finish' : s.voice ? 'Voice: redo' : 'Record voice', onclick: () => toggleRecord(s) });
     const acts = el('div', { className: 'acts' }, el('label', {}, 'Seconds', secs), rec);
     if (s.voice) acts.append(el('button', { className: 'btn alt', textContent: 'Remove voice', onclick: () => { s.voice = null; changed(); } }));
@@ -1042,7 +1046,8 @@ function shotEditor(s, i) {
   return box;
 }
 
-async function setVoice(scene, blob) { const d = await audioSeconds(blob); scene.voice = blob; scene.seconds = Math.max(1, Math.ceil((d + 0.3) * 2) / 2); }
+/** The scene is as long as the talking: no dead air before or after it. */
+async function setVoice(scene, blob) { const { quiet, talk } = await listen(blob); Object.assign(scene, { voice: blob, quiet }); scene.seconds = Math.max(1, Math.ceil((talk[1] - leadOf(scene) + 0.35) * 10) / 10); }
 
 /* Boses ng ElevenLabs, trabaho ni Bitong: iba-ibang boses sa bawat tauhan. Presyo muna, saka ang bayad na paggawa; may tala ang bawat linya para hindi magbayad nang dalawang beses. */
 let price = null; // {key, credits, flow}
@@ -1162,7 +1167,7 @@ async function play() {
 }
 player.onTick = tick;
 player.onEnd = pause;
-player.onScene = (i) => { const s = project.scenes[i]; if (settings.speak && !s.voice && s.narration) voice.speak(s.narration, project.lang && project.lang !== 'en' ? 'fil-PH' : 'en-US'); };
+player.onScene = (i) => { const s = project.scenes[i]; player.char = null; if (settings.speak && !s.voice && s.narration) voice.speak(s.narration, project.lang && project.lang !== 'en' ? 'fil-PH' : 'en-US', (n) => { player.char = [s, n]; }, Math.min(1.5, Math.max(1.05, s.narration.length / 15 / (s.seconds - 0.3)))); };
 $('play').onclick = $('screen').onclick = play;
 $('seek').oninput = (e) => { pause(); const t = Number(e.target.value); player.seek(t); tick(t); };
 $('blank').onclick = () => { project = blankProject(undefined, settings.format); project.scenes.push(blankScene()); changed(); };
@@ -1357,7 +1362,7 @@ async function loadAccounts() {
     const state = await api(settings.officeKey);
     showAccounts(state);
     linked = Object.keys(ACCOUNTS).filter((id) => state[id] === 'connected');
-    renderPost(); chartFacts();
+    renderPost(); chartFacts(); loadLater();
     return state;
   } catch (e) { connectError(e); return null; }
 }
@@ -1375,12 +1380,13 @@ function renderPost() {
     finished.draft = p;
     $('post-title').value = p?.titles[0] || project.title;
     $('post-text').value = [p?.description, productText(project), p?.hashtags.join(' '), credits].filter(Boolean).join('\n\n');
+    setPostAt(p?.at && new Date(p.at) > new Date() ? p.at : '');
   }
   finished.sent ||= {};
   const picked = new Set([...$('post-to').querySelectorAll('input:checked')].map((x) => x.value));
   $('post-to').replaceChildren(...linked.map((id) => {
     const box = el('input', { type: 'checkbox', value: id, checked: (picked.has(id) || linked.length === 1 || (!picked.size && id === SHOPS[project.shop]?.app)) && !finished.sent[id], disabled: Boolean(finished.sent[id]) });
-    return el('label', { className: 'check' }, box, `${ACCOUNTS[id].label}${finished.sent[id] ? ' (done)' : ''}`);
+    return el('label', { className: 'check' }, box, `${ACCOUNTS[id].label}${finished.sent[id] ? finished.sent[id] === true ? ' (done)' : ' (scheduled)' : ''}`);
   }));
   pickPlaces();
 }
@@ -1400,6 +1406,32 @@ async function loadPages() {
   } catch (e) { pages = null; if (!(e instanceof ConnectError)) throw e; toast(e.message); return null; }
 }
 $('post-to').onchange = pickPlaces;
+function setPostAt(at) { $('post-at').value = at; $('post-at').min = localTime(new Date()); $('post-go').textContent = at ? 'Schedule' : 'Post'; }
+$('post-at').onchange = () => setPostAt($('post-at').value);
+/** Ang totoong lagay ng mga naka-schedule, galing sa server. Sinasabi rito kung alin ang natapos habang sarado ang app. */
+async function loadLater() {
+  if (HOME || !settings.officeKey) return;
+  try { const got = await api(settings.officeKey, '/later'); laters = Array.isArray(got) ? got : []; } catch (e) { if (!(e instanceof ConnectError)) throw e; if (e.status === 404) laters = []; return; } // wala pa nito ang server
+  const word = { waiting: 'waiting', posting: 'posting now', done: 'done', failed: 'not posted', unsure: 'not sure' };
+  $('later').hidden = !laters.length;
+  $('later-list').replaceChildren(...laters.map((j) => el('li', { className: 'line' }, el('span', {}, `${j.name || 'Video'} · ${nice(j.at)}`, ...j.posts.map((p) => el('small', { className: ['failed', 'unsure'].includes(p.state) ? 'doubt' : '', textContent: `${ACCOUNTS[p.app].label}: ${p.note || word[p.state]}` }))),
+    el('button', { type: 'button', className: 'btn alt', textContent: j.done ? 'Remove' : 'Cancel', ariaLabel: `${j.done ? 'Remove' : 'Cancel'} the post of ${j.name || 'the video'}`, onclick: () => dropLater(j) }))));
+  for (const j of laters.filter((x) => x.done && settings.laters.includes(x.id))) {
+    settings.laters = settings.laters.filter((id) => id !== j.id); saveSettings(settings);
+    const bad = j.posts.filter((p) => p.state !== 'done'); const ok = j.posts.filter((p) => p.state === 'done').map((p) => ACCOUNTS[p.app].label);
+    if (project?.later?.includes(j.id)) { project.later = project.later.filter((id) => id !== j.id); for (const to of ok) (project.posts ||= []).push({ to, at: j.at }); save(); }
+    if (ok.length) { say('tofu', `“${j.name}” went out on time: ${ok.join(', ')}.`, 'done'); toast(`“${j.name}” was posted: ${ok.join(', ')}.`); }
+    if (bad.length) raise({ agent: 'tofu', type: 'notice', tone: 'red', text: `The scheduled post of “${j.name}” had a problem. ${bad.map((p) => `${ACCOUNTS[p.app].label}: ${p.note}`).join(' ')}` });
+  }
+}
+async function dropLater(j) {
+  if (!j.done && !confirm(`Cancel the post of “${j.name}” for ${nice(j.at)}?`)) return;
+  try {
+    await api(settings.officeKey, `/later/${j.id}`, 'DELETE');
+    if (!j.done) { settings.laters = settings.laters.filter((id) => id !== j.id); saveSettings(settings); for (const [id, by] of Object.entries(finished?.sent || {})) if (by === j.id) delete finished.sent[id]; toast('The scheduled post is cancelled.'); renderPost(); }
+  } catch (e) { if (!(e instanceof ConnectError)) throw e; toast(e.message); }
+  await loadLater();
+}
 const choosePage = (id) => { settings.fbPage = id; saveSettings(settings); if (pages) $('post-page').value = id; };
 $('post-page').onchange = () => choosePage($('post-page').value);
 $('post-export').onclick = async () => { show('video'); await $('export').onclick(); if (finished) show('publish'); };
@@ -1409,10 +1441,23 @@ $('post').onsubmit = async (e) => {
   if (job || !video || !to.length) return;
   if (to.includes('facebook') && !$('post-page').value) return toast('Choose a Facebook Page.');
   const where = to.map((id) => `${ACCOUNTS[id].label}${id === 'youtube' ? ` (${$('post-privacy').value})` : id === 'facebook' ? ` (${$('post-page').selectedOptions[0].textContent})` : id === 'tiktok' ? ' (your inbox)' : ' (public Reel)'}`);
-  if (!confirm(`Post “${$('post-title').value || video.name}” to:\n${where.join('\n')}`)) return;
+  const at = $('post-at').value; if (at && new Date(at) < Date.now() + 12e4) return toast('Choose a time at least two minutes from now, or empty it to post now.');
+  if (!confirm(at ? `Schedule “${$('post-title').value || video.name}” for ${nice(at)} on:\n${where.join('\n')}\n\nThe video is uploaded now. It goes out at that time even when the app is closed.` : `Post “${$('post-title').value || video.name}” to:\n${where.join('\n')}`)) return;
   const details = { title: $('post-title').value, description: $('post-text').value, tags: project.pack?.hashtags || [], privacy: $('post-privacy').value, page: $('post-page').value };
   $('post-result').replaceChildren();
   const who = publisher();
+  if (at) {
+    await work(`${AGENTS[who].name}: Uploading your video for ${nice(at)}. Please stay on this screen.`, async () => {
+      const p = project; const { id } = await postLater(settings.officeKey, video.blob, { at: new Date(at).getTime(), name: details.title || p.title, posts: to.map((app) => ({ app, ...details })) });
+      for (const app of to) video.sent[app] = id;
+      settings.laters = [...settings.laters, id]; saveSettings(settings); (p.later ||= []).push(id); if (p.pack) p.pack.at = ''; desk.resolve('publish'); save(); setPostAt('');
+      const line = `Scheduled for ${nice(at)}: ${to.map((app) => ACCOUNTS[app].label).join(', ')}.`; say(who, `${line} You can close the app.`, 'done'); toast(`${line} You can close the app.`); $('post-result').replaceChildren(el('li', { textContent: line, className: 'on' }));
+      await loadLater();
+    }, (why) => { const old = why.includes('Not found') || why.includes("can't keep"); const a = desk.find('publish');
+      if (old && a && project.pack) { project.pack.at = at; Object.assign(a, { approved: true, due: false, tone: 'yellow' }); desk.save(); save(); }
+      $('post-result').replaceChildren(el('li', { className: 'bad', textContent: old ? `The server is older than this app, so it can't post by itself yet.${a ? ' Tofu will call you here at that time.' : ''}` : why })); });
+    renderPost(); return;
+  }
   await work(`${AGENTS[who].name}: Posting your video. Please stay on this screen.`, async (signal) => {
     for (const id of to) {
       if (signal.aborted) break; // natatapos muna ang kasalukuyang account

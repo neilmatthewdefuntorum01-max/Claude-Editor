@@ -1,5 +1,6 @@
 // Who says what, and in which voice. Bitong gives every character in an animation a voice of their own from ElevenLabs.
-import { CAST, wordsAt } from './director.js';
+import { CAST, groupsOf, wordsAt } from './director.js';
+import { STEP, talkIn, timeWords } from './timing.js';
 
 export const NARRATOR = 'narrator';
 /** What each character should sound like. */
@@ -52,9 +53,23 @@ export const quiet = (p) => { const said = speakers(p); return talking(p) ? [...
 
 /** When each turn starts and ends in the recorded voice, or null while there is none. */
 export const heard = (p, s, list = turnsOf(p, s)) => (s.voice && s.eleven?.marks?.length === list.length ? s.eleven.marks : null);
+/** The silence at the start of a recording that the video skips. */
+export const leadOf = (s) => (s.quiet ? Math.max(0, (talkIn(s.quiet)?.[0] || 0) - 0.08) : 0);
+const timed = new WeakMap(); // the silence of a recording -> its words, already timed
+/** Every turn with the moment each of its words is heard in the scene, measured from the recording. Null while there is none. */
+export function spokenIn(p, s) {
+  if (!s.voice || !s.quiet?.length) return null;
+  const list = turnsOf(p, s); if (!list.length) return null;
+  const marks = heard(p, s, list); const key = JSON.stringify([list, marks]); const old = timed.get(s.quiet); if (old?.key === key) return old.turns;
+  const lead = leadOf(s); const all = [0, s.quiet.length * STEP]; const split = list.map((t) => t.text.split(/\s+/).filter(Boolean));
+  const at = (marks ? split.flatMap((w, i) => timeWords(w, s.quiet, ...marks[i])) : timeWords(split.flat(), s.quiet, ...all)).map(([a, b]) => [Math.max(0, a - lead), Math.max(0, b - lead)]);
+  let k = 0; const turns = list.map((t, i) => { const mine = at.slice(k, k += split[i].length); return { ...t, words: split[i], at: mine, from: mine[0][0], to: mine.at(-1)[1] }; });
+  timed.set(s.quiet, { key, turns }); return turns;
+}
 /** Who talks at a moment in the scene, and from when to when. Follows the recorded turns once they exist. */
 export function turnAt(p, s, local) {
   const list = turnsOf(p, s); if (!list.length) return null;
+  const real = spokenIn(p, s); if (real) return real.findLast((t) => t.from <= local) || real[0];
   const marks = heard(p, s, list); const all = list.reduce((n, t) => n + t.text.length + 4, 0); const room = Math.max(0.1, s.seconds - 0.4); let at = 0; let found = null;
   for (const [i, t] of list.entries()) {
     const [from, to] = marks ? marks[i] : [at, at + (room * (t.text.length + 4)) / all]; at = to;
@@ -62,6 +77,14 @@ export function turnAt(p, s, local) {
   }
   return found;
 }
+/** The words on screen at a moment, and for how long they have been there. `char` is the letter the phone's own voice has reached, if it is the one talking. */
+export function saidNow(p, s, local, char = null) {
+  const real = char === null ? spokenIn(p, s) : null; if (!real) return { text: char === null ? saidAt(p, s, local) : groupAt(s.narration, char), age: 1 };
+  const t = real.findLast((x) => x.from - 0.06 <= local); if (!t) return { text: '', age: 0 };
+  let k = 0; let found = null; for (const text of groupsOf(t.words)) { const from = t.at[k][0]; k += text.split(' ').length; if (from - 0.06 <= local) found = { text, age: local - from + 0.06, to: t.at[k - 1][1] + 0.35 }; }
+  return found && local < found.to ? found : { text: '', age: 0 };
+}
+const groupAt = (text, char) => { const words = text.split(/\s+/).filter(Boolean); const n = text.slice(0, char).split(/\s+/).filter(Boolean).length; let k = 0; for (const g of groupsOf(words)) { k += g.split(' ').length; if (n < k) return g; } return ''; };
 export function saidAt(p, s, local) { const t = turnAt(p, s, local); return t ? wordsAt(t.text, local - t.from, t.to - t.from + 0.4) : ''; }
 
 /* ---------- Casting ---------- */

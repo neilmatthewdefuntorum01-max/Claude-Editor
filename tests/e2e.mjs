@@ -18,12 +18,19 @@ const pic = await readFile(new URL('pic.png', out));
 
 const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', glb: 'model/gltf-binary', webmanifest: 'application/manifest+json' };
 const social = { youtube: 'none', facebook: 'expired', instagram: 'none', tiktok: 'none' };
-const posts = []; const keys = new Set();
+let later = []; const posts = []; const keys = new Set();
 const srv = createServer(async (q, r) => {
   if (q.url.startsWith('/api/')) {
     const send = (s, b) => { r.writeHead(s, { 'content-type': 'application/json' }); r.end(JSON.stringify(b)); };
     if (!/^[0-9a-f]{64}$/.test(q.headers['x-office-key'])) return send(401, { error: 'x' }); keys.add(q.headers['x-office-key']);
     const [, , , app, act] = q.url.split('?')[0].split('/');
+    if (app === 'later') { // naka-schedule na mga post, nasa server
+      const parts = []; for await (const c of q) parts.push(c); const body = Buffer.concat(parts);
+      if (q.method === 'GET') return send(200, later);
+      if (q.method === 'DELETE') { later = later.filter((j) => j.id !== act); return send(200, { ok: true }); }
+      if (act === 'file') return body.length > 1000 ? send(200, { id: 'job-1' }) : send(422, { error: 'x' });
+      const d = JSON.parse(body); later = [{ id: act, at: d.at, name: d.name, done: false, posts: d.posts.map((p) => ({ app: p.app, state: 'waiting', note: '', privacy: p.privacy })) }]; return send(200, { ok: true });
+    }
     if (act === 'pages') return send(200, [{ id: '1', name: 'Kainan ni Nena' }, { id: '2', name: 'Lakbay PH' }]);
     if (act === 'file' || act === 'post') {
       const parts = []; for await (const c of q) parts.push(c); const body = Buffer.concat(parts);
@@ -186,7 +193,7 @@ const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-count_packets
 const v = probe.streams.find((s) => s.codec_type === 'video');
 assert.deepEqual([v.width, v.height], [720, 1280]);
 assert.ok(probe.streams.some((s) => s.codec_type === 'audio'), 'may audio');
-assert.ok(Number(v.nb_read_packets) > 40, `frames: ${v.nb_read_packets}`);
+assert.ok(Number(v.nb_read_packets) / Number(v.duration) > 5, `frames: ${v.nb_read_packets} sa ${v.duration}s`); // software 3D dito, kaya mabagal; mas maikli ang video dahil walang patay na oras
 const vol = execFileSync('sh', ['-c', `ffmpeg -i "${file}" -af volumedetect -f null - 2>&1`]).toString();
 assert.ok(Number(vol.match(/max_volume: (-?[\d.]+)/)[1]) > -40, 'may naririnig');
 execFileSync('ffmpeg', ['-y', '-v', 'error', '-ss', '2.8', '-i', file, '-frames:v', '1', new URL('5-export-frame.png', out).pathname]);
@@ -302,7 +309,17 @@ page.once('dialog', (d) => d.accept());
 await page.check('#post-to [value=tiktok]'); await page.click('#post-go');
 await page.waitForSelector('text=Uploaded to tiktok');
 assert.equal(posts.filter((x) => x.app === 'youtube').length, 2, 'walang dobleng post');
+// Naka-schedule: nasa server ang post, at sinasabi ng app ang totoong nangyari pagbukas ulit.
+await page.click('.tabs [data-v=video]'); await page.locator('.scene textarea').first().fill('Bagong linya para sa schedule.'); await page.locator('.scene textarea').first().blur(); await page.click('.tabs [data-v=publish]');
+await page.click('#post-export'); await page.waitForSelector('#post-form:visible', { timeout: 60000 }); await page.check('#post-to [value=youtube]'); await page.fill('#post-title', 'Para bukas');
+const local = (ms) => { const d = new Date(Date.now() + ms); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+await page.fill('#post-at', local(-36e5)); assert.equal(await page.textContent('#post-go'), 'Schedule'); await page.click('#post-go'); await page.waitForTimeout(200); assert.equal(later.length, 0, 'hindi pwede ang nakaraan');
+const sentSoFar = posts.length; page.once('dialog', (d) => d.accept()); await page.fill('#post-at', local(864e5)); await page.click('#post-go'); await page.locator('#later-list').getByText('YouTube: waiting').waitFor(); assert.equal(posts.length, sentSoFar, 'walang na-post ngayon');
+assert.equal(later[0].name, 'Para bukas'); assert.ok(Math.abs(later[0].at - Date.now() - 864e5) < 12e4); await page.locator('#post-to [value=youtube]:disabled').waitFor(); await page.locator('#later').scrollIntoViewIfNeeded(); await shot('12-later');
+later[0] = { ...later[0], done: true, posts: [{ app: 'youtube', state: 'failed', note: 'YouTube said no.' }] }; await page.reload(); await page.waitForSelector('.floor.ready', { timeout: 40000 }); await page.waitForFunction(() => JSON.parse(localStorage['ai-office-settings']).laters.length === 0, null, { timeout: 15000 });
+assert.ok(await page.evaluate(() => JSON.stringify(localStorage).includes('YouTube said no.') || document.body.textContent.includes('YouTube said no.')), 'sinasabi ang problema');
 step('post: export, pumili ng account, ulitin lang ang pumalya');
+await page.click('.tabs [data-v=publish]');
 page.once('dialog', (d) => d.accept());
 await page.click('[aria-label="Disconnect YouTube"]');
 await page.waitForSelector('[aria-label="Connect YouTube"]');

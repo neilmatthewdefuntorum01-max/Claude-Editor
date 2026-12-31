@@ -124,14 +124,18 @@ export function direct(title, scenes, wish = '', plain = false) {
 }
 
 /** Isa hanggang tatlong salita sa bawat sandali, tinatantiya mula sa haba ng scene. */
-export function wordsAt(narration, local, seconds) {
+export function groupsOf(words) {
   const groups = [];
   let g = [];
-  for (const w of narration.split(/\s+/).filter(Boolean)) {
+  for (const w of words) {
     g.push(w);
     if (g.length === 3 || /[.,!?;:…]["”']?$/.test(w) || g.join(' ').length > 13) { groups.push(g.join(' ')); g = []; }
   }
   if (g.length) groups.push(g.join(' '));
+  return groups;
+}
+export function wordsAt(narration, local, seconds) {
+  const groups = groupsOf(narration.split(/\s+/).filter(Boolean));
   const size = (t) => t.length + 3 + (/[.!?]["”']?$/.test(t) ? 4 : 0);
   const total = groups.reduce((n, t) => n + size(t), 0);
   let left = (local / Math.max(0.5, seconds - 0.4)) * total;

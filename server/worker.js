@@ -16,7 +16,7 @@ const json = (body, status = 200) => Response.json(body, { status, headers: { 'c
 // Walang login: ang bawat phone ay may sariling lihim na key, at sariling mga account lang ang naaabot nito.
 const owner = async (key) => `office-${[...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 
-class PostError extends Error {}
+export class PostError extends Error {}
 /** Hinahanap ang unang halaga ng key saanman sa sagot; iba-iba ang balot ng bawat tool. */
 const dig = (x, key) => {
   if (!x || typeof x !== 'object') return undefined;
@@ -26,23 +26,27 @@ const dig = (x, key) => {
 };
 const text = (v, max) => String(v ?? '').trim().slice(0, max);
 
-/** Ina-upload ang video sa storage ng Composio. Dumadaan lang dito, hindi iniipon sa memory. */
-async function stage(composio, app, request, query, send) {
+/** Sinusuri ang ina-upload na video bago tanggapin. */
+function checked(request, query) {
   const size = Number(request.headers.get('content-length')); const mimetype = (request.headers.get('content-type') || '').split(';')[0];
   const md5 = query.get('md5') || '';
   if (!VIDEO.includes(mimetype) || !/^[0-9a-f]{32}$/.test(md5) || !(size > 0)) throw new PostError('Send an MP4 or WebM video.');
   if (size > MAX) throw new PostError('That video is too large to post from here. Keep it under 95 MB.');
+  return { size, mimetype, md5 };
+}
+/** Ina-upload ang video sa storage ng Composio. Dumadaan lang dito, hindi iniipon sa memory. */
+export async function stage(composio, app, { size, mimetype, md5 }, source, send) {
   const name = `video.${mimetype.slice(6)}`;
   const spot = await composio.getClient().files.createPresignedURL({ filename: name, mimetype, md5, tool_slug: POST[app].tool, toolkit_slug: app });
   const headers = { 'content-type': mimetype };
   if (spot.metadata?.storage_backend === 'azure_blob_storage') headers['x-ms-blob-type'] = 'BlockBlob';
-  const body = globalThis.FixedLengthStream ? request.body.pipeThrough(new FixedLengthStream(size)) : request.body;
+  const body = globalThis.FixedLengthStream ? source.pipeThrough(new FixedLengthStream(size)) : source;
   const r = await send(spot.new_presigned_url, { method: 'PUT', body, headers, duplex: 'half' });
   if (!r.ok) throw new PostError("Composio's storage didn't accept the video. Try again.");
   return { name, mimetype, s3key: spot.key };
 }
 
-async function publish(app, d, run) {
+export async function publish(app, d, run) {
   const { tool } = POST[app]; const file = { name: text(d.file?.name, 60), mimetype: text(d.file?.mimetype, 40), s3key: text(d.file?.s3key, 500) };
   if (!file.s3key || !VIDEO.includes(file.mimetype)) throw new PostError('Upload the video first.');
   const title = text(d.title, 100).replace(/[<>]/g, ''); const description = text(d.description, 4900);
@@ -73,11 +77,46 @@ async function publish(app, d, run) {
   return 'Sent to your TikTok inbox. Open TikTok to add the caption and post it.';
 }
 
-const makeClient = (env) => {
+export const makeClient = (env) => {
   const composio = new Composio({ apiKey: env.COMPOSIO_API_KEY, allowTracking: false, disableVersionCheck: true });
   composio.getClient().timeout = 170000; // 60 segundo ang default; mas matagal ang pagproseso ng video
   return composio;
 };
+
+/** Ang mga account ng isang user, at ang pagpapatakbo ng tool sa isa sa mga ito. */
+export function accountsOf(composio, USER) {
+  const list = async (apps) => {
+    const items = [];
+    let cursor;
+    do {
+      const page = await composio.connectedAccounts.list({ userIds: [USER], toolkitSlugs: apps, limit: 100, cursor });
+      items.push(...page.items);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return items;
+  };
+  const runner = (app) => async (tool, args) => {
+    const account = (await list([app])).find((a) => a.status === 'ACTIVE');
+    if (!account) throw new PostError('Connect this account first.');
+    const r = await composio.tools.execute(tool, { userId: USER, connectedAccountId: account.id, version: POST[app].version, arguments: args });
+    // Walang mahahabang token sa mensahe na ibinabalik.
+    if (!r.successful) throw new PostError(`It wasn't accepted: ${text(typeof r.error === 'string' ? r.error : JSON.stringify(r.error ?? ''), 300).replace(/[\w.-]{40,}/g, '…') || 'no reason given'}`);
+    return r.data;
+  };
+  return { list, runner };
+}
+/** Tinitingnan ang mga detalye ng naka-schedule na post ngayon na, para hindi pumalya sa mismong oras. */
+function plan(d, now) {
+  const at = Number(d.at); if (!(at > now + 60e3 && at < now + 60 * 864e5)) throw new PostError('Choose a time from two minutes to 60 days from now.');
+  const posts = Array.isArray(d.posts) ? d.posts : []; const apps = posts.map((p) => p?.app);
+  if (!posts.length || new Set(apps).size !== apps.length || apps.some((a) => !APPS.includes(a))) throw new PostError('Choose the accounts.');
+  return { at, name: text(d.name, 100), posts: posts.map((p) => {
+    const x = { app: p.app, title: text(p.title, 100), description: text(p.description, 4900), tags: (Array.isArray(p.tags) ? p.tags : []).slice(0, 15).map((t) => text(t, 30)), privacy: text(p.privacy, 10), page: text(p.page, 30), state: 'waiting', note: '' };
+    if (x.app === 'youtube' && (!x.title.replace(/[<>]/g, '').trim() || !['public', 'unlisted', 'private'].includes(x.privacy))) throw new PostError('YouTube needs a title and who can see it.');
+    if (x.app === 'facebook' && !/^\d{3,30}$/.test(x.page)) throw new PostError('Choose a Facebook Page.');
+    return x;
+  }) };
+}
 
 export async function handle(request, env, client = makeClient, send = fetch) {
   const { pathname, origin, searchParams } = new URL(request.url);
@@ -92,16 +131,7 @@ export async function handle(request, env, client = makeClient, send = fetch) {
   let posting = false;
   try {
     const composio = client(env);
-    const list = async (apps) => {
-      const items = [];
-      let cursor;
-      do {
-        const page = await composio.connectedAccounts.list({ userIds: [USER], toolkitSlugs: apps, limit: 100, cursor });
-        items.push(...page.items);
-        cursor = page.nextCursor;
-      } while (cursor);
-      return items;
-    };
+    const { list, runner } = accountsOf(composio, USER);
 
     if (request.method === 'GET' && pathname === '/api/accounts') {
       const items = await list(APPS);
@@ -111,22 +141,31 @@ export async function handle(request, env, client = makeClient, send = fetch) {
       })));
     }
 
+    // Mga post na may oras: nasa server/later.js ang video at ang gagawin, kaya tuloy kahit sarado ang app.
+    const [, late, id] = pathname.match(/^\/api\/accounts\/(later)(?:\/(file|[0-9a-f-]{36}))?$/) || [];
+    if (late) {
+      if (!env.LATER) return json({ error: "This server can't keep scheduled posts yet." }, 404);
+      const box = env.LATER.get(env.LATER.idFromName(USER)); const call = (path, init) => box.fetch(`https://later/${path}`, init);
+      if (request.method === 'GET' && !id) return await call('');
+      if (request.method === 'DELETE' && id && id !== 'file') return await call(id, { method: 'DELETE' });
+      if (request.method === 'POST' && id === 'file') {
+        const v = checked(request, searchParams);
+        if (!(await list(APPS)).some((a) => a.status === 'ACTIVE')) throw new PostError('Connect an account first.');
+        return await call(`file?${new URLSearchParams(v)}`, { method: 'POST', body: request.body });
+      }
+      if (request.method === 'POST' && id) return await call(id, { method: 'POST', body: JSON.stringify({ ...plan(await request.json().catch(() => ({})), Date.now()), user: USER }) });
+      return json({ error: 'Method not allowed.' }, 405);
+    }
+
     const [, app, action] = pathname.match(/^\/api\/accounts\/([a-z]+)(?:\/(connect|file|post|pages))?$/) || [];
     if (!APPS.includes(app)) return json({ error: 'Not found.' }, 404);
-    const run = async (tool, args) => {
-      const account = (await list([app])).find((a) => a.status === 'ACTIVE');
-      if (!account) throw new PostError('Connect this account first.');
-      const r = await composio.tools.execute(tool, { userId: USER, connectedAccountId: account.id, version: POST[app].version, arguments: args });
-      // Walang mahahabang token sa mensahe na ibinabalik.
-      if (!r.successful) throw new PostError(`It wasn't accepted: ${text(typeof r.error === 'string' ? r.error : JSON.stringify(r.error ?? ''), 300).replace(/[\w.-]{40,}/g, '…') || 'no reason given'}`);
-      return r.data;
-    };
+    const run = runner(app);
     if (request.method === 'GET' && action === 'pages' && app === 'facebook') {
       const d = await run('FACEBOOK_LIST_MANAGED_PAGES', { fields: 'id,name', limit: 50 }); const pages = [];
       (function walk(x) { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { if (x.id && x.name) pages.push({ id: String(x.id), name: String(x.name) }); else Object.values(x).forEach(walk); } })(d);
       return json(pages); // id at pangalan lang; hindi inilalabas ang token ng Page
     }
-    if (request.method === 'POST' && action === 'file') return json(await stage(composio, app, request, searchParams, send));
+    if (request.method === 'POST' && action === 'file') return json(await stage(composio, app, checked(request, searchParams), request.body, send));
     if (request.method === 'POST' && action === 'post') {
       const d = await request.json().catch(() => ({}));
       posting = true;
@@ -155,4 +194,5 @@ export async function handle(request, env, client = makeClient, send = fetch) {
   }
 }
 
+export { Later } from './later.js';
 export default { fetch: (request, env) => handle(request, env) };

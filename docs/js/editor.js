@@ -1,13 +1,14 @@
 // Video engine: iginuguhit ang mga scene sa canvas, pinaghahalo ang tunog, at nire-record sa MP4/WebM.
 import { totalSeconds } from './brain.js';
 import { FADE, motion } from './cuts.js';
-import { saidAt, talking, turnAt } from './dialogue.js';
+import { leadOf, saidNow, talking, turnAt } from './dialogue.js';
 import { isKeyWord, labelOf } from './director.js';
 import { cut, FINISH, finish } from './finish.js';
 import { MODELS } from './models.js';
 import { drawMotion } from './motion.js';
 import { cell, pixelText } from './pixel.js';
 import { cues, effect, music, RATE } from './sound.js';
+import { hush, STEP, talkIn } from './timing.js';
 
 export const RATIOS = { '9:16': [720, 1280], '1:1': [1080, 1080], '16:9': [1280, 720] };
 let engine; // Three.js, kinukuha lang kapag may 2D animation
@@ -67,6 +68,7 @@ export class Player {
     for (const [scene, e] of this.els) {
       if (!project.scenes.includes(scene) || scene.media?.blob !== e.blob) { URL.revokeObjectURL(e.url); e.el.src = ''; this.els.delete(scene); }
     }
+    for (const s of project.scenes) if (s.voice && !s.quiet) s.quiet = (await listen(s.voice).catch(() => null))?.quiet || null; // voices from before 1.27
     const bad = []; this.best = project.frame ? await createImageBitmap(project.frame).catch(() => null) : null;
     if (project.format === '2d') await this.prepare(project, bad);
     await Promise.all(project.scenes.map(async (scene, i) => {
@@ -159,7 +161,7 @@ export class Player {
     if (scene.pop) this.drawPop(scene.pop, local, i);
     if (this.skin.pixel) {
       const label = labelOf(scene.caption); if (label && (i === 0 || local < 2.4)) pixelText(g, W, H, label.split(' ').map((t) => ({ t, color: '#ffc93c' })), H * (H > W ? 0.12 : 0.1), { size: 1, most: 2, box: '#17101f' });
-      const said = saidAt(this.project, scene, local); if (said) pixelText(g, W, H, said.split(' ').map((t, n) => ({ t, color: isKeyWord(t, n) ? '#ffc93c' : '#ffffff' })), H * (H > W ? 0.73 : 0.82), { size: 3, most: 2 });
+      const { text: said } = this.now(scene, local); if (said) pixelText(g, W, H, said.split(' ').map((t, n) => ({ t, color: isKeyWord(t, n) ? '#ffc93c' : '#ffffff' })), H * (H > W ? 0.73 : 0.82), { size: 3, most: 2 });
       return;
     }
     g.save();
@@ -174,13 +176,14 @@ export class Player {
       g.fillStyle = 'rgba(22,16,34,.92)'; g.beginPath(); g.roundRect((W - w) / 2, y - size, w, size * 2, size * 0.4); g.fill();
       g.fillStyle = '#ffd84a'; g.textAlign = 'center'; g.fillText(label.toUpperCase(), W / 2, y + size * 0.06);
     }
-    const text = saidAt(this.project, scene, local);
+    const { text, age } = this.now(scene, local);
     if (text) {
       let size = u * 0.082;
       const font = () => { g.font = `900 ${size}px Montserrat, Roboto, system-ui, sans-serif`; };
       font(); const wide = g.measureText(text).width; if (wide > W * 0.9) { size *= (W * 0.9) / wide; font(); }
       const words = text.split(' '); const gap = g.measureText(' ').width; const widths = words.map((w) => g.measureText(w).width);
       let x = (W - widths.reduce((a, b) => a + b, gap * (words.length - 1))) / 2; const y = H * (H > W ? 0.73 : 0.86);
+      const pop = 1 + 0.14 * Math.max(0, 1 - age / 0.12); g.translate(W / 2, y); g.scale(pop, pop); g.translate(-W / 2, -y); // each phrase lands with its word
       g.textAlign = 'left'; g.lineWidth = size * 0.26; g.strokeStyle = '#120c1a';
       const at = words.map((w, n) => { const p = x; x += widths[n] + gap; return p; });
       words.forEach((w, n) => g.strokeText(w, at[n], y));
@@ -188,6 +191,8 @@ export class Player {
     }
     g.restore();
   }
+
+  now(scene, local) { return saidNow(this.project, scene, local, this.char?.[0] === scene ? this.char[1] : null); }
 
   /** A sound written as a word, like in a comic: it jumps in, shakes a little and is gone. */
   drawPop(pop, local, i) {
@@ -249,12 +254,14 @@ export class Player {
     }
     if (flat && project.look === 'auto') { finish(g, W, H, project.style, t); cut(g, W, H, project.style, local, scene.seconds, i === 0, i === project.scenes.length - 1); }
     if (flat) this.drawWords(scene, local, i);
+    const talks = !flat && Boolean(scene.voice && scene.quiet && scene.narration?.trim()); // photos and clips with a voice get the same word-by-word subtitles
     const shade = g.createLinearGradient(0, H * 0.5, 0, H);
     shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,.6)');
     if (!flat) { g.fillStyle = shade; g.fillRect(0, H * 0.5, W, H * 0.5); }
 
     const u = Math.min(W, H);
-    if (scene.caption && !flat) {
+    if (talks) this.drawWords(scene, local, i);
+    else if (scene.caption && !flat) {
       const size = u * (i === 0 ? 0.115 : 0.085);
       const pop = 1 + 0.12 * Math.max(0, 1 - local / 0.2) * (this.playing ? 1 : 0);
       g.save();
@@ -291,11 +298,11 @@ export class Player {
     const plan = [];
     const decode = async (blob) => ac.decodeAudioData(await blob.arrayBuffer());
     for (const [i, s] of this.project.scenes.entries()) {
-      if (s.voice) plan.push({ buffer: await decode(s.voice), at: this.startOf(i), gain: 1 });
+      if (s.voice) { const buffer = await decode(s.voice); plan.push({ buffer, at: this.startOf(i), gain: level(buffer, s.quiet), skip: leadOf(s) }); }
       else if (s.media?.sound) { const buffer = await decode(s.media.blob).catch(() => null); if (buffer) plan.push({ buffer, at: this.startOf(i), gain: 1, skip: s.trim || 0, most: s.seconds }); } // the sound of the user's own video; a silent clip has none
     }
     const made = (samples) => { const b = ac.createBuffer(1, samples.length, RATE); b.copyToChannel(samples, 0); return b; };
-    const { sound } = this.project; const said = plan.map((p) => [p.at, p.at + p.buffer.duration]);
+    const { sound } = this.project; const said = plan.map((p) => [p.at, p.at + p.buffer.duration - (p.skip || 0)]);
     if (this.project.music) plan.push({ buffer: await decode(this.project.music), at: 0, gain: this.project.musicVolume, loop: true });
     else if (sound?.music) plan.push({ buffer: made(music(sound.music)), at: 0, gain: this.project.musicVolume, loop: true, under: said });
     for (const c of cues(this.project)) plan.push({ buffer: made(effect(c.id)), at: c.at, gain: c.gain });
@@ -309,8 +316,8 @@ export class Player {
     if (this.run !== run) return;
     for (const [s, e] of this.els) if (e.el.tagName === 'VIDEO') { const i = this.project.scenes.indexOf(s); e.el.currentTime = (s.trim || 0) + (this.sceneAt(from).i === i ? Math.max(0, from - this.startOf(i)) : 0); }
     this.playing = true;
-    const t0 = ac.currentTime + 0.08 - from;
-    this.nodes = plan.filter((p) => p.loop || p.at + (p.most || p.buffer.duration) > from).map((p) => {
+    const t0 = ac.currentTime + 0.08 - from; const lag = record ? 0 : Math.min(0.5, ac.outputLatency || ac.baseLatency || 0); // Bluetooth speakers play late: the picture waits for them
+    this.nodes = plan.filter((p) => p.loop || p.at + (p.most || p.buffer.duration - (p.skip || 0)) > from).map((p) => {
       const n = ac.createBufferSource(); const v = ac.createGain();
       n.buffer = p.buffer; n.loop = Boolean(p.loop); v.gain.value = p.gain;
       for (const [a, b] of p.under || []) if (b > from) { v.gain.setTargetAtTime(p.gain * 0.45, Math.max(ac.currentTime, t0 + a - 0.1), 0.12); v.gain.setTargetAtTime(p.gain, t0 + b, 0.3); } // quieter under the voice
@@ -328,7 +335,7 @@ export class Player {
         if (slow > 6 && this.quality > 0.5) { this.quality = Math.max(0.5, this.quality - 0.2); slow = 0; }
       }
       before = now;
-      const t = Math.max(from, ac.currentTime - t0);
+      const t = Math.max(from, ac.currentTime - t0 - lag);
       if (t >= this.duration) { this.draw(this.duration - 0.01); this.stop(); this.t = 0; this.onTick(0); this.onEnd(); return; }
       const { i } = this.sceneAt(t);
       if (i !== last) {
@@ -345,7 +352,7 @@ export class Player {
   }
 
   stop() {
-    this.run = null;
+    this.run = this.char = null;
     this.playing = false;
     for (const n of this.nodes || []) { try { n.stop(); } catch { /* tapos na */ } }
     this.nodes = [];
@@ -407,7 +414,16 @@ export async function joinTurns(blobs, rate = 24000, breath = 0.18) {
   return { blob: new Blob([v], { type: 'audio/wav' }), marks };
 }
 
-export async function audioSeconds(blob) {
-  const ac = new (window.AudioContext || window.webkitAudioContext)();
-  try { return (await ac.decodeAudioData(await blob.arrayBuffer())).duration; } finally { ac.close(); }
+/** Listens to a recording on the phone itself: how long it is, and where it is silent. */
+export async function listen(blob) {
+  const ac = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 24000); const b = await ac.decodeAudioData(await blob.arrayBuffer());
+  const quiet = hush(b.getChannelData(0), b.sampleRate); return { quiet, seconds: b.duration, talk: talkIn(quiet) || [0, b.duration] };
+}
+
+/** Brings every voice to the same loudness, without clipping. */
+export function level(buffer, quiet) {
+  if (!quiet?.length) return 1;
+  const x = buffer.getChannelData(0); let sum = 0; let n = 0; let peak = 0;
+  for (let i = 0; i < x.length; i += 4) { const v = Math.abs(x[i]); if (v > peak) peak = v; if (quiet[Math.floor(i / buffer.sampleRate / STEP)] < 0.5) { sum += v * v; n += 1; } }
+  return n ? Math.min(3, Math.max(0.4, 0.14 / Math.sqrt(sum / n)), 0.97 / peak) : 1;
 }

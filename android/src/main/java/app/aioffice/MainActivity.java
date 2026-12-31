@@ -80,10 +80,11 @@ public class MainActivity extends Activity {
             voiceChecked = true;
             String[] w = waitingWords;
             waitingWords = null;
-            if (w != null) say(w[0], w[1], w[2]);
+            if (w != null) say(w[0], w[1], w[2], w[3]);
         }));
         voice.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) { }
+            @Override public void onRangeStart(String id, int start, int end, int frame) { emit("word", id, start); } // subtitles follow the words
             @Override public void onDone(String id) { emit("said", id); }
             @Override public void onStop(String id, boolean interrupted) { emit("said", id); }
             @Override public void onError(String id) { emit("said", id); }
@@ -316,10 +317,10 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Speaking ----------
-    private void say(String text, String lang, String id) {
+    private void say(String text, String lang, String id, String rate) {
         if (!voiceReady) { emit("said", id); return; }
         voice.setLanguage(Locale.forLanguageTag(lang));
-        voice.setSpeechRate(1.05f);
+        voice.setSpeechRate(Float.parseFloat(rate));
         if (voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) emit("said", id);
     }
 
@@ -337,8 +338,8 @@ public class MainActivity extends Activity {
                 if (cancel) { session = -1; ears.cancel(); } else ears.stopListening();
             });
         }
-        @JavascriptInterface public void speak(String text, String lang, String id) {
-            runOnUiThread(() -> { if (voiceChecked) say(text, lang, id); else waitingWords = new String[] {text, lang, id}; });
+        @JavascriptInterface public void speak(String text, String lang, String id, String rate) {
+            runOnUiThread(() -> { if (voiceChecked) say(text, lang, id, rate); else waitingWords = new String[] {text, lang, id, rate}; });
         }
         @JavascriptInterface public String site() { return Site.URL; }
         @JavascriptInterface public void hush() { runOnUiThread(() -> { waitingWords = null; voice.stop(); }); }

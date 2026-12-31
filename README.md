@@ -21,6 +21,7 @@ Tap **Team chart** to see who does what and who is working. Each card shows what
 
 - **Sound** (`docs/js/sound.js`): six music tracks and the sound effects are made on the phone from plain maths, so there is no download, no credit and no licence. Say “change the music to calm” or “no sound effects”, or pick them in the Video tab. Your own music file replaces the track.
 - **Edit** (`docs/js/cuts.js`): each scene has an effect, and photos and clips also have a transition. Say “make it faster” to Casper, or change one scene in the Video tab. **Save subtitles** gives an .srt file.
+- **Subtitles that follow the voice** (`docs/js/timing.js`): the recording itself is measured on your phone, for free, so each phrase appears when it is said and waits in the pauses. The same timing is used on screen, in the exported video and in the .srt. Silence before and after a voice is cut, and all voices get the same loudness.
 - **Facts:** Cooper stops and asks when the research doesn't confirm a line. With a connected brain Cooper can correct it.
 - **Report** (`docs/js/report.js`): length, pace, opening line, facts, quality and work time, compared with your other videos on that phone. Views and likes are not connected, so they are never shown.
 
@@ -61,7 +62,7 @@ The **Board** tab is where you run the team. Everything on it is counted from re
 
 Quality has five scores: accuracy, completeness, creativity, consistency and task requirements. The app checks every output itself, for free. With a connected brain, a teammate also reviews the script (and the captions, when the brain is Claude's own API or claude.ai) before the next step, and can send it back once. Change this in **Settings → Teammate reviews**. Nofie's facts are marked *Source found*, *Uncertain* or *Not verified*, and script lines the research doesn't support are marked too. "Source found" means a page was found for the fact, not that the page is right.
 
-Tofu calls you at the scheduled time while the app is open; it never posts by itself. To let the team work without stopping, turn off **Settings → Ask me before each step**. Cloudy still asks about your script and the language, and Bruno about a 3D model.
+A scheduled post goes out on time even when the app is closed: the video waits on your server (see [Connected accounts](#connected-accounts)). Without a connected account, Tofu calls you at that time while the app is open. To let the team work without stopping, turn off **Settings → Ask me before each step**. Cloudy still asks about your script and the language, and Bruno about a 3D model.
 
 **Your script or ours.** For every new video Cloudy first asks whether you already have a script. Paste it and tap **Use my script**: every spoken word stays as you wrote it, nothing is researched or fact-checked, and Cloudy only cuts it into scenes. Headings (`Scene 1`), directions in brackets and names in front of lines (`Pasahero: …`) are understood and not read out; each name becomes one character. No script yet? Tap **Write one for me**.
 
@@ -157,6 +158,7 @@ There is no login. Each phone makes its own secret key the first time you tap **
 - **YouTube:** you choose Private, Unlisted or Public each time; Private is the default.
 - **Facebook:** Pages only, not personal profiles.
 - **TikTok:** the video goes to your TikTok inbox, where you add the caption and post it.
+- **Scheduled posts:** choose **Time to post** (up to 60 days ahead, five videos waiting at most) and tap **Schedule**. The Worker keeps the video in its own storage (`server/later.js`, a Durable Object, included in Cloudflare Free), posts it once at that time and then deletes it. **Scheduled posts** in the Publish tab shows what really happened; **Cancel** works until it starts.
 - **Instagram:** Business or Creator accounts only, and it needs MP4.
 
 In the **Publish** tab, connect your accounts, export the video, choose where it goes and tap **Post**. Nothing is posted until you confirm. The limit is 95 MB per video. The phone's share sheet still works too.
@@ -224,6 +226,7 @@ npm run test:office # the 3D office: turning, taps, and no WebGL
 node tests/places.mjs # meeting room, cafeteria, rooftop, cinema and gym
 node tests/signin.mjs # Google sign-in that returns to the app, with mock services
 node tests/pov.mjs    # walking around as the owner, and the landscape layout
+node tests/voice.mjs       # voice and subtitles in the exported video are in step
 node tests/listen.mjs      # listening to your own video (OpenRouter is simulated)
 node tests/affiliate.mjs   # Affiliate Mode, your own video, the library and Facebook Pages
 node tests/play.mjs   # playing with the bots in POV, and full screen (add a, b or c for one part)

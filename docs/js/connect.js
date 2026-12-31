@@ -32,10 +32,15 @@ export async function api(key, path = '', method = 'GET', body = null) {
   return d;
 }
 
+const uploaded = async (key, app, blob) => api(key, `/${app}/file?md5=${md5(new Uint8Array(await blob.arrayBuffer()))}`, 'POST', new Blob([blob], { type: blob.type.split(';')[0] }));
+const asJson = (d) => new Blob([JSON.stringify(d)], { type: 'application/json' });
+/** Iniiwan sa server ang video at ang gagawin; ang server ang magpo-post sa oras, kahit sarado ang app. */
+export async function postLater(key, blob, plan) {
+  const { id } = await uploaded(key, 'later', blob);
+  await api(key, `/later/${id}`, 'POST', asJson(plan)); return { id };
+}
 /** Ina-upload at ipinopost ang video sa isang account. Ibinabalik ang mensahe para sa user. */
 export async function postVideo(key, app, blob, details) {
-  const type = blob.type.split(';')[0];
-  const sum = md5(new Uint8Array(await blob.arrayBuffer()));
-  const file = await api(key, `/${app}/file?md5=${sum}`, 'POST', new Blob([blob], { type }));
-  return (await api(key, `/${app}/post`, 'POST', new Blob([JSON.stringify({ ...details, file })], { type: 'application/json' }))).note;
+  const file = await uploaded(key, app, blob);
+  return (await api(key, `/${app}/post`, 'POST', asJson({ ...details, file }))).note;
 }

@@ -5,5 +5,8 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "docs", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  // Mga naka-schedule na post: isang kahon bawat user, may sariling alarm. Kusang ginagawa ito ng deploy.
+  "durable_objects": { "bindings": [{ "name": "LATER", "class_name": "Later" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Later"] }],
   "send_metrics": false
 }
