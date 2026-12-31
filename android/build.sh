@@ -4,8 +4,8 @@
 # OFFICE_KEYSTORE + OFFICE_KEYSTORE_PASSWORD sign it. Updates install only if signed with the same key.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION_CODE=32
-VERSION_NAME=1.31
+VERSION_CODE=33
+VERSION_NAME=1.32
 OFFICE_SERVER=${OFFICE_SERVER:-} # https://… of your Worker, for connecting social media; without it those buttons can't work
 [[ -z $OFFICE_SERVER || $OFFICE_SERVER =~ ^https://[a-z0-9.-]+$ ]] || { echo 'OFFICE_SERVER must look like https://name.workers.dev'; exit 1; }
 : "${OFFICE_KEYSTORE:?}" "${OFFICE_KEYSTORE_PASSWORD:?}"
@@ -22,7 +22,7 @@ printf 'package app.aioffice; final class Site { static final String URL = "%s";
 javac -nowarn -Xlint:-options -source 17 -target 17 -classpath "$sdk" -d build/classes \
   $(find src/main/java build/java -name '*.java')
 "$tools/d8" --release --min-api 29 --lib "$sdk" --output build $(find build/classes -name '*.class')
-(cd build && zip -q raw.apk classes.dex)
+(cd build && zip -q raw.apk classes.dex && zip -qd raw.apk 'assets/ear/*') # the listening model is for the website; the app downloads it
 "$tools/zipalign" -f -p 4 build/raw.apk build/aligned.apk
 "$tools/apksigner" sign --ks "$OFFICE_KEYSTORE" --ks-pass env:OFFICE_KEYSTORE_PASSWORD --out build/AI-Office.apk build/aligned.apk
 "$tools/apksigner" verify build/AI-Office.apk
