@@ -5,6 +5,7 @@ let sdk;
 const load = () => (sdk ||= import('../vendor/anthropic.js'));
 
 export const MODELS = [
+  ['claude-opus-5-5', 'Claude Opus 5.5 (gamit ng buong Office)'],
   ['claude-opus-5-6', 'Claude Opus 5.6 (pinakamagaling)'],
   ['claude-sonnet-5-6', 'Claude Sonnet 5.6 (mas mura)'],
   ['claude-haiku-5-5', 'Claude Haiku 5.5 (pinakamura)'],

@@ -240,7 +240,7 @@ await setKey('sk-test');
 await page.fill('#say', 'kumusta'); await page.click('#send');
 await page.waitForSelector('text=What are we making');
 const c = claudeCalls.at(-1);
-assert.equal(c.key, 'sk-test'); assert.equal(c.body.model, 'claude-opus-5-6'); assert.equal(c.body.fallbacks, 'default'); assert.equal(c.body.output_config.format.type, 'json_schema');
+assert.equal(c.key, 'sk-test'); assert.equal(c.body.model, 'claude-opus-5-5'); assert.equal(c.body.fallbacks, 'default'); assert.equal(c.body.output_config.format.type, 'json_schema');
 await setKey('bad');
 await page.fill('#say', 'kumusta'); await page.click('#send');
 await page.waitForSelector('text=The Claude API key is wrong or expired >> visible=true');

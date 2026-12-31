@@ -33,6 +33,10 @@ Tap **POV** to walk around the office yourself. You are an eleventh robot, white
 
 **Gallery** (`docs/js/gallery.js`). The Gallery tab opens over the lower half of the office. Drag a video up into the office, or tap it and then **Send**, and the team starts at once: motion graphics, subtitles and a thumbnail. The Android app lists the videos on the phone after you allow it; a web page can't do that, so there **Add videos** opens the phone's own picker, and on a computer you can drop a file on the office. Bruno then asks for a picture of the product. A connected AI that can see pictures (Claude, or OpenRouter with a free model) reads the name, price and good points printed on it, and you check them before they go in the video. **Search online** is the media search that used to be in this tab.
 
+**Subtitles for every video of yours** (`docs/js/hear.js`). Bitong writes down each video you send without being asked, with the moment of every word. With OpenRouter signed in, its free listening model does it. Otherwise Whisper runs on the phone itself: after one download of about 240 MB it is free and needs no account, and it works in the background while you go on. It finds the language first, because Whisper otherwise turns Tagalog into English. A connected brain then corrects misheard words in one request. The claude.ai edition can't download the model, so it can't listen.
+
+**One brain for the whole office.** Every worker uses the model chosen in the Connect tab. Claude Opus 5.5 is the first Claude choice there and the default for an Anthropic key; the claude.ai edition uses the model Claude itself gives it.
+
 **Movie tools.** Pixel effects for every video (`docs/js/fx.js`), and for your own videos: a beat finder (`docs/js/beat.js`), word-by-word subtitles (`docs/js/heard.js`) and graphics that move and sound on the beat (`docs/js/motion.js`). All of it runs on the phone.
 
 **My videos.** The Video tab lists every finished video by title. Tap one to open it.
@@ -217,6 +221,7 @@ Add `--engine eevee` on a computer with a GPU. Effects such as confetti, and mod
 - [three.js](https://threejs.org), MIT.
 - [pixelfx](https://github.com/patch-gg/pixelfx) by Patch, MIT: the pixel effects in `docs/vendor/motion.js`.
 - [Remotion](https://github.com/remotion-dev/remotion) captions and shapes packages, MIT: word-by-word caption pages and the price star.
+- [Whisper](https://github.com/openai/whisper) small by OpenAI, MIT, in the [ONNX version](https://huggingface.co/onnx-community/whisper-small_timestamped) by onnx-community, run by [transformers.js](https://github.com/huggingface/transformers.js), Apache 2.0, and [ONNX Runtime](https://github.com/microsoft/onnxruntime), MIT.
 - [librosa](https://github.com/librosa/librosa), ISC: its onset and beat tracking method, rewritten in JavaScript.
 - [video-shotcraft](https://github.com/Vincentwei1021/video-shotcraft), Apache 2.0, [mojs](https://github.com/mojs/mojs), MIT, and [motion-graphics](https://github.com/Barty-Bart/motion-graphics), MIT: the ideas behind the camera hits, bursts and springs; sound effects in `docs/sfx/` are CC0.
 
@@ -238,6 +243,7 @@ node tests/signin.mjs # Google sign-in that returns to the app, with mock servic
 node tests/pov.mjs    # walking around as the owner, and the landscape layout
 node tests/voice.mjs       # voice and subtitles in the exported video are in step
 node tests/sachi.mjs       # Sachi plans, asks and suggests (OpenRouter is simulated)
+node tests/hear.mjs        # subtitles made on the phone (the model is simulated)
 node tests/listen.mjs      # listening to your own video (OpenRouter is simulated)
 node tests/affiliate.mjs   # Affiliate Mode, your own video, the library and Facebook Pages
 node tests/play.mjs   # playing with the bots in POV, and full screen (add a, b or c for one part)
@@ -246,6 +252,8 @@ node tests/sign.mjs   # the LED billboard: tap, write, post, saved
 node tests/board.mjs  # production board: tasks, reviews, knowledge, versions
 node tests/claude.mjs # claude.ai edition, with a mock account
 npm run vendor     # rebundle the Anthropic SDK
+npm run vendor:hear   # rebundle the on-phone listening after changing hear/
+# then delete the unused Mistral 3 class name from docs/vendor/hear.js (its export and its list entry): GitHub's secret scanner takes it for a key
 npm run vendor:motion # rebundle the pixel effects, caption pages and shapes after changing motion/
 npm run vendor:office # rebundle the 3D office after changing office3d/ (models: tools/blender/office)
 npm run vendor:toon # rebundle the 2D animation engine after changing toon/

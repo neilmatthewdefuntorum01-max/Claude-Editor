@@ -13,6 +13,7 @@
     "vendor": "esbuild @anthropic-ai/sdk --bundle --format=esm --platform=browser --minify --outfile=docs/vendor/anthropic.js",
     "vendor:toon": "esbuild toon/index.jsx --bundle --format=esm --minify --loader:.jpg=dataurl --alias:react=./toon/react.js --outfile=docs/vendor/toon.js",
     "vendor:motion": "npm i --no-save --ignore-scripts github:patch-gg/pixelfx#5294518ce7c72e48b6100a744596e0acf57f2826 @remotion/captions@4.0.553 @remotion/shapes@4.0.553 && esbuild motion/index.js --bundle --format=esm --minify --outfile=docs/vendor/motion.js",
+    "vendor:hear": "npm i --no-save --ignore-scripts @huggingface/transformers@4.4.0 && esbuild hear/index.js --bundle --format=esm --minify --alias:onnxruntime-web/webgpu=onnxruntime-web/wasm --outfile=docs/vendor/hear.js && cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm docs/vendor/hear.wasm",
     "vendor:office": "esbuild office3d/index.js --bundle --format=esm --minify --outfile=docs/vendor/office3d.js"
   },
   "devDependencies": {

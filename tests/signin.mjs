@@ -54,10 +54,10 @@ const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('ai-
 
 async function web() {
   const { ctx, page, got } = await visit(false);
-  await page.click('#brain-in'); await page.waitForSelector('#brain-out:visible'); await page.waitForFunction(() => document.querySelectorAll('#brain-model option').length === 2);
+  await page.click('#brain-in'); await page.waitForSelector('#brain-out:visible'); await page.waitForFunction(() => document.querySelectorAll('#brain-model option').length === 5);
   assert.equal(new URL(page.url()).origin + new URL(page.url()).pathname, `${base}/`); assert.equal(new URL(page.url()).hash, '', 'walang code na naiiwan sa address');
   assert.equal(got.auth[0].get('callback_url'), `${base}/signin`); assert.equal((await saved(page)).ai, 'openrouter'); assert.equal((await saved(page)).freeKeys.openrouter, 'sk-or-test');
-  await page.selectOption('#brain-model', 'anthropic/claude-opus-5.6'); assert.match(await page.textContent('#brain-note'), /credits/); await page.selectOption('#brain-model', 'google/gemma-4-31b-it:free');
+  await page.selectOption('#brain-model', 'anthropic/claude-opus-5.5'); assert.match(await page.textContent('#brain-note'), /whole office thinks with claude opus 5\.5.*\$4/); await page.selectOption('#brain-model', 'google/gemma-4-31b-it:free');
   await page.click('#voice-in'); await page.waitForSelector('#voice-out:visible'); await page.waitForFunction(() => JSON.parse(localStorage.getItem('ai-office-settings')).elevenVoices.length === 1);
   assert.equal(got.auth[1].get('client_id'), `${base}/api/signin/client.json`); assert.deepEqual(got.calls, ['initialize', 'notifications/initialized', 'creative_list_voices']);
   await page.screenshot({ path: new URL('../out/signin.png', import.meta.url).pathname });

@@ -6,7 +6,7 @@ import { logApi } from './log.js';
 const newest = (ids, re) => ids.filter((id) => re.test(id)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0];
 
 /** Mga Claude sa OpenRouter: may bayad sa credits doon, hiwalay sa Claude plan. */
-export const CLAUDES = ['anthropic/claude-opus-5.6', 'anthropic/claude-sonnet-5.6', 'anthropic/claude-haiku-5.5'];
+export const CLAUDES = ['anthropic/claude-opus-5.5', 'anthropic/claude-opus-5.6', 'anthropic/claude-sonnet-5.6', 'anthropic/claude-haiku-5.5'];
 
 export const PROVIDERS = {
   claude: { label: 'Claude (paid, best quality)', keys: 'https://platform.claude.com/settings/keys', hint: 'sk-ant-…', note: 'Includes web research. Billed to your Anthropic account.' },

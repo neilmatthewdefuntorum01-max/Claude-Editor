@@ -1,4 +1,4 @@
-import { AFFILIATE, AGENTS, CARTOON, editScript, LANGS, mergeScenes, needsMedia, route, STEPS, visuals } from './agents.js';
+import { AFFILIATE, AGENTS, CARTOON, editScript, LANGS, mergeScenes, needsMedia, route, STEPS, tidyWords, visuals } from './agents.js';
 import { bestFrame } from './frame.js';
 import { Board, factBox, qualityBox, versionText } from './board.js';
 import { perform, plan as planTasks, snapshot, taskFor, track } from './crew.js';
@@ -30,12 +30,13 @@ import { creditsText, extractTopic, langAsked, langSaid, parseCommand, readSecon
 import { allowClaude, HOME, ready, saveAccountFile } from './account.js';
 import { CLAUDES, explain, keyOf, modelOf, PROVIDERS, testKey, seeProduct, transcribe } from './ai.js';
 import { MODELS } from './claude.js';
+import { canHear, getEar, haveEar, HEAR_MB, hearWords, tooHeavy, tryAgain } from './hear.js';
 import { joinTurns, listen, Player, samplesOf, toon } from './editor.js';
 import { castVoices, giveLines, keyOfLines, leadOf, linesOf, madeOf, nameOf, NARRATOR, paidLines, quiet, sentencesOf, speakers, talking as inTurns, tongue, wanted } from './dialogue.js';
 import { download, PLATFORMS, searchMedia } from './media.js';
 import { ACCOUNTS, api, ConnectError, newKey, postLater, postVideo } from './connect.js';
 import { clearLog, readLog, setGrafana } from './log.js';
-import { dropVideo, listVideos, loadModelFile, loadProject, loadVideo, loadRecord, loadSettings, saveModelFile, saveProject, saveRecord, saveSettings } from './store.js';
+import { dropVideo, listVideos, loadModelFile, loadProject, loadVideo, loadRecord, loadSettings, saveModelFile, saveProject, saveRecord, saveSettings, saveVideo } from './store.js';
 import { countSnaps, listenForSnaps } from './snap.js';
 import * as voice from './voice.js';
 import * as eleven from './eleven.js';
@@ -562,31 +563,69 @@ function askPost(ask = raise) {
   for (const type of ['photo', 'about', 'shop', 'product', 'publish']) desk.resolve(type);
   if (project.own && project.motion && !project.product && project.photo === undefined) return ask({ agent: 'bruno', type: 'photo', tone: 'yellow' });
   if (project.wants && !settings.affiliate && !project.product?.name) return ask({ agent: 'bruno', type: 'product', tone: 'yellow' });
-  if (project.own && project.about === undefined && !project.heard) return ask({ agent: 'tofu', type: 'about', tone: 'yellow' });
+  if (project.own && project.about === undefined && !project.heard && !hearing()) return ask({ agent: 'tofu', type: 'about', tone: 'yellow' });
   if (settings.affiliate && !project.shop) return ask({ agent: 'tofu', type: 'shop', tone: 'yellow' });
   if (SHOPS[project.shop]) { if (!project.product?.name) return ask({ agent: publisher(), type: 'product', tone: 'yellow' }); project.pack ||= ownPack(project); }
   return project.pack ? ask({ agent: publisher(), type: 'publish', tone: 'green', approved: false, due: false }) : '';
 }
 /** Pinakikinggan ni Bitong ang sariling video. Nasa project.heard ang mga salita; '' kung walang narinig, at walang laman kapag pumalya. */
 const earKey = () => !HOME && settings.freeKeys.openrouter;
+async function soundOf(file) {
+  const wav = (await joinTurns([file], 16000).catch(() => null))?.blob; const pcm = wav && new Int16Array(await wav.slice(44).arrayBuffer());
+  return pcm?.some((v) => Math.abs(v) > 600) ? { wav, pcm, ...await listen(wav) } : null; // null: silent
+}
 async function listenTo(paid) {
   const file = project.scenes[0]?.media?.blob; let heard = ''; let said = [];
   await work('', logged('sound', async () => {
     say('bitong', 'Listening to what your video says…', 'work');
     if (file.size > 3e8) { say('bitong', 'That file is too big for me to listen to on this phone.', 'warn'); return; }
-    const wav = (await joinTurns([file], 16000).catch(() => null))?.blob; const loud = wav && new Int16Array(await wav.slice(44).arrayBuffer()).some((v) => Math.abs(v) > 600);
-    if (loud) {
-      const { quiet, seconds } = await listen(wav); const b64 = (b) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = () => no(r.error); r.readAsDataURL(b); }); const parts = [];
+    const sound = await soundOf(file);
+    if (sound) {
+      const { wav, quiet, seconds } = sound; const b64 = (b) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = () => no(r.error); r.readAsDataURL(b); }); const parts = [];
       for (const [from, to] of paid ? [[0, seconds]] : pieces(quiet, 0, seconds, Math.max(10, seconds / 6))) { // short pieces keep the subtitles on the voice; at most about eight free requests
         const r = await transcribe(earKey(), await b64(paid ? wav : cutWav(await wav.arrayBuffer(), from, to, 16000)), { paid, signal: job.signal }); parts.push({ text: r.text, from, to }); if (r.words) said = r.words;
       }
       heard = parts.map((p) => p.text).filter(Boolean).join(' ').slice(0, 6000); if (heard.split(' ').length < 3) heard = ''; // only music or noise
       if (!heard) said = []; else if (!said.length) said = timed(parts, quiet);
+      if (heard && !paid) ({ heard, said } = await tidied(project, heard, said, job.signal));
     }
     if (heard || !project.heard) Object.assign(project, { heard, said }); await player.setProject(project); save();
     say('bitong', heard ? `I wrote down what your video says: “${shortCaption(heard, 20)}” You can correct it in the Publish tab.` : 'I heard no words in that video.');
   }));
   return Boolean(heard);
+}
+/** A connected brain corrects misheard words; without one, or when it fails, the words stay as they were heard. */
+async function tidied(p, heard, said, signal) {
+  if (!keyOf(cfg())) return { heard, said };
+  const text = await tidyWords({ ...cfg(), signal }, heard, p.product?.name).catch((e) => { if (signal?.aborted) throw e; return heard; }); return { heard: text, said: retime(said, text) };
+}
+let hears = null; // the video being listened to in the background: { id, stop }
+const hearing = () => Boolean(hears && hears.id === project?.id);
+const earNote = (text) => { $('subs-note').textContent = text; };
+/** Every video of the user's own is written down without being asked: with OpenRouter when it is signed in, else on this phone. wanted: they asked for the subtitles now. */
+async function autoHear(wanted) {
+  const p = project; if (!p?.own || p.said?.length || (p.heard !== undefined && !wanted) || hears || job) return;
+  if (earKey()) { await listenTo(); if (p.heard !== undefined) return; }
+  if (!canHear) { if (wanted) toast(HOME ? "Subtitles for your own video need the website or the Android app. This edition can't listen." : 'This phone has too little memory to listen by itself. Sign in to OpenRouter in the Connect tab and Bitong can write the subtitles.'); return; }
+  if (tooHeavy() && !wanted) return;
+  if (await haveEar()) { tryAgain(); hearHere(p); return; }
+  if (wanted || !settings.earLater) { raise({ agent: 'bitong', type: 'ear', tone: 'yellow' }); if (wanted) panel.open('bitong'); }
+}
+/** Downloads the listening model if it is missing, then writes down the video in the background, even when another one is opened meanwhile. */
+async function hearHere(p) {
+  const stop = new AbortController(); p.id ||= studio.id('job'); hears = { id: p.id, stop }; const step = (what) => (n) => { if (hearing()) earNote(`${what} ${Math.round(n * 100)}%`); };
+  try {
+    if (!await haveEar()) { say('bitong', 'Downloading my listening tools. Keep the app open.', 'work'); await getEar(step('Downloading…'), stop.signal); }
+    say('bitong', `Writing down what “${p.title}” says. You can keep working.`, 'work'); const file = p.scenes[0]?.media?.blob; const sound = file?.size < 3e8 ? await soundOf(file) : null; let heard = ''; let said = [];
+    if (sound) { said = await hearWords(Float32Array.from(sound.pcm, (v) => v / 32768), pieces(sound.quiet, 0, sound.seconds, 24), step('Listening…'), stop.signal); heard = said.map((w) => w[0]).join(' ').slice(0, 6000); if (said.length < 3) { heard = ''; said = []; } }
+    if (heard) ({ heard, said } = await tidied(p, heard, said, stop.signal));
+    if (stop.signal.aborted) return;
+    const here = hearing(); hears = null; const v = here ? project : await loadVideo(p.shelf); if (!v) return; // deleted meanwhile
+    Object.assign(v, { heard, said }); say('bitong', heard ? `The subtitles of “${p.title}” are ready: “${shortCaption(heard, 14)}” You can correct them in the Publish tab.` : `I heard no words in “${p.title}”.`);
+    if (!here) { await saveVideo(v); return; }
+    save(); if (player.playing) return; // they show at once; the page is drawn again later
+    await player.setProject(project); render(); if (!job && !['ear', 'photo', 'product'].some((type) => desk.find(type))) await onward(); // not over a question that is already waiting
+  } catch (e) { if (!stop.signal.aborted) say('bitong', `I couldn't write down that video (${await explain(e)}) Turn Subtitles on in the Video tab to try again.`, 'warn'); } finally { if (hears?.stop === stop) hears = null; if (!hears) earNote(''); if (!stop.signal.aborted && project?.id !== p.id) autoHear(); }
 }
 const listenThen = async (paid) => { if (await listenTo(paid)) await makePack(); else renderPack(); return ''; };
 /** Kapag walang narinig na salita, ang user ang nagsasabi kung tungkol saan ang video. */
@@ -626,7 +665,7 @@ async function saveProduct(a) {
   if (project.shop === 'shopee' && !link) return no('Paste the Shopee link first.');
   project.product = { name: d.name, price: d.price || '', link: link || '', points: d.points || [] }; project.motion = true;
   desk.resolve(a); await changed(); say(presenter(), `“${d.name}” is now in the motion graphics${SHOPS[project.shop] ? ' and the caption' : ''}.`);
-  if (project.about === undefined && !project.heard) project.about = [d.name, d.price, ...(d.points || [])].filter(Boolean).join(', '); // the user's own words are enough for a caption
+  if (project.about === undefined && !project.heard && !hearing()) project.about = [d.name, d.price, ...(d.points || [])].filter(Boolean).join(', '); // the user's own words are enough for a caption
   return onward();
 }
 /** Ang sariling video ng user, ipinadala kay Sachi. */
@@ -646,8 +685,7 @@ async function takeVideo(file, words = '') {
   await work('', logged('cover', async () => { say('oreo', 'Looking for the best frame…', 'work'); const best = await bestFrame(file, seconds); if (best) Object.assign(project, { frame: best.blob, cover: { scene: 0, headline: title } }); say('oreo', best ? `The sharpest, brightest frame is at ${clock(best.at)}. It is the thumbnail now.` : "I couldn't read the frames on this phone, so there is no thumbnail yet."); }));
   await work('', logged('edit', async () => { say('casper', 'Listening for the beat…', 'work'); Object.assign(project, { motion: true, subs: true, sound: { music: '', sfx: true, volume: project.musicVolume } }); await findBeat(); await player.setProject(project);
     say('casper', `The motion graphics are on “${title}”, ${project.beat?.steady ? `on the beat of its music (about ${project.beat.bpm} beats a minute)` : project.beat?.at.length ? 'timed to its own sound' : 'at even times, because I found no sound to follow'}.`); }));
-  if (earKey()) await listenTo();
-  await changed(); show('video');
+  await autoHear(); await changed(); show('video');
   say('sachi', `“${title}” is in the Video tab.`); return onward();
 }
 /** Where the video's own sound has its beats; null when there is no sound to read. */
@@ -655,7 +693,7 @@ async function findBeat() { const file = project.scenes[0]?.media?.blob; project
 /** Bruno asks for the product first; the caption is made once that is settled, so it is written only once. */
 async function onward() {
   if (project.photo !== undefined && (!project.wants || project.product || settings.affiliate) && !project.pack && (project.heard || (project.about && !settings.affiliate))) { panel.close(); await makePack(); return ''; }
-  askPost(); const next = ['photo', 'product', 'about', 'shop'].map((type) => desk.find(type)).find(Boolean); if (next) panel.open(next.agent); return '';
+  askPost(); const next = ['ear', 'photo', 'product', 'about', 'shop'].map((type) => desk.find(type)).find(Boolean); if (next) panel.open(next.agent); return '';
 }
 /** The picture of the product: Bruno reads the name, price and good points from it, and the user checks them. */
 async function takePhoto(file) {
@@ -792,6 +830,8 @@ const VIEWS = {
     buttons: [['Write the caption', answer((t) => tellAbout(t)), 'reply'], ...(earKey() && project.heard === undefined ? [['Listen to the video', answer(() => listenThen())]] : []), ['Skip', answer(() => tellAbout(''))]] }),
   shop: () => ({ need: `“${project.title}” is an affiliate video.`, ask: 'Is this post for TikTok or Shopee?', body: el('p', { className: 'hint', textContent: 'TikTok goes to Mijo. Shopee goes to Bob, who posts on your Facebook Page.' }),
     buttons: [['TikTok', answer(() => chooseShop('tiktok')), 'main'], ['Shopee', answer(() => chooseShop('shopee')), 'main'], ['No product this time', answer(() => chooseShop('none'))]] }),
+  ear: () => ({ need: 'I can write the subtitles of all your videos by myself, on this phone. It is free and needs no account.', ask: `May I download my listening tools once, about ${HEAR_MB} MB?`, body: el('p', { className: 'hint', textContent: 'Use Wi-Fi if your mobile data is limited. After that, every video you send gets its words by itself. A one-minute video can take a few minutes, and you can keep working.' }),
+    buttons: [['Download', answer(() => { desk.resolve('ear'); settings.earLater = false; saveSettings(settings); tryAgain(); hearHere(project); panel.close(); return onward(); }), 'main'], ['Not now', answer(() => { desk.resolve('ear'); settings.earLater = true; saveSettings(settings); toast('Okay. Turn Subtitles on in the Video tab when you want them.'); panel.close(); return onward(); })]] }),
   photo: () => ({ need: `“${project.title}” has its motion graphics${project.beat?.steady ? ', on the beat of its music' : ''}. Now I need the product.`, ask: 'Can you send me a picture of the product?', body: el('p', { className: 'hint', textContent: keyOf(cfg()) && settings.ai !== 'groq' ? 'I read the name, the price and the good points printed on it, and I put the picture in the video. You check everything before I add it. The picture goes to the AI you connected.' : 'I put the picture in the video. No AI that can see pictures is connected, so you type the name and the price.' }),
     buttons: [['Send a picture', () => $('own-photo').click(), 'main'], ['Type it instead', answer(() => { Object.assign(project, { photo: null, wants: true }); return onward(); })], ['No product', answer(() => chooseShop('none'))]] }),
   product: (a) => ({ need: !SHOPS[project.shop] ? 'These go in the motion graphics.' : project.shop === 'tiktok' ? 'I handle the TikTok Shop post.' : 'I handle the Shopee post on Facebook.', ask: 'Which product is in this video?', body: productForm(a),
@@ -1036,10 +1076,10 @@ async function openVideo(v) {
   if (job || desk.task) { toast(job ? 'The team is still working. Tap Stop to cancel.' : `Finish or cancel “${desk.task.topic}” first.`); return; }
   const next = await loadVideo(v.shelf); if (!next) { await loadShelf(); return; }
   await putAway(); project = next; opened = true; const asks = project.asks || []; project.asks = null; for (const a of asks) desk.add(a); $('post-to').replaceChildren();
-  await changed(); showAlerts();
+  await changed(); showAlerts(); autoHear();
 }
 async function removeVideo(v) {
-  if (v.shelf === project?.shelf) { if (job || desk.task) { toast('Finish or cancel the current work first.'); return; } pause(); clearTimeout(saveTimer); project = null; finished = null; opened = false; desk.drop(); }
+  if (v.shelf === project?.shelf) { if (job || desk.task) { toast('Finish or cancel the current work first.'); return; } pause(); if (hearing()) hears.stop.abort(); clearTimeout(saveTimer); project = null; finished = null; opened = false; desk.drop(); }
   await dropVideo(v.shelf); shelf = shelf.filter((x) => x !== v); render(); toast(`Deleted “${v.title}”.`);
 }
 async function loadShelf() { shelf = await listVideos().catch(() => shelf); renderShelf(); }
@@ -1077,7 +1117,7 @@ function render() {
   $('video-empty').hidden = any || shelf.length > 0; $('video-main').hidden = !any || !opened; renderShelf();
   renderPack(); if (awake) { desk.prune(project); chartFacts(); } // not before the saved video is back
   if (!any) return;
-  $('title').value = project.title; $('format').value = project.format || 'footage'; $('ratio').value = project.ratio; $('motion').value = project.motion ? '1' : ''; $('subs').value = project.subs ? '1' : ''; $('subs').parentNode.hidden = !project.said?.length; setLooks();
+  $('title').value = project.title; $('format').value = project.format || 'footage'; $('ratio').value = project.ratio; $('motion').value = project.motion ? '1' : ''; $('subs').value = project.subs ? '1' : ''; $('subs').parentNode.hidden = !project.said?.length && !project.own; if (!hearing()) earNote(''); setLooks();
   $('music-vol').value = project.musicVolume; $('music-off').hidden = !project.music;
   $('music-pick').replaceChildren(...[...(project.music ? [['own', 'My file']] : []), ['', 'No music'], ...Object.entries(TRACKS).map(([k, v]) => [k, v.name])].map(([value, textContent]) => el('option', { value, textContent }))); $('music-pick').value = project.music ? 'own' : project.sound?.music || ''; $('sfx').value = project.sound?.sfx ? '1' : '';
   const flat = project.format === '2d';
@@ -1264,7 +1304,7 @@ $('add-scene').onclick = () => { project.scenes.push(blankScene()); changed(); }
 $('title').onchange = (e) => { project.title = e.target.value.trim() || 'New video'; save(); renderPack(); };
 $('format').onchange = (e) => { project.format = settings.format = e.target.value; saveSettings(settings); changed(); };
 $('motion').onchange = (e) => { project.motion = Boolean(e.target.value); changed(); };
-$('subs').onchange = (e) => { project.subs = Boolean(e.target.value); changed(); };
+$('subs').onchange = async (e) => { project.subs = Boolean(e.target.value); await changed(); if (project.subs && !project.said?.length) { if (hears) toast('Bitong is still listening. The subtitles appear by themselves.'); else await autoHear(true); } };
 $('ratio').onchange = (e) => { project.ratio = e.target.value; changed(); };
 $('look').onchange = (e) => { const [kind, id] = e.target.value.split(':'); if (id) project.style = id; project.look = id ? 'auto' : kind; changed(); };
 $('music-vol').onchange = (e) => { project.musicVolume = Number(e.target.value); save(); };
@@ -1276,10 +1316,12 @@ $('music-off').onclick = () => { project.music = null; changed(); };
 $('fill').onclick = async () => { await work('', logged('media', () => visuals(cfg(), project, say))); changed(); };
 
 $('export').onclick = async () => {
+  if (hearing() && project.subs) { toast('Bitong is still writing the subtitles. Export when they are ready, or turn Subtitles off.'); return; }
+  hears?.stop.abort(); // the export needs the whole phone
   if (recording) return toast('Finish the recording first.');
   pause();
   const blob = await work('Casper: Exporting the video. Please stay on this screen.', logged('export', () => player.export((p) => { $('busy-bar').value = p; }, job.signal)));
-  await refresh();
+  await refresh(); autoHear();
   if (!blob) { toast("The export didn't finish. See Sachi's message in the Office."); return; }
   finished = { blob, name: `${project.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 50) || 'video'}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}` };
   $('export-note').replaceChildren(`Ready: ${finished.name} (${(blob.size / 1e6).toFixed(1)} MB) `, el('button', { id: 'save-file', className: 'btn wide', textContent: 'Save or share', onclick: saveFile }));
@@ -1352,10 +1394,10 @@ function renderReport() {
 }
 /** Ang narinig sa sariling video: naitatama, at napapakinggan ulit. */
 function heardBox() {
-  if (!project?.own || (!earKey() && !project.heard)) return [];
+  if (!project?.own || (!earKey() && !project.heard && !canHear)) return [];
   return [el('h3', { textContent: 'What your video says' }),
-    ...(project.heard ? [el('textarea', { rows: 5, value: project.heard, maxLength: 6000, ariaLabel: 'What your video says', onchange: (e) => { project.heard = e.target.value.trim(); if (project.said) project.said = retime(project.said, project.heard); save(); player.draw(player.t); } }), el('p', { className: 'hint', textContent: 'OpenRouter wrote this down from the sound. Correct any wrong words, then tap Make a new one for a new caption.' })] : []),
-    ...(earKey() ? [el('button', { className: 'btn alt wide', textContent: project.heard ? 'Listen again with Whisper (under $0.01 of OpenRouter credits)' : 'Listen to the video (free)', onclick: () => listenThen(Boolean(project.heard)) })] : [])];
+    ...(project.heard ? [el('textarea', { rows: 5, value: project.heard, maxLength: 6000, ariaLabel: 'What your video says', onchange: (e) => { project.heard = e.target.value.trim(); if (project.said) project.said = retime(project.said, project.heard); save(); player.draw(player.t); } }), el('p', { className: 'hint', textContent: 'Bitong wrote this down from the sound. Correct any wrong words, then tap Make a new one for a new caption.' })] : []),
+    ...(earKey() ? [el('button', { className: 'btn alt wide', textContent: project.heard ? 'Listen again with Whisper (under $0.01 of OpenRouter credits)' : 'Listen to the video (free)', onclick: () => listenThen(Boolean(project.heard)) })] : canHear && !project.heard ? [el('button', { className: 'btn alt wide', textContent: hearing() ? 'Bitong is listening…' : 'Listen to the video (free, on this phone)', disabled: Boolean(hears), onclick: () => autoHear(true) })] : [])];
 }
 function renderPack() {
   renderPost(); renderReport();
@@ -1620,10 +1662,10 @@ async function signIn(kind) {
 function showSignIn() {
   const on = Boolean(mind()); const heard = Boolean(settings.elevenAuth);
   $('brain-in').hidden = on; $('brain-out').hidden = $('brain-model-box').hidden = !on; $('voice-in').hidden = heard; $('voice-out').hidden = !heard;
-  $('brain-note').textContent = !on ? 'Your ten workers think through OpenRouter. Free models cost nothing; Claude models use OpenRouter credits.' : CLAUDES.includes(modelOf(settings)) ? 'Connected. Claude uses the credits in your OpenRouter account.' : 'Connected. This model is free, about 50 calls a day.';
+  $('brain-note').textContent = !on ? 'Your ten workers think through OpenRouter. Free models cost nothing; Claude models use OpenRouter credits.' : CLAUDES.includes(modelOf(settings)) ? `Connected. The whole office thinks with ${modelOf(settings).split('/')[1].replace(/-/g, ' ')}. It uses the credits in your OpenRouter account${modelOf(settings).includes('opus') ? ': $4 per million tokens read and $20 per million written' : ''}.` : 'Connected. This model is free, about 50 calls a day.';
   $('voice-note').textContent = heard ? 'Connected. Bitong gives every character a voice in the Video tab.' : 'Real voices for your videos, a different one for each character. Uses the credits in your ElevenLabs account; you see the price first.';
   if (!on) return;
-  const ids = [...new Set([modelOf(settings), ...(settings.brains.length ? settings.brains : CLAUDES)])]; const claudes = ids.filter((id) => CLAUDES.includes(id));
+  const ids = [...new Set([modelOf(settings), ...CLAUDES, ...settings.brains])]; const claudes = ids.filter((id) => CLAUDES.includes(id));
   const name = (id) => id.split('/').pop().replace(':free', '').replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
   const group = (label, list) => el('optgroup', { label }, ...list.map((value) => el('option', { value, textContent: name(value) })));
   $('brain-model').replaceChildren(group('Free', ids.filter((id) => !claudes.includes(id))), group('Uses OpenRouter credits', claudes));
@@ -1688,7 +1730,7 @@ const openBrain = () => { connected(); $('brain-msg').textContent = ''; if (!$('
 $('open-brain').onclick = () => { $('settings').close(); openBrain(); };
 if (HOME) ready().then((ok) => { if (ok) { if (!settings.brainOk || location.hash === '#elevenlabs') openBrain(); } else bubble('sachi', "Claude isn't available here. Open this page in claude.ai while signed in.", { warn: true }); });
 bubble('sachi', 'Hi! Say or type a title or topic, like “Make a video about Mayon Volcano.” Snap once to send us to our desks and start what you typed. Snap twice for a break.');
-loadModelFile().then((m) => m && ownModel(m)).catch(() => {}).then(loadShelf).then(loadProject).then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {}).finally(async () => { await booted; wakeDesk(); });
+loadModelFile().then((m) => m && ownModel(m)).catch(() => {}).then(loadShelf).then(loadProject).then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {}).finally(async () => { await booted; wakeDesk(); autoHear(); });
 render();
 Promise.all(['800 40px Roboto', '900 40px Montserrat'].map((f) => document.fonts?.load(f))).then(() => project && !player.playing && player.draw(player.t)).catch(() => {});
 backFromLogin();

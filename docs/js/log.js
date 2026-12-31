@@ -3,7 +3,7 @@ const KEY = 'ai-office-log';
 const MAX = 200;
 const FIELDS = ['service', 'status', 'ms', 'model', 'tokens_in', 'tokens_out', 'usd'];
 // USD bawat milyong token [input, output]
-const PRICE = { 'claude-opus-5-6': [4, 20], 'claude-sonnet-5-6': [2, 10], 'claude-haiku-5-5': [0.1, 0.5] };
+const PRICE = { 'claude-opus-5-5': [4, 20], 'claude-opus-5-6': [4, 20], 'claude-sonnet-5-6': [2, 10], 'claude-haiku-5-5': [0.1, 0.5] };
 
 let sendToGrafana = false;
 export const setGrafana = (on) => { sendToGrafana = on; };

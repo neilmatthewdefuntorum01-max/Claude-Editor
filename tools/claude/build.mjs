@@ -4,7 +4,7 @@ const root = new URL('../../', import.meta.url).pathname;
 const out = `${root}out/claude`;
 await rm(out, { recursive: true, force: true });
 await cp(`${root}docs`, out, { recursive: true });
-for (const f of ['sw.js', 'manifest.webmanifest', 'vendor/anthropic.js', 'signin.html', 'js/back.js']) await rm(`${out}/${f}`);
+for (const f of ['sw.js', 'manifest.webmanifest', 'vendor/anthropic.js', 'vendor/hear.js', 'vendor/hear.wasm', 'signin.html', 'js/back.js']) await rm(`${out}/${f}`);
 let html = await readFile(`${out}/index.html`, 'utf8');
 const swap = (a, b) => { const n = html.replace(a, b); if (n === html) throw new Error(`hindi nakita: ${a}`); html = n; };
 swap('<html lang="en">', '<html lang="en" data-home="claude">');

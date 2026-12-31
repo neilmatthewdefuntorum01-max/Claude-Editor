@@ -39,6 +39,7 @@ try {
   await page.mouse.move(at.x + 30, at.y + 30); await page.mouse.down(); await page.mouse.move(200, 220, { steps: 6 }); await page.screenshot({ path: `${out}/gal-drag.png` }); assert.equal(await page.locator('.wall.over').count(), 1); await page.mouse.up(); assert.equal(await page.isVisible('#gallery'), false); assert.equal(await page.locator('.gal-ghost').count(), 0);
   await page.locator('#v-video:not([hidden]) #video-main:not([hidden])').waitFor({ timeout: 40000 }); await idle();
   // Si Bruno ang humihingi ng larawan ng produkto
+  await page.locator('#panel').getByText('May I download my listening tools once').waitFor(); await page.screenshot({ path: `${out}/hear-ask.png` }); await page.locator('#panel').getByRole('button', { name: 'Not now' }).click(); // si Bitong muna, isang beses lang
   await page.locator('#panel').getByText('Can you send me a picture of the product?').waitFor(); await page.screenshot({ path: `${out}/gal-ask.png` }); await page.setInputFiles('#own-photo', `${out}/mug.png`); await page.locator('#panel').getByText('What is this video about?').waitFor(); await page.evaluate(() => document.getElementById('panel').close());
   assert.equal(await page.inputValue('#title'), 'my mug review'); assert.equal(await page.inputValue('#ratio'), '9:16'); assert.equal(await page.inputValue('#motion'), '1');
   assert.ok(await seen(1, [255, 216, 74]) > 0.02, 'may pamagat na gumagalaw'); await page.locator('#screen').screenshot({ path: `${out}/aff-title.png` });

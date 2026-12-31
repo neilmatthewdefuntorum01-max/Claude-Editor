@@ -188,6 +188,7 @@ public class MainActivity extends Activity {
             case "html": return "text/html";
             case "js": case "mjs": return "text/javascript";
             case "css": return "text/css";
+            case "wasm": return "application/wasm";
             case "svg": return "image/svg+xml";
             case "png": return "image/png";
             case "webmanifest": case "json": return "application/json";

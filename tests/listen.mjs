@@ -13,13 +13,14 @@ const server = createServer(async (q, r) => { const p = q.url.slice(1).split('?'
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
 await ctx.addInitScript(() => { if (!localStorage.getItem('ai-office-settings')) localStorage.setItem('ai-office-settings', JSON.stringify({ ai: 'openrouter', freeKeys: { openrouter: 'sk-or-test' }, chart: true, snaps: false })); });
-const page = await ctx.newPage(); page.setDefaultTimeout(15000); const errors = []; page.on('pageerror', (e) => errors.push(e.message));  page.on('console', (m) => process.env.LOUD && console.log(m.text())); const heard = []; const eyes = []; const chats = []; let down = false;
+const page = await ctx.newPage(); page.setDefaultTimeout(15000); const errors = []; page.on('pageerror', (e) => errors.push(e.message));  page.on('console', (m) => process.env.LOUD && console.log(m.text())); const heard = []; const eyes = []; const fixes = []; const chats = []; let down = false;
 await page.route(/^https:/, async (r) => {
   const url = r.request().url(); const json = (d, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type' }, body: JSON.stringify(d) });
   if (url.includes('output_modalities=transcription')) return json({ data: [{ id: 'x/paid' }, { id: 'x/ear:free' }] });
   if (url.endsWith('/audio/transcriptions')) { const b = r.request().postDataJSON(); heard.push(b); return down ? json({ error: { message: 'busy' } }, 500) : json({ text: b.model === 'x/ear:free' ? 'Ganito ko nilinis ang puting sapatos ko sa limang minuto' : 'Ganito ko nilinis ang rubber shoes ko sa bahay' }); }
   if (url.endsWith('/models')) return json({ data: [{ id: 'x/text:free', architecture: { input_modalities: ['text'] } }, { id: 'google/gemma-eyes:free', architecture: { input_modalities: ['image', 'text'] } }] });
   if (url.endsWith('/chat/completions') && r.request().postData().includes('image_url')) { eyes.push(r.request().postDataJSON()); return json({ choices: [{ message: { content: JSON.stringify({ name: 'Kiwi Shoe Cleaner', price: '₱149', points: ['No water needed', 'For white shoes'] }) } }] }); }
+  if (url.endsWith('/chat/completions') && r.request().postData().includes('misheard some words')) { fixes.push(1); return json({ choices: [{ message: { content: JSON.stringify({ text: fixes.length > 1 ? 'Iba na ito' : 'Ganito ko nilinis ang puting sapatos ko sa limang minuto!' }) } }] }); }
   if (url.endsWith('/chat/completions')) { chats.push(JSON.stringify(r.request().postDataJSON().messages)); return json({ choices: [{ message: { content: JSON.stringify({ titles: ['Malinis agad', 'B', 'C'], description: 'Paano mo nililinis ang sapatos mo?', hashtags: ['#Sapatos'], tip: 'Reply fast.', when: 'Friday' }) } }] }); }
   return r.abort();
 });
@@ -34,7 +35,7 @@ try {
   await ask.getByLabel('Price (optional)').fill('₱129'); await ask.getByRole('button', { name: 'Add it to the video' }).click(); await page.locator('#v-publish:not([hidden]) #pack textarea').waitFor({ timeout: 40000 }); await idle();
   assert.equal(heard.length, 1); assert.equal(heard[0].model, 'x/ear:free', 'libre muna'); const wav = Buffer.from(heard[0].input_audio.data, 'base64');
   assert.equal(wav.toString('latin1', 0, 4), 'RIFF'); assert.equal(wav.readUInt32LE(24), 16000); assert.ok(Math.abs((wav.length - 44) / 32000 - 6) < 0.3, 'buong tunog');
-  assert.match(await box.inputValue(), /puting sapatos/); assert.match(chats.at(-1), /puting sapatos/); await page.getByText('Paano mo nililinis').first().waitFor(); await box.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${out}/listen.png` });
+  assert.equal(fixes.length, 1, 'isang pagtatama'); assert.match(await box.inputValue(), /limang minuto!/); assert.match(await box.inputValue(), /puting sapatos/); assert.match(chats.at(-1), /puting sapatos/); await page.getByText('Paano mo nililinis').first().waitFor(); await box.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${out}/listen.png` });
   // Itinama ng user, at ang naitama ang ginagamit sa bagong caption
   await box.fill('Ganito ko nilinis ang asul na sapatos ko'); await box.press('Tab'); await page.getByRole('button', { name: 'Make a new one' }).click(); await page.waitForTimeout(300); await idle(); assert.match(chats.at(-1), /asul na sapatos/);
   await page.getByRole('button', { name: /Listen again with Whisper \(under/ }).click(); await page.waitForFunction(() => /rubber shoes/.test(document.querySelector('#pack textarea')?.value)); await idle(); assert.equal(heard[1].model, 'openai/whisper-large-v3-turbo');
