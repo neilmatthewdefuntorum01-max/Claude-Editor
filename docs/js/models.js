@@ -27,7 +27,16 @@ export function modelsIn(text) {
     const at = rest.search(m.words);
     if (at < 0) continue;
     found.push([at, id]);
-    rest = rest.replace(new RegExp(m.words, 'gi'), (w) => ' '.repeat(w.length)); // para hindi maging dalawa ang "trailer truck"
+    rest = rest.replace(new RegExp(m.words, `${m.words.flags}g`), (w) => ' '.repeat(w.length)); // para hindi maging dalawa ang "trailer truck"
   }
   return found.sort((a, b) => a[0] - b[0]).map(([, id]) => id);
+}
+
+/** The user's own GLB: { name, blob }. It goes first, so a story with a car uses the user's car and not ours. */
+export function ownModel(file) {
+  const rest = { ...MODELS }; delete rest.mine; for (const id of Object.keys(MODELS)) delete MODELS[id];
+  const name = file?.name.replace(/\.glb$/i, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().slice(0, 40) || 'my model';
+  Object.assign(MODELS, rest); const like = MODELS[modelsIn(name)[0]];
+  if (file) { for (const id of Object.keys(MODELS)) delete MODELS[id]; Object.assign(MODELS, { mine: { name: `Yours: ${name}`, blob: file.blob, size: like?.size, turn: 'auto', words: new RegExp(`\\byours: ${name}(?!\\p{L})${like ? `|${like.words.source}` : ''}`, 'iu') } }, rest); }
+  return MODELS.mine;
 }

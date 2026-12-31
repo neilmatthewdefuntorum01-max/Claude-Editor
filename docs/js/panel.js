@@ -7,8 +7,8 @@ const STATE = { red: 'Needs attention', yellow: 'Waiting for you', green: 'Ready
 
 export class Panel {
   /** view(alert) gives { need, ask, body, reply, buttons }; tell(agent, text) sends an instruction. */
-  constructor(box, desk, { view, tell, busy }) {
-    Object.assign(this, { box, desk, view, tell, busy, agent: null });
+  constructor(box, desk, { view, tell, busy, extra }) {
+    Object.assign(this, { box, desk, view, tell, busy, extra, agent: null });
     box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
   }
 
@@ -45,7 +45,7 @@ export class Panel {
   }
 
   make(agent, v) {
-    const box = v.reply && el('textarea', { rows: 2, placeholder: v.reply, ariaLabel: v.reply }); if (box) box.dataset.key = v.key;
+    const box = v.reply && el('textarea', { rows: v.rows || 2, placeholder: v.reply, ariaLabel: v.reply }); if (box) box.dataset.key = v.key;
     const acts = el('div', { className: 'acts' }, ...v.buttons.map(([label, run, kind]) => el('button', {
       type: 'button', className: `btn${kind === 'main' ? '' : ' alt'}`, textContent: label,
       onclick: (e) => {
@@ -61,7 +61,7 @@ export class Panel {
 
   message(agent) {
     const box = el('textarea', { rows: 2, placeholder: `Message ${AGENTS[agent].name}`, ariaLabel: `Message ${AGENTS[agent].name}` }); box.dataset.key = `to-${agent}`;
-    const form = el('form', { className: 'tell' }, box, el('button', { className: 'btn', textContent: 'Send' }));
+    const form = el('form', { className: 'tell' }, box, el('button', { className: 'btn', textContent: 'Send' }), this.extra?.(agent));
     form.onsubmit = (e) => { e.preventDefault(); const text = box.value.trim(); if (!text) return box.focus(); box.value = ''; this.close(); return this.tell(agent, text); };
     return form;
   }

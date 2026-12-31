@@ -32,3 +32,7 @@ export const saveProject = (p) => run('readwrite', (s) => s.put(p, 'project'));
 // The production record: tasks, versions, knowledge.
 export const loadRecord = () => run('readonly', (s) => s.get('studio'));
 export const saveRecord = (d) => run('readwrite', (s) => s.put(d, 'studio'));
+
+// The user's own GLB for the animation: { name, blob }.
+export const loadModelFile = () => run('readonly', (s) => s.get('glb'));
+export const saveModelFile = (m) => run('readwrite', (s) => s.put(m, 'glb'));

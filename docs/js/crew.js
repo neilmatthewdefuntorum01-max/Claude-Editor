@@ -14,7 +14,7 @@ const wantsReview = (cfg, kind) => Boolean(keyOf(cfg)) && (cfg.reviews === 'full
 const spoken = (scenes) => scenes.map((s, i) => `${i + 1}. ${s.narration}`).join('\n');
 /** The part of the work a version keeps. No video or sound files, so it stays small. */
 export function snapshot(kind, task, project) {
-  const bare = (s) => ({ narration: s.narration, caption: s.caption, query: s.query, seconds: s.seconds, ...(s.check && { check: { status: s.check.status, why: s.check.why } }) });
+  const bare = (s) => ({ narration: s.narration, caption: s.caption, query: s.query, seconds: s.seconds, ...(s.pop && { pop: s.pop }), ...(s.by && { by: s.by }), ...(s.check && { check: { status: s.check.status, why: s.check.why } }) });
   if (kind === 'research') return task?.facts || project?.facts || null;
   if (kind === 'script') { const p = task && !task.built ? task.draft : project; return p?.scenes?.length ? { title: p.title, ...(p.lang && { lang: p.lang }), scenes: p.scenes.map(bare) } : null; }
   if (kind === 'sound') { const sound = task && !task.built ? task.sound : project?.sound && { ...project.sound, volume: project.musicVolume }; return sound || null; }
@@ -32,7 +32,7 @@ function material(kind, task, project) {
   const facts = task.facts || project?.facts;
   switch (kind) {
     case 'research': return { check: { facts, topic: task.topic }, output: factText(facts), brief: `Topic: ${task.topic}` };
-    case 'script': return { check: { draft: task.draft, facts, topic: task.topic }, output: `${task.draft.title}\n${spoken(task.draft.scenes)}`, brief: `Topic: ${task.topic}\n\nResearch:\n${facts ? factText(facts) : 'none'}` };
+    case 'script': return { check: { draft: task.draft, facts, topic: task.topic, story: task.story, own: Boolean(task.own) }, look: task.story ? 'story' : 'script', output: `${task.draft.title}\n${spoken(task.draft.scenes)}`, brief: `Topic: ${task.topic}${task.story ? `\n\nIt has to be a story with a hero, not an explainer. ${facts?.skip ? 'It is made up, so the research does not have to back it, and nothing in it is unsupported.' : 'It is a true story.'}` : ''}\n\nResearch:\n${facts ? factText(facts) : 'none'}` };
     case 'sound': return { check: { sound: task.built ? project.sound : task.sound, scenes: (task.built ? project : task.draft).scenes } };
     case 'edit': return { check: { project } };
     case 'facts': return { check: { proof: project.proof } };
@@ -66,6 +66,7 @@ export function plan(studio, task) { task.job ||= studio.id('job'); for (const k
 export async function perform(cfg, studio, task, project, say, onProject) {
   const kind = task.step; const t = taskFor(studio, task, kind);
   const asked = task.note; // the user already said what to change
+  const own = kind === 'script' && Boolean(task.own); // the user's own words are not sent back
   let p = project; const got = (x) => { p = x; onProject(x); };
   await track(studio, t, cfg.signal, async () => {
     let fell = ''; t.note = '';
@@ -74,8 +75,8 @@ export async function perform(cfg, studio, task, project, say, onProject) {
     await run(); cfg.signal?.throwIfAborted();
     if (asked && kind === 'script' && !keyOf(cfg)) { t.note = 'No brain is connected, so I could not follow your note.'; say(t.agent, `${t.note} Connect one, or edit the lines yourself in the Video tab.`, 'done'); }
     if (fell) t.note = `Made with the free method: ${fell}`;
-    let q = await judge(cfg, kind, task, p, t, studio, say, !asked && !fell);
-    if (!q.pass && !asked && !fell && keyOf(cfg) && FIXES.includes(kind) && (kind !== 'cover' || canSearch(cfg))) {
+    let q = await judge(cfg, kind, task, p, t, studio, say, !asked && !fell && !own);
+    if (!q.pass && !asked && !fell && !own && keyOf(cfg) && FIXES.includes(kind) && (kind !== 'cover' || canSearch(cfg))) {
       const from = q.reviewer || 'sachi';
       const note = fixNote(q); const first = snapshot(kind, task, p);
       studio.keep(kind, { job: task.job, by: t.agent, note: `Sent back: ${note}`, data: first, quality: q });
@@ -106,7 +107,7 @@ async function judge(cfg, kind, task, project, t, studio, say, review) {
   say(who, `Reviewing ${AGENTS[author].name}'s work…`, 'work');
   try {
     const r = await peerReview(cfg, kind, m, author, who); q = withReview(q, r, who); (t.reviewers ||= []).push(who);
-    if (kind === 'script') for (const n of Array.isArray(r.unsupported) ? r.unsupported : []) { const s = task.draft.scenes[n - 1]; if (s && (!s.check || s.check.status === 'ok')) s.check = { status: 'unverified', why: `${AGENTS[who].name} couldn't find this in the research.`, line: s.narration }; }
+    if (kind === 'script' && !task.facts?.skip) for (const n of Array.isArray(r.unsupported) ? r.unsupported : []) { const s = task.draft.scenes[n - 1]; if (s && (!s.check || s.check.status === 'ok')) s.check = { status: 'unverified', why: `${AGENTS[who].name} couldn't find this in the research.`, line: s.narration }; }
     say(who, `I checked ${AGENTS[author].name}'s work: ${q.score}/100.`, 'done');
   } catch (e) {
     if (cfg.signal?.aborted) throw e;

@@ -44,7 +44,7 @@ export function versionText(kind, d) {
   if (kind === 'video') return d.scenes.map((s, i) => `${i + 1}. ${s.shot ? `${s.shot.set}, ${s.shot.sky}, ${s.shot.cast.map((c) => `${c.who} ${c.act}`).join(' and ')}` : s.media || 'no visual'}`).join('\n');
   if (kind === 'sound') return soundText(d);
   if (kind === 'edit') return d.edits.map((e, i) => `${i + 1}. ${FX[e.fx]}${e.cut ? `, ${CUTS[e.cut].toLowerCase()}` : ''}`).join('\n');
-  if (kind === 'facts') return d.researched ? d.lines.map((l, i) => `${i + 1}. ${l.status === 'ok' ? 'Matches the research' : l.why}`).join('\n') : 'This video has no research to check against.';
+  if (kind === 'facts') return d.researched ? d.lines.map((l, i) => `${i + 1}. ${l.status === 'ok' ? 'Matches the research' : l.why}`).join('\n') : d.why || 'This video has no research to check against.';
   if (kind === 'report') return reportText(d);
   if (kind === 'cover') return d.covers.map((c) => `Scene ${c.scene + 1}: ${c.headline}${d.cover?.headline === c.headline && d.cover.scene === c.scene ? ' (chosen)' : ''}`).join('\n');
   return `${d.titles.join('\n')}\n\n${d.description}\n${d.hashtags.join(' ')}\n\nTip: ${d.tip}`;

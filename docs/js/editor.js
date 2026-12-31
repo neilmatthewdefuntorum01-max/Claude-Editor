@@ -94,12 +94,15 @@ export class Player {
       const m = MODELS[id];
       if (!m || mod.hasModel(id)) continue;
       try {
-        const r = await fetch(`models/${m.file}.glb`);
+        const r = m.blob ? new Response(m.blob) : await fetch(`models/${m.file}.glb`);
         if (!r.ok) throw new Error(`error ${r.status}`);
         await mod.loadModel(id, await r.arrayBuffer(), m);
       } catch (e) { bad.push([project.scenes.findIndex((s) => s.shot?.vehicle === id), `${m.name} didn't load (${e.message}).`]); }
     }
   }
+
+  /** Opens the user's GLB right away, so a file that can't be used is known before the video is made. */
+  async tryModel(m) { const mod = await toon(); mod.getToon(); await mod.loadModel('mine', await m.blob.arrayBuffer(), m); }
 
   picture(scene) {
     const el = scene.shot?.board && this.els.get(scene)?.el;
@@ -151,6 +154,7 @@ export class Player {
     const { g } = this;
     const { width: W, height: H } = this.canvas;
     const u = Math.min(W, H);
+    if (scene.pop) this.drawPop(scene.pop, local, i);
     if (this.skin.pixel) {
       const label = labelOf(scene.caption); if (label && (i === 0 || local < 2.4)) pixelText(g, W, H, label.split(' ').map((t) => ({ t, color: '#ffc93c' })), H * (H > W ? 0.12 : 0.1), { size: 1, most: 2, box: '#17101f' });
       const said = saidAt(this.project, scene, local); if (said) pixelText(g, W, H, said.split(' ').map((t, n) => ({ t, color: isKeyWord(t, n) ? '#ffc93c' : '#ffffff' })), H * (H > W ? 0.73 : 0.82), { size: 3, most: 2 });
@@ -181,6 +185,16 @@ export class Player {
       words.forEach((w, n) => { g.fillStyle = isKeyWord(w, n) ? '#ffd84a' : '#fff'; g.fillText(w, at[n], y); });
     }
     g.restore();
+  }
+
+  /** A sound written as a word, like in a comic: it jumps in, shakes a little and is gone. */
+  drawPop(pop, local, i) {
+    const t = local - 0.3; if (t < 0 || t > 1.3) return;
+    const { g } = this; const { width: W, height: H } = this.canvas; const text = pop.toUpperCase().slice(0, 24); let size = Math.min(W, H) * 0.15;
+    g.save(); g.font = `900 ${size}px Montserrat, Roboto, system-ui, sans-serif`; size *= Math.min(1, (W * 0.8) / g.measureText(text).width); g.font = `900 ${size}px Montserrat, Roboto, system-ui, sans-serif`;
+    const grow = t < 0.12 ? 0.3 + (t / 0.12) * 0.95 : 1.25 - 0.25 * Math.min(1, (t - 0.12) / 0.12);
+    g.globalAlpha = Math.min(1, (1.3 - t) / 0.2); g.translate(W / 2 + Math.sin(t * 40) * size * 0.03, H * 0.27); g.rotate(i % 2 ? 0.1 : -0.1); g.scale(grow, grow);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = size * 0.34; g.strokeStyle = '#120c1a'; g.strokeText(text, 0, 0); g.lineWidth = size * 0.16; g.strokeStyle = '#fff'; g.strokeText(text, 0, 0); g.fillStyle = '#e8372c'; g.fillText(text, 0, 0); g.restore();
   }
 
   drawMedia(scene, local, i) {

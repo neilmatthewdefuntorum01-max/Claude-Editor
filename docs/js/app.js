@@ -16,9 +16,10 @@ import { partyAsked } from './party.js';
 import { PLACES, placeAsked } from './places.js';
 import { blenderPrompt, opuscarPrompt, shortsPrompt } from './bridge.js';
 import { ACTS, CAMERAS, CAST, cleanShot, direct, dress, EFFECTS, ensureShots, MOODS, SETS, SKIES } from './director.js';
-import { MODELS as MODELS_3D } from './models.js';
+import { MODELS as MODELS_3D, modelsIn, ownModel } from './models.js';
 import { cleanSign, ledSign, SIGN } from './sign.js';
-import { creditsText, extractTopic, langAsked, langSaid, parseCommand, readSeconds } from './brain.js';
+import { LONGEST, langOf, scriptSaid } from './script.js';
+import { creditsText, extractTopic, langAsked, langSaid, parseCommand, readSeconds, shortCaption, wantsFacts } from './brain.js';
 import { allowClaude, HOME, ready, saveAccountFile } from './account.js';
 import { CLAUDES, explain, keyOf, modelOf, PROVIDERS, testKey } from './ai.js';
 import { MODELS } from './claude.js';
@@ -27,7 +28,7 @@ import { castVoices, giveLines, keyOfLines, linesOf, madeOf, nameOf, NARRATOR, p
 import { download, PLATFORMS, searchMedia } from './media.js';
 import { ACCOUNTS, api, ConnectError, newKey, postVideo } from './connect.js';
 import { clearLog, readLog, setGrafana } from './log.js';
-import { loadProject, loadRecord, loadSettings, saveProject, saveRecord, saveSettings } from './store.js';
+import { loadModelFile, loadProject, loadRecord, loadSettings, saveModelFile, saveProject, saveRecord, saveSettings } from './store.js';
 import { countSnaps, listenForSnaps } from './snap.js';
 import * as voice from './voice.js';
 import * as eleven from './eleven.js';
@@ -115,7 +116,7 @@ function report(id) {
     oreo: has ? (project.cover ? 'The thumbnail is ready.' : 'No thumbnail yet.') : 'Ready to design the thumbnail.',
     bitong: has ? `${project.music ? 'Your own music is in' : project.sound?.music ? `${TRACKS[project.sound.music].name} music is in` : 'There is no music'}. ${project.scenes.filter((s) => s.voice).length} of ${project.scenes.length} scenes have a recorded voice.` : 'Ready to mix the sound.',
     casper: has ? (project.scenes.some((s) => s.fx) ? `The edit is done, ${Math.round(player.duration)} seconds.` : 'Not edited yet.') : 'Ready to edit.',
-    cooper: has ? (!project.proof ? 'I have not checked this video yet.' : !project.proof.researched ? 'No research to check it against.' : project.proof.bad.length ? `The research doesn't confirm scene ${project.proof.bad.join(', ')}.` : 'Every line matched the research.') : 'Ready to check the facts.',
+    cooper: has ? (!project.proof ? 'I have not checked this video yet.' : !project.proof.researched ? project.proof.why || 'No research to check it against.' : project.proof.bad.length ? `The research doesn't confirm scene ${project.proof.bad.join(', ')}.` : 'Every line matched the research.') : 'Ready to check the facts.',
     fluppy: has ? (project.report ? `${project.report.pace} words a minute${project.report.quality === null ? '' : `, average quality ${project.report.quality}/100`}.` : 'No report yet.') : 'Ready to count the results.',
     tofu: has ? (project.pack ? 'The captions and hashtags are ready.' : 'No captions or hashtags yet.') : 'Ready to publish.',
   }[id];
@@ -235,6 +236,13 @@ async function command(text) {
     const id = langSaid(text); if (id) return (await choseLang(id)) || '';
     if (YES.test(text)) { const r = panel.view(open).ask; bubble('cloud', r); return r; }
   }
+  if (open?.type === 'source') {
+    const a = scriptSaid(text); if (a) return (await haveScript(text)) || '';
+  }
+  if (open?.type === 'model') {
+    if (YES.test(text) || /\b(?:glb|upload)\b/i.test(text)) { const r = 'Tap Add GLB file on my card and pick the file.'; bubble('bruno', r); panel.open('bruno'); return r; }
+    if (modelsIn(text).length || /^\W*(?:no|none|nope|not|wala|hindi|di na|huwag|skip|continue)\b/i.test(text)) return (await wantModel(text)) || '';
+  }
   if (open && YES.test(text)) return (await VIEWS[open.type](open).buttons[0][1]('')) || '';
   const plan = await work('Sachi: Thinking…', () => { say('sachi', 'Thinking…', 'work'); return route(cfg(), text, history.slice(-10), project, say); });
   return plan ? act(plan, text) : '';
@@ -300,7 +308,7 @@ async function act(plan, text) {
       Object.assign(project, out, { lang, pack: null });
       if (project.format === '2d') { ensureShots(project); dress(project, text); }
       if (project.scenes.some((s) => s.fx)) { const cuts = planEdit(project); project.scenes.forEach((s, i) => { if (!s.fx) Object.assign(s, cuts[i]); }); }
-      const q = inspect('script', { draft: project, facts: project.facts, topic: project.title });
+      const q = inspect('script', { draft: project, facts: project.facts, topic: project.title, story: project.story, own: project.facts?.skip === 'own' });
       Object.assign(t, { score: q.score, output: studio.keep('script', { job: project.id, by: 'cloud', note: `You asked: ${note}`, data: snapshot('script', null, project), quality: q }).id });
       if (project.scenes.some((x) => needsMedia(project, x))) await work('', logged('media', () => visuals(cfg(), project, say)));
       await changed(); show('video');
@@ -365,7 +373,7 @@ async function act(plan, text) {
 
 /* ---------- Mga alert: ang hinihintay ng bawat bot sa user ---------- */
 const NAMES = Object.fromEntries([...OWN, ...STYLES]);
-const TASKS = ['topic', 'language', 'script', 'style', 'assets', 'cover', 'facts', 'failed', 'resume'];
+const TASKS = ['source', 'topic', 'language', 'script', 'style', 'model', 'assets', 'cover', 'facts', 'failed', 'resume'];
 const needing = (alert) => `${AGENTS[alert.agent].name}: ${panel.view(alert).ask || panel.view(alert).need}`;
 function showAlerts() {
   const n = desk.list.length;
@@ -395,8 +403,12 @@ async function runTask() {
   const ended = await work('', async (signal) => {
     while (task.step) {
       const { step } = task;
+      // Bago ang lahat: may script na ba ang user? Kung meron, hindi na kailangan ang research.
+      if (step === 'research' && !task.source) { ask = { agent: 'cloud', type: 'source', tone: 'yellow' }; task.waiting = true; return true; }
       // Laging tinatanong ni Cloudy ang wika bago sumulat, kahit tuloy-tuloy ang trabaho.
       if (step === 'script' && !LANGS[task.lang]) { ask = { agent: 'cloud', type: 'language', tone: 'yellow', pick: langAsked(task.wish || '') }; task.waiting = true; return true; }
+      // Tinatanong ni Bruno kung may 3D model na gusto ang user bago gawin ang animation.
+      if (step === 'video' && task.format === '2d' && !task.built && task.glb === undefined) { ask = { agent: 'bruno', type: 'model', tone: 'yellow' }; task.waiting = true; return true; }
       if (step === 'facts' && task.auto) task.fix = true; // nobody is asked, so Cooper corrects what the research doesn't support
       const t = await perform(cfg(), studio, task, project, say, (p) => { project = p; changed(); });
       signal.throwIfAborted();
@@ -431,12 +443,12 @@ async function makeVideo(topic, wish) {
   const busy = desk.task ? desk.task.topic : desk.find('publish') && project?.title;
   if (busy && settings.askMe) return raise({ agent: 'sachi', type: 'swap', tone: 'yellow', topic, wish, old: busy });
   await booted; if (desk.task?.waiting) office.board.reset(); dropAll();
-  desk.task = { topic, wish, format: settings.format, step: 'research', note: '', brief: '' }; planTasks(studio, desk.task);
+  desk.task = { topic, wish, format: settings.format, story: settings.format === '2d' && !wantsFacts(wish || topic), step: 'research', note: '', brief: '' }; planTasks(studio, desk.task);
   return (await runTask()) || '';
 }
 /** Itinutuloy ang gawain mula sa susunod na hakbang. */
 const goOn = (step = STEPS[desk.task.step].next) => { desk.task.step = step; return runTask(); };
-const answer = (fn) => async (text) => { if (job) { toast('The team is still working. Tap Stop to cancel.'); return ''; } if (text) bubble('me', text); return fn(text); };
+const answer = (fn) => async (text) => { if (job) { toast('The team is still working. Tap Stop to cancel.'); return ''; } if (text) bubble('me', shortCaption(text, 60)); return fn(text); };
 /** Tinatanggal ang video sa pila: ang mga hindi nagawang hakbang ay “Cancelled”. */
 function dropAll() { if (desk.task?.job) studio.drop(desk.task.job); if (project?.id) studio.drop(project.id); desk.drop(); }
 const stopVideo = (kind = '') => { const { topic, job: id } = desk.task; const t = kind && studio.last(id, kind); if (t) { studio.verdict(t, 'rejected', '', `the ${KINDS[kind].label.toLowerCase()} for “${topic}”`); studio.set(t, 'rejected'); } dropAll(); bubble('sachi', `Okay, we dropped “${topic}”.`); };
@@ -491,13 +503,48 @@ function chose(style, words = '') {
 const choseLang = (id) => { bubble('me', LANGS[id].name); desk.task.lang = id; return goOn('script'); };
 /** Sagot sa tanong na wika, sa chat, boses o direktang mensahe. */
 const langAnswer = (text) => (desk.task?.waiting && desk.find('language') ? langSaid(text) : '');
+/** Sagot sa “may script ka na ba?”: sumulat ng bago, hintayin ang script, o ito na mismo ang script. */
+function haveScript(text) {
+  const { task } = desk; const a = scriptSaid(text);
+  if (a === 'write') { task.source = 'write'; return goOn('research'); }
+  if (a === 'have') { const r = 'Great! Paste it in the box on my card, then tap Use my script.'; bubble('cloud', r); panel.open('cloud'); return r; }
+  if (text.length > LONGEST) { const r = `That script is ${text.length} letters long. I can take up to ${LONGEST}, about eight minutes. Please paste a shorter part.`; bubble('cloud', r, { warn: true }); return r; }
+  Object.assign(task, { source: 'mine', own: text, story: false, lang: langOf(text), facts: { title: task.topic, text: '', claims: [], sources: [], query: task.topic, skip: 'own' } });
+  studio.set(studio.last(task.job, 'research'), 'cancelled'); // walang kailangang saliksikin
+  return goOn('script');
+}
+/** Sagot kay Bruno tungkol sa 3D model: isa sa nasa app, o wala. Ang sariling file ay sa #own-model. */
+function wantModel(text) {
+  const id = modelsIn(text)[0]; const no = /^\W*(?:no|none|nope|not|wala|hindi|di na|huwag|skip|continue)\b/i.test(text);
+  if (!id && !no) { const r = `I don't have “${shortCaption(text, 8)}”. I have: ${Object.values(MODELS_3D).map((m) => m.name.toLowerCase()).join(', ')}. For anything else, tap Add GLB file.`; bubble('bruno', r); toast(r); return r; }
+  desk.task.glb = no ? '' : id; return goOn('video');
+}
+$('own-model').onchange = async (e) => {
+  if (job) { toast('The team is still working. Add the file when they finish.'); return; }
+  const [f] = e.target.files; e.target.value = ''; if (!f) return;
+  const no = (r) => { bubble('bruno', r, { warn: true }); toast(r); };
+  if (f.size > 40e6) return no(`That file is ${Math.round(f.size / 1e6)} MB. A phone can handle up to 40 MB. Pick a smaller GLB.`);
+  if (await f.slice(0, 4).text() !== 'glTF') return no(`“${f.name}” is not a GLB file. The name should end in .glb.`);
+  const old = await loadModelFile().catch(() => null); const file = { name: f.name, blob: f };
+  try { await player.tryModel(ownModel(file)); await saveModelFile(file); } catch (err) { ownModel(old); return no(`I couldn't open “${f.name}” (${err.message}). Export it again as a plain GLB, without Draco or Meshopt compression.`); }
+  bubble('me', f.name); if (desk.task?.waiting && desk.find('model')) { desk.task.glb = 'mine'; goOn('video'); return; }
+  const { name } = MODELS_3D.mine; let r = `Got “${name.slice(7)}”. I'll offer it for your next animation.`;
+  if (project?.format === '2d' && project.scenes.length) {
+    const on = project.scenes.filter((s) => s.shot?.vehicle !== 'none' || modelsIn(s.narration).includes('mine')); for (const s of on) s.shot.vehicle = 'mine';
+    r = on.length ? `Got “${name.slice(7)}”. It is now in ${on.length} scene${on.length > 1 ? 's' : ''} of “${project.title}”.` : `Got “${name.slice(7)}”. No scene has a vehicle yet: choose it under 3D model in a scene's Storyboard, in the Video tab.`;
+    await changed();
+  }
+  bubble('bruno', r); toast(r); if (panel.box.open) panel.render();
+};
 /** Laman at mga pindutan ng bawat uri ng alert. Galing lahat sa totoong gawain at project. */
 const VIEWS = {
   title: () => ({ need: 'Needs a topic.', ask: 'Which topic should I research?', reply: 'Type the topic', buttons: [['Send topic', answer((t) => makeVideo(extractTopic(t) || t, t)), 'reply'], ['Never mind', () => desk.resolve('title')]] }),
   topic: () => { const { task } = desk; const f = task.facts; return {
-    need: `Needs topic confirmation. I researched “${f.title}”.`, ask: 'Is this the right topic?',
+    need: f.text ? `Needs topic confirmation. I researched “${f.title}”.` : `Needs topic confirmation. I found no article about “${f.title}”, so Cloudy would make the story up.`, ask: 'Is this the right topic?',
     body: el('div', { className: 'rows' }, el('div', { className: 'line found' }, el('small', { textContent: 'What I found' }), el('p', { textContent: f.text.replace(/\s+/g, ' ').slice(0, 320) + (f.text.length > 320 ? '…' : '') })), ...f.sources.map((s) => el('a', { className: 'line', href: s.url, target: '_blank', rel: 'noopener' }, el('span', { textContent: s.title }), el('span', { className: 'flag', textContent: 'Open' }))), factBox(f), checked('research')),
     reply: 'Or type a different topic', buttons: [['Approve', answer(() => { judged('research', 'approved'); return goOn(); }), 'main'], ['Reply', answer((t) => { task.topic = extractTopic(t) || t; const r = studio.last(task.job, 'research'); if (r) { r.revisions += 1; r.status = 'revision'; } for (const x of studio.tasks) if (x.job === task.job) x.title = task.topic; return goOn('research'); }), 'reply'], ['Reject', () => stopVideo('research'), 'sure']] }; },
+  source: () => ({ need: `Every video starts with a script. This one is about “${desk.task.topic}”.`, ask: 'Do you already have a script, or should I write one?', rows: 5, reply: 'Paste your script here',
+    buttons: [['Write one for me', answer(() => haveScript('write')), 'main'], ['Use my script', answer(haveScript), 'reply'], ['Cancel video', () => stopVideo(), 'sure']] }),
   language: (a) => ({
     need: `The research on “${desk.task.topic}” is ready. I start writing once you choose.${a.pick ? ` Your request says ${LANGS[a.pick].name}.` : ''}`, ask: 'English, Tagalog or Taglish? Which one should I write the script in?',
     body: keyOf(cfg()) ? '' : el('p', { className: 'hint', textContent: 'No brain is connected. I can only write in English until you connect one.' }),
@@ -509,6 +556,10 @@ const VIEWS = {
     need: 'Ready to animate.', ask: 'Which animation style should I use?',
     body: el('div', { className: 'rows', role: 'group', ariaLabel: 'Animation styles' }, ...CARTOON.map((id) => el('button', { className: 'line', type: 'button', ariaLabel: `${NAMES[id]}${id === task.style ? ' (my pick)' : ''}`, ariaPressed: String(id === a.pick), onclick: () => { a.pick = id; desk.save(); } }, el('span', { textContent: NAMES[id] }), id === a.pick ? el('span', { className: 'flag green', textContent: 'Selected ✓' }) : id === task.style ? el('span', { className: 'flag', textContent: 'My pick' }) : ''))),
     reply: 'Or describe it: place, mood, characters', buttons: [['Approve', answer(() => { chose(a.pick); return goOn(); }), 'main'], ['Reply', answer((t) => { task.brief = t; const s = finishFor(t); chose(CARTOON.includes(s) && s !== 'midcentury-toon' ? s : a.pick, t); return goOn(); }), 'reply'], ['Reject', () => stopVideo('style'), 'sure']] }; },
+  model: () => { const { task } = desk; const got = modelsIn(`${task.wish}; ${task.draft.title}; ${task.draft.scenes.map((s) => s.narration).join(' ')}`).map((id) => MODELS_3D[id].name.toLowerCase()); return {
+    need: got.length ? `The story mentions a vehicle. I already have: ${got.join(', ')}.` : 'I see no vehicle in the script, so I would film it without a 3D model.', ask: 'Do you need a GLB file for this video? For example, a car.',
+    body: el('p', { className: 'hint', textContent: 'A GLB is a 3D model file, up to 40 MB. Use one you are allowed to use. You can also type one of mine, like jeepney, car or scooter.' }), reply: 'Type a vehicle I have',
+    buttons: [['No, continue', answer(() => wantModel('no')), 'main'], ['Add GLB file', () => $('own-model').click()], ...(MODELS_3D.mine ? [[`Use ${MODELS_3D.mine.name.toLowerCase()}`, answer(() => { task.glb = 'mine'; return goOn('video'); })]] : []), ['Use this', answer(wantModel), 'reply'], ['Reject', () => stopVideo('style'), 'sure']] }; },
   assets: () => { const done = () => judged('video', 'approved'); const none = missingScenes(); return {
     need: none.length ? `Waiting for video assets. No visual for scene ${none.join(', ')}.` : 'All scenes have a visual now.', ask: none.length ? 'Should I search again, or continue without them?' : 'Should I continue?',
     buttons: [['Continue', answer(() => { done(); return goOn(); }), 'main'], ...(none.length ? [['Search again', answer(() => goOn('video'))], ['Upload my own', () => { panel.close(); show('media'); setPick(none[0] - 1); }]] : [])] }; },
@@ -549,7 +600,8 @@ async function tell(agent, text) {
   const as = { nofie: { action: 'research', topic }, cloud: { action: 'edit_script', topic: text }, bruno: ['scene_media', 'edit_script'].includes(plan.action) ? plan : { action: 'find_media', topic }, oreo: { action: 'thumbnail', topic: text }, tofu: { action: 'captions', topic: text }, bitong: { action: /voice|boses|elevenlabs|narrat|character|tauhan/i.test(text) ? 'voices' : 'sound', topic: text }, casper: { action: 'edit', topic: text }, cooper: { action: 'facts', topic: '' }, fluppy: { action: 'report', topic: '' } }[agent];
   await act({ reply: '', scene: 0, ...as }, text);
 }
-const panel = new Panel($('panel'), desk, { view: (a) => VIEWS[a.type](a), tell, busy: () => Boolean(job) });
+const panel = new Panel($('panel'), desk, { view: (a) => VIEWS[a.type](a), tell, busy: () => Boolean(job),
+  extra: (id) => id === 'bruno' && !desk.find('model') && el('button', { className: 'btn alt own', type: 'button', textContent: 'Add GLB file', onclick: () => $('own-model').click() }) });
 
 /* ---------- Production board ---------- */
 /** Tapos na pero hindi pa sinusuri ng user (hal. tuloy-tuloy ang trabaho): puwede pa ring aprubahan, ibalik o tanggihan. */
@@ -792,6 +844,7 @@ function render() {
     const rec = el('button', { className: `btn ${recording?.scene === s ? 'rec' : 'alt'}`, textContent: recording?.scene === s ? 'Finish' : s.voice ? 'Voice: redo' : 'Record voice', onclick: () => toggleRecord(s) });
     const acts = el('div', { className: 'acts' }, el('label', {}, 'Seconds', secs), rec);
     if (s.voice) acts.append(el('button', { className: 'btn alt', textContent: 'Remove voice', onclick: () => { s.voice = null; changed(); } }));
+    if (flat) acts.append(el('label', {}, 'Sound word', el('input', { value: s.pop || '', maxLength: 24, placeholder: 'BEEP!', oninput: edit('pop') })));
     if (flat && s.shot.board) acts.append(el('button', { className: 'btn alt', textContent: s.media ? 'Change picture' : 'Choose picture', onclick: choose }));
     if (s.media?.kind === 'video') acts.append(el('label', {}, 'Clip start', el('input', { type: 'number', min: 0, step: 0.5, value: s.trim || 0, onchange: (e) => { s.trim = Math.max(0, Number(e.target.value) || 0); const v = player.els.get(s)?.el; if (v) { s.trim = Math.min(s.trim, Math.max(0, v.duration - 0.5) || 0); v.currentTime = s.trim; } changed(); } })));
     const choice = (label, map, key, now) => { const sel = el('select', { ariaLabel: `${label}, scene ${i + 1}`, onchange: () => { s[key] = sel.value; changed(); } }, ...Object.entries(map).map(([value, textContent]) => el('option', { value, textContent }))); sel.value = s[key] || now; return el('label', {}, label, sel); };
@@ -1000,8 +1053,8 @@ const again = (step, note, more) => { keepMine(); const task = { step, job: jobI
 async function redo2(step, note, view = '') { const t = await again(step, note); if (t) { await changed(); if (view) show(view); } return t; }
 async function checkAgain(fix = false) {
   const t = await again('facts', '', { fix }); if (!t) return '';
-  await changed(); const { bad, researched } = project.proof; if (researched && bad.length) return raise({ agent: 'cooper', type: 'facts', tone: 'yellow' });
-  desk.resolve('facts'); return researched ? 'Every line matches the research.' : 'This video has no research to check against.';
+  await changed(); const { bad, researched, why } = project.proof; if (researched && bad.length) return raise({ agent: 'cooper', type: 'facts', tone: 'yellow' });
+  desk.resolve('facts'); return researched ? 'Every line matches the research.' : why || 'This video has no research to check against.';
 }
 async function makePack(note) {
   const t = await again('pack', note);
@@ -1314,7 +1367,7 @@ const openBrain = () => { connected(); $('brain-msg').textContent = ''; if (!$('
 $('open-brain').onclick = () => { $('settings').close(); openBrain(); };
 if (HOME) ready().then((ok) => { if (ok) { if (!settings.brainOk || location.hash === '#elevenlabs') openBrain(); } else bubble('sachi', "Claude isn't available here. Open this page in claude.ai while signed in.", { warn: true }); });
 bubble('sachi', 'Hi! Say or type a title or topic, like “Make a video about Mayon Volcano.” Snap once to send us to our desks and start what you typed. Snap twice for a break.');
-loadProject().then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {}).finally(async () => { await booted; wakeDesk(); });
+loadModelFile().then((m) => m && ownModel(m)).catch(() => {}).then(loadProject).then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {}).finally(async () => { await booted; wakeDesk(); });
 render();
 Promise.all(['800 40px Roboto', '900 40px Montserrat'].map((f) => document.fonts?.load(f))).then(() => project && !player.playing && player.draw(player.t)).catch(() => {});
 backFromLogin();

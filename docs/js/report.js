@@ -15,14 +15,14 @@ export function analyse(project, studio, kinds) {
   const voices = scenes.filter((s) => s.voice).length; const spoken = scenes.filter((s) => s.narration.trim()).length;
   const tips = [
     !hook && 'Start with a question, a number or a shorter first line. The first line is what makes people stay.',
-    seconds > 65 && `The video is ${seconds} seconds. Cut a scene to get closer to 60.`, seconds < 30 && `The video is ${seconds} seconds. One more fact would give it more to say.`,
+    !project.story && seconds > 65 && `The video is ${seconds} seconds. Cut a scene to get closer to 60.`, seconds < 30 && !project.story && `The video is ${seconds} seconds. One more fact would give it more to say.`,
     pace > 190 && `The narration runs at ${pace} words a minute. Shorten the longest line, or give it more seconds.`,
     project.facts?.text && backed < scenes.length && `${scenes.length - backed} scene${scenes.length - backed === 1 ? ' is' : 's are'} not confirmed by the research. Ask Cooper to correct ${scenes.length - backed === 1 ? 'it' : 'them'}.`,
     spoken > voices && `${spoken - voices} scene${spoken - voices === 1 ? ' has' : 's have'} no recorded voice, so the exported file has no narration there. Ask Bitong for the ElevenLabs voices, or record your own.`,
     weak && `Weakest point: ${kinds[weak.kind].label.toLowerCase()}, ${weak.about.toLowerCase()} ${weak.score}/100. ${weak.text}.`,
   ].filter(Boolean);
   return {
-    at: Date.now(), seconds, scenes: scenes.length, pace, hook, backed, researched: Boolean(project.facts?.text), quality, before, videos: others.length,
+    at: Date.now(), seconds, scenes: scenes.length, pace, hook, backed, researched: Boolean(project.facts?.text) && !project.facts.skip, quality, before, videos: others.length,
     work: mine.reduce((n, t) => n + t.ms, 0), revisions: mine.reduce((n, t) => n + t.revisions, 0), voices, tips: tips.slice(0, 4),
   };
 }

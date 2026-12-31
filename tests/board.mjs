@@ -35,7 +35,7 @@ try {
   await board(); assert.match(await text(), /Nothing is waiting/); await tab('team'); assert.match(await text(), /Nofie[\s\S]*0\nCompleted[\s\S]*–\nQuality/); await tab('tasks'); assert.match(await text(), /No tasks yet/);
   // Isang tuntunin, saka isang video: sampung gawaing may ID, may-ari at deadline
   await tab('know'); await page.getByLabel('Instruction').fill('Always say the name of the province'); await page.locator('.board-body form button').click(); assert.match(await text(), /Approved instruction · Everyone[\s\S]*province/);
-  await say('Make a video about Mayon'); await board(); await tab('tasks'); await page.waitForFunction(() => document.querySelectorAll('.job').length === 10);
+  await say('Make a video about Mayon'); await board(); await tab('approve'); await wait('source'); await fits('source'); await press('source', 'Write one for me'); await tab('tasks'); await page.waitForFunction(() => document.querySelectorAll('.job').length === 10);
   await tab('approve'); await wait('topic'); assert.match(await card('topic').innerText(), /Facts: 6[\s\S]*All have a source[\s\S]*Quality \d+\/100/i); await fits('approve'); await shot('approve');
   await press('topic', 'Approve'); await wait('language'); await fits('wika'); await press('language', 'English'); await wait('script'); await card('script').locator('textarea').fill('Use shorter lines'); await press('script', 'Revise'); await wait('script');
   await tab('know'); assert.match(await text(), /Revise · Cloudy · T-0002[\s\S]*Use shorter lines/); assert.match(await page.locator('#log').textContent(), /could not follow your note/); await page.getByRole('button', { name: 'Make it a rule' }).click(); assert.match(await text(), /Approved instruction · Cloudy[\s\S]*Use shorter lines/); await fits('know'); await shot('know');
@@ -43,7 +43,7 @@ try {
   // Naka-save pagka-restart
   await page.waitForTimeout(500); await page.reload(); await page.waitForSelector('.floor.ready', { timeout: 40000 }); await board(); await wait('script');
   const r = await record(); assert.equal(new Set(r.tasks.map((t) => t.id)).size, 10); assert.deepEqual(r.tasks.map((t) => t.status), ['approved', 'approval', ...Array(8).fill('queued')]); assert.deepEqual(r.tasks.map((t) => t.agent), ['nofie', 'cloud', 'bitong', 'bruno', 'bruno', 'oreo', 'casper', 'cooper', 'tofu', 'fluppy']);
-  await press('script', 'Approve'); await wait('style'); await card('style').getByRole('button', { name: 'Crayon Picture Book', exact: true }).click(); await press('style', 'Approve');
+  await press('script', 'Approve'); await wait('style'); await card('style').getByRole('button', { name: 'Crayon Picture Book', exact: true }).click(); await press('style', 'Approve'); await wait('model'); await fits('glb'); await press('model', 'No, continue');
   await wait('cover'); await press('cover', 'Select'); await wait('publish'); await press('publish', 'Cancel'); await press('publish', 'Tap again to confirm');
   // Tapos na pero hindi pa naaprubahan; tanggihan at ibalik
   await card('review-pack').waitFor(); await press('review-video', 'Approve'); assert.equal(await card('review-video').count(), 0);

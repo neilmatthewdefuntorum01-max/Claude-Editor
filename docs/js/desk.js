@@ -2,7 +2,7 @@
 const KEY = 'ai-office-pending';
 const RANK = { red: 3, yellow: 2, green: 1 };
 /** What each kind of alert needs to still make sense. */
-const NEEDS = { topic: 'task', language: 'task', script: 'task', style: 'task', assets: 'task', facts: 'proof', voices: 'scenes', failed: 'task', resume: 'task', cover: 'covers', publish: 'pack' };
+const NEEDS = { source: 'task', topic: 'task', language: 'task', script: 'task', style: 'task', model: 'task', assets: 'task', facts: 'proof', voices: 'scenes', failed: 'task', resume: 'task', cover: 'covers', publish: 'pack' };
 
 export class Desk {
   constructor(onChange = () => {}, store = globalThis.localStorage) {

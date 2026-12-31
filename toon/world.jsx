@@ -272,7 +272,7 @@ export function World({ shot, t, yaw, head, picture }) {
   return (<group>
     <group key={set + k}>{still.get(set + k)}</group>
     {set === 'volcano' && <Smoke t={t} sky={k} />}{set === 'beach' && <Boat t={t} />}{set === 'hut' && <Gasera p={[-1.5, 0.36, -1.5]} k={0.7} f={t * 30} cam={{ x: head[0], y: 1, z: 6 }} />}
-    {shot.vehicle !== 'none' && <Ride key={'ride-' + shot.vehicle} kind={shot.vehicle} set={set} t={t} />}
+    {shot.vehicle !== 'none' && <Ride key={'ride-' + shot.vehicle + LOADED.get(shot.vehicle)?.root.uuid} kind={shot.vehicle} set={set} t={t} />}
     {sky === 'rain' && !INSIDE.includes(set) && set !== 'space' && <Rain t={t} />}{shot.effect !== 'none' && <Effect key={shot.effect} kind={shot.effect} t={t} yaw={yaw} head={head} />}
     {picture && <Polaroid picture={picture} t={t} yaw={yaw} />}
   </group>);

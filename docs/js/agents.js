@@ -1,12 +1,13 @@
 // Ang sampung empleyado at ang daloy ng trabaho nila.
 import { HOME } from './account.js';
 import { ask, canSearch, explain, keyOf } from './ai.js';
-import { offlinePack, offlineScript, parseCommand, readSeconds, sentences, suggestStyle } from './brain.js';
+import { offlinePack, offlineScript, offlineTale, parseCommand, readSeconds, sentences, shortCaption, suggestStyle } from './brain.js';
+import { splitScript } from './script.js';
 import { ACTS, CAMERAS, CAST, cleanShot, direct, EFFECTS, MOODS, SETS, SKIES } from './director.js';
 import { articleImages, download, searchMedia, wikiFacts } from './media.js';
 import { finishFor } from './finish.js';
 import { MODELS, modelsIn } from './models.js';
-import { giveLines } from './dialogue.js';
+import { giveLines, sentencesOf } from './dialogue.js';
 import { applyEdit, editFrom, planEdit } from './cuts.js';
 import { checkFacts, factText, readFacts } from './quality.js';
 import { analyse } from './report.js';
@@ -46,6 +47,9 @@ const SCENES = obj({
   title: str,
   scenes: { type: 'array', items: obj({ narration: str, caption: str, query: str }) },
 });
+const POPS = { narration: str, caption: str, query: str, pop: str };
+const STORY = obj({ title: str, fiction: { type: 'boolean' }, scenes: { type: 'array', items: obj(POPS) } });
+const DRESS = obj({ title: str, scenes: { type: 'array', items: obj({ caption: str, query: str, pop: str }) } });
 const ROUTE = obj({
   reply: str,
   action: { type: 'string', enum: ['chat', 'make_video', 'research', 'find_media', 'edit_script', 'scene_media', 'publish', 'thumbnail', 'preview', 'export', 'studio', 'voices', 'sound', 'edit', 'facts', 'report', 'stop'] },
@@ -84,7 +88,7 @@ export async function route(cfg, text, history, project, say) {
       effort: 'low', schema: ROUTE, signal: cfg.signal,
       system: `${house(cfg, 'sachi')} You are Sachi, the Bot Manager. Your "reply" is read aloud, so keep it to one or two short sentences with no markdown.
 Choose the "action":
-make_video: they gave a topic or title for a new video. research: they only want information. find_media: they only want images or videos. edit_script: change the current script, or add or remove a vehicle (put the instruction in topic). scene_media: replace one scene's visual (scene = number, topic = the replacement). publish: captions, hashtags, when to post, or posting. thumbnail: design or change the video's thumbnail. voices: make the ElevenLabs voices of the characters or narrator. sound: music, sound effects or volume (put the request in topic). edit: transitions, zoom effects or pacing (put the request in topic). facts: check the facts of the open video. report: a report on the open video. preview: play the video. export: save the video. studio: Blender, Three.js, Pinoy Animated Shorts or Lemo-Opuscar. stop: cancel the current work. chat: anything else, answered in reply.
+make_video: they gave a topic or title for a new video, or they say they already have a script of their own (topic = what it is about, or “My script”). research: they only want information. find_media: they only want images or videos. edit_script: change the current script, or add or remove a vehicle (put the instruction in topic). scene_media: replace one scene's visual (scene = number, topic = the replacement). publish: captions, hashtags, when to post, or posting. thumbnail: design or change the video's thumbnail. voices: make the ElevenLabs voices of the characters or narrator. sound: music, sound effects or volume (put the request in topic). edit: transitions, zoom effects or pacing (put the request in topic). facts: check the facts of the open video. report: a report on the open video. preview: play the video. export: save the video. studio: Blender, Three.js, Pinoy Animated Shorts or Lemo-Opuscar. stop: cancel the current work. chat: anything else, answered in reply.
 "topic" is the clean subject without the command verb. "scene" is 0 if none was mentioned. Messages come from speech-to-text, so correct obvious mishearings. ${state}${cfg.past ? ` Earlier videos: ${cfg.past}` : ''}`,
       messages: [...history, { role: 'user', content: text }],
     });
@@ -119,26 +123,54 @@ export async function research(cfg, topic, say) {
 
 const SCRIPT_RULES = 'Write 6 to 8 scenes, 40 to 60 seconds in total. The first scene is an immediate hook; the last is the payoff and a short call to action. "narration": 1 or 2 spoken sentences. "caption": up to 8 words shown on screen. "query": 2 to 4 English words to search for stock photos or videos, a concrete thing or place a camera can see.';
 const TURNS = ' The characters on screen say the narration, taking turns, each with their own voice. So write every scene as 2 or 3 short sentences that different people can say to each other, such as a question and its answer or a fact and a reaction. Write only what they say: no names or labels in front.';
-const toScenes = (list) => list.map((s) => ({ ...s, seconds: readSeconds(s.narration) }));
+const CARDS = '"caption": a card of 1 to 4 words, only when a place, a time or a count matters (“4 MINUTES LEFT”, “CHANGE: ₱0”, “10 YEARS LATER”, “FLASHBACK”), otherwise empty. "pop": one sound written as a word when something loud happens (“BEEP!”, “SPLASH!”), in at most half of the scenes, otherwise empty. "query": 2 to 4 English words to search for a photo of the place or thing in the scene.';
+/** How an animation is written: the shape of the short films the user likes, not a list of facts. */
+const STORY_RULES = `Write a story, not an explainer: nobody lists facts, teaches or talks about “the topic”. One hero, with a name and a job, wants something badly and tells it in the first person (“I'm Boyet, a delivery rider.”), while the people around them shout, laugh and answer.
+Write 9 to 12 scenes, 60 to 90 seconds in total, in this shape. First: the middle of the trouble in one breath, with something at stake. Then: who the hero is and an ordinary day; the small thing that goes wrong; three to five scenes where it gets worse each time and more people join in (a countdown, a chase, a rumour); the worst moment, when everybody has the hero wrong; the twist, a truth that was there all along and changes how we see everything, sometimes as a flashback; and last, one funny line or one quiet, warm line. No moral, no “follow for more”.
+Choose funny or touching and stay with it. Use concrete things: pesos, minutes, objects, a place in the Philippines when nothing else is asked. Short spoken sentences of 3 to 10 words. Show it through what people do and say, and never explain a feeling.
+"narration": 2 to 4 of those sentences, each said by one person: the hero telling the story, or somebody's quick line to them. Only the words that are spoken: no names, labels or directions. ${CARDS}
+"fiction": true when you invented the people and events. Then you may make up names, places, amounts and lines, which overrides the rule about made-up facts; use the research only for real-life detail, and never invent things about real people or brands. When the topic is a real person or a real event, tell what truly happened: fiction is false, the hero is a real person from the research or a witness without a name, and no name, number, quote or event may be invented. Word a fact marked [UNCERTAIN] as uncertain, and leave out facts marked [UNVERIFIED].`;
+const line = (x) => (typeof x === 'string' ? x.trim() : '');
+/** Scenes from a brain; a forgotten card or sound word is no reason to throw a whole script away. */
+const toScenes = (list) => (Array.isArray(list) ? list : []).filter((s) => line(s?.narration)).map((s) => ({ ...s, narration: line(s.narration), caption: line(s.caption), query: line(s.query), pop: line(s.pop), seconds: readSeconds(s.narration) }));
 
 async function script(cfg, topic, facts, say, note = '', from = 'The user') {
   say('cloud', note ? 'Fixing the script…' : 'Writing the script…', 'work');
   const out = await smart(cfg, say, 'cloud', async () => {
     const { data } = await ask(cfg, {
-      schema: SCENES, signal: cfg.signal,
-      system: `${house(cfg, 'cloud')} You are Cloudy, the Scriptwriter. ${SCRIPT_RULES}${cfg.turns ? TURNS : ''} Use only the facts in the research. Word a fact marked [UNCERTAIN] as uncertain, and leave out facts marked [UNVERIFIED].`,
-      messages: [{ role: 'user', content: `Topic: ${topic}\n\nNofie's research:\n${factText(facts)}${note ? `\n\n${from} sent the last draft back. Do this: ${note}` : ''}` }],
+      schema: cfg.story ? STORY : SCENES, loose: cfg.story, signal: cfg.signal,
+      system: cfg.story ? `${house(cfg, 'cloud')} You are Cloudy, the Scriptwriter. ${STORY_RULES}` : `${house(cfg, 'cloud')} You are Cloudy, the Scriptwriter. ${SCRIPT_RULES}${cfg.turns ? TURNS : ''} Use only the facts in the research. Word a fact marked [UNCERTAIN] as uncertain, and leave out facts marked [UNVERIFIED].`,
+      messages: [{ role: 'user', content: `Topic: ${topic}\n\nNofie's research:\n${factText(facts) || 'Nothing was found.'}${note ? `\n\n${from} sent the last draft back. Do this: ${note}` : ''}` }],
     });
-    if (!data.scenes.length) throw new Error('The script came back empty.');
-    return { title: data.title, lang: cfg.lang, scenes: toScenes(data.scenes) };
+    const scenes = toScenes(data?.scenes); if (!scenes.length) throw new Error('The script came back empty.');
+    facts.skip = cfg.story && data.fiction === true ? 'story' : '';
+    return { title: line(data.title) || topic, lang: cfg.lang, scenes };
   }, () => {
     if (LANGS[cfg.lang] && cfg.lang !== 'en') { const why = `I need a working brain to write in ${LANGS[cfg.lang].name}, so this draft uses the research as it is, in English.`; say('cloud', why, 'done'); cfg.fell?.(why); }
-    return { title: facts.title, lang: 'en', scenes: offlineScript(facts.title, facts.text).map((s) => ({ ...s, query: facts.query })) };
+    return { title: facts.title, lang: 'en', scenes: (cfg.story ? offlineTale : offlineScript)(facts.title, facts.text).map((s) => ({ ...s, query: facts.query })) };
   });
   const marks = checkFacts(out.scenes, facts, topic); out.scenes.forEach((s, i) => { s.check = marks[i]; });
   say('cloud', `The script is done: “${out.title}”, ${out.scenes.length} scenes.`, 'done');
   return out;
 }
+
+/** The user's own script. The words stay theirs; Cloudy only cuts the scenes and adds the cards and search words. */
+async function ownScript(cfg, task, say) {
+  say('cloud', 'Cutting your script into scenes…', 'work');
+  const { title, scenes } = splitScript(task.own); const name = title || (task.topic === 'My script' ? shortCaption(scenes[0].narration, 6).replace(/[.…]+$/, '') : task.topic);
+  const plain = () => ({ title: name, scenes: [] });
+  const extra = await smart(cfg, say, 'cloud', async () => (await ask(cfg, {
+    effort: 'low', schema: DRESS, loose: true, signal: cfg.signal,
+    system: `${house(cfg, 'cloud')} You are Cloudy, the Scriptwriter. The user wrote this script and every word of it stays. Give ${title ? 'its title' : 'it a short title'}, and for every scene, in order: ${CARDS}`,
+    messages: [{ role: 'user', content: `Title: ${name}\n${lined(scenes)}` }],
+  })).data, plain);
+  const out = { title: title || line(extra?.title) || name, lang: task.lang, scenes: toScenes(scenes.map((s, i) => { const x = extra?.scenes?.[i] || {}; return { ...s, caption: line(x.caption) || (task.format === '2d' ? '' : shortCaption(s.narration)), query: x.query || name, pop: x.pop || '' }; })) };
+  out.scenes.forEach((s) => { s.check = { status: 'ok', why: '' }; });
+  say('cloud', `Your script is in, word for word: “${out.title}”, ${out.scenes.length} scenes.`, 'done');
+  return out;
+}
+/** Numbered scenes; with the names in front when the user's script has them. */
+const lined = (scenes) => scenes.map((s, i) => `${i + 1}. ${s.by ? sentencesOf(s.narration).map((l, k) => `${s.by[k] || 'Narrator'}: ${l}`).join(' / ') : s.narration}${s.note ? ` (${s.note})` : ''}`).join('\n');
 
 /** New lines keep the visual, storyboard and voice of the old scene they match. */
 export function mergeScenes(old, next) {
@@ -147,39 +179,41 @@ export function mergeScenes(old, next) {
     const same = pool.find((o) => o.narration === s.narration);
     const vis = same || pool.find((o) => o.query === s.query);
     if (vis) pool.splice(pool.indexOf(vis), 1);
-    return { ...s, shot: s.shot || vis?.shot, ...(vis?.fx && { fx: vis.fx }), ...(vis?.cut && { cut: vis.cut }), media: vis?.media || null, trim: vis?.trim || 0, voice: null, ...(same && { voice: same.voice, eleven: same.eleven, seconds: same.seconds }) };
+    return { ...s, shot: s.shot || vis?.shot, ...(vis?.fx && { fx: vis.fx }), ...(vis?.cut && { cut: vis.cut }), media: vis?.media || null, trim: vis?.trim || 0, voice: null, ...(same && { by: same.by, note: same.note, voice: same.voice, eleven: same.eleven, seconds: same.seconds }) };
   });
 }
 
 export async function editScript(cfg, project, note, say) {
   if (!keyOf(cfg)) throw new Error('I need an AI key to rewrite the script (Settings lists free ones). You can also edit it yourself in the Video tab.');
   say('cloud', 'Rewriting the script…', 'work');
-  const old = project.scenes.map(({ narration, caption, query }) => ({ narration, caption, query }));
+  const old = project.scenes.map(({ narration, caption, query, pop }) => ({ narration, caption, query, ...(project.story && { pop: pop || '' }) }));
+  const own = project.facts?.skip === 'own';
   const { data } = await ask(cfg, {
-    schema: SCENES, signal: cfg.signal,
-    system: `${house(cfg, 'cloud')} You are Cloudy, the Scriptwriter. Change the script as instructed. ${LANGS[cfg.lang] ? '' : 'Keep the language it is written in, unless the instruction asks for another. '}${SCRIPT_RULES} Keep the query of a scene exactly the same when its visual doesn't need to change.`,
+    schema: project.story ? obj({ title: str, scenes: { type: 'array', items: obj(POPS) } }) : SCENES, loose: project.story, signal: cfg.signal,
+    system: `${house(cfg, 'cloud')} You are Cloudy, the Scriptwriter. Change the script as instructed. ${LANGS[cfg.lang] ? '' : 'Keep the language it is written in, unless the instruction asks for another. '}${own ? `The user wrote it: keep every line the instruction doesn't touch word for word. ${CARDS}` : project.story ? `It is a story and must stay one: a hero, trouble that grows, a twist and an ending, in short spoken lines without names or directions in front.${project.facts?.skip ? ' It is made up, so new events may be too.' : ''} ${CARDS}` : SCRIPT_RULES} Keep the query of a scene exactly the same when its visual doesn't need to change.`,
     messages: [{ role: 'user', content: `Script: ${JSON.stringify({ title: project.title, scenes: old })}\n\nInstruction: ${note}` }],
   });
-  if (!data.scenes.length) throw new Error('The new script came back empty. Nothing was changed.');
-  const scenes = mergeScenes(project.scenes, toScenes(data.scenes));
+  const fresh = toScenes(data?.scenes); if (!fresh.length) throw new Error('The new script came back empty. Nothing was changed.');
+  const scenes = mergeScenes(project.scenes, fresh);
   const marks = checkFacts(scenes, project.facts, project.title); scenes.forEach((x, i) => { x.check = marks[i]; });
   say('cloud', 'The script is updated.', 'done');
-  return { title: data.title, scenes };
+  return { title: line(data.title) || project.title, scenes };
 }
 
 const LOOK_FOR = {
   research: "facts that don't answer the topic, facts without a source, or too little to write a script from",
   script: "a claim the research doesn't support, a weak first line, or scenes that don't follow each other",
+  story: "lines that explain or list facts instead of telling a story, no hero with a problem, trouble that doesn't grow, no twist near the end, a weak first line, or, when it is a true story, a claim the research doesn't support",
   style: "a style that fights the story's mood or ignores what the user asked for",
   video: "a shot that doesn't show what its line says, or a main character who changes for no reason",
   cover: "a headline that is untrue, unreadable at phone size, or gives no reason to tap",
   pack: "a claim the video doesn't make, a misleading title, or hashtags that don't fit",
 };
 /** A teammate reads the output before it moves on. One small call; the answer is scores and, if needed, one instruction. */
-export async function peerReview(cfg, kind, { output, brief }, author, reviewer) {
+export async function peerReview(cfg, kind, { output, brief, look = kind }, author, reviewer) {
   const { data } = await ask(cfg, {
     effort: 'low', schema: REVIEW, loose: true, signal: cfg.signal,
-    system: `${HOUSE} ${being(reviewer)} You are reviewing ${AGENTS[author].name}'s ${kind === 'pack' ? 'captions and hashtags' : kind === 'cover' ? 'thumbnail ideas' : kind === 'video' ? 'storyboard' : kind} before the next agent uses it. Approve or reject it. Reject only for a real problem: ${LOOK_FOR[kind]}. Give honest scores from 0 to 100, where 70 is good enough to publish: accuracy, completeness, creativity, consistency, requirements (did it do what was asked). "note": if rejected, say exactly what to fix in one or two sentences; otherwise leave it empty. "unsupported": for a script, the numbers of scenes with a claim the research doesn't support; otherwise empty.`,
+    system: `${HOUSE} ${being(reviewer)} You are reviewing ${AGENTS[author].name}'s ${kind === 'pack' ? 'captions and hashtags' : kind === 'cover' ? 'thumbnail ideas' : kind === 'video' ? 'storyboard' : kind} before the next agent uses it. Approve or reject it. Reject only for a real problem: ${LOOK_FOR[look]}. Give honest scores from 0 to 100, where 70 is good enough to publish: accuracy, completeness, creativity, consistency, requirements (did it do what was asked). "note": if rejected, say exactly what to fix in one or two sentences; otherwise leave it empty. "unsupported": for a script, the numbers of scenes with a claim the research doesn't support; otherwise empty.`,
     messages: [{ role: 'user', content: `${brief}\n\nTo review:\n${output}` }],
   });
   return data;
@@ -189,20 +223,20 @@ export async function peerReview(cfg, kind, { output, brief }, author, reviewer)
 export async function storyboard(cfg, project, say) {
   say('bruno', 'Drawing the storyboard…', 'work');
   const { title, scenes } = project;
-  const plan = direct(title, scenes, project.wish);
+  const plan = direct(title, scenes, project.wish, project.story);
   const shots = await smart(cfg, say, 'bruno', async () => {
     const names = (map) => Object.entries(map).map(([k, v]) => `${k} (${v.name || v})`).join(', ');
     const { data } = await ask(cfg, {
       schema: boardSchema(), loose: true, signal: cfg.signal,
       system: `${house(cfg, 'bruno')} You are Bruno, the Video Production Director. Storyboard an animated short: flat 2D cartoon characters in a colourful 3D world. Return exactly one shot per scene, in order.
 Pick what the narration actually shows. Keep one main character, listed first in cast, through the whole story; use 1 to 3 characters per shot, never the same one twice. Change the place or sky when the story moves. Act and mood must fit the words.
-set: ${names(SETS)}. sky: ${names(SKIES)}. who: ${names(CAST)}. act: ${names(ACTS)}. mood: ${names(MOODS)}. vehicle (a 3D model beside the characters; use one only when the title or that scene's narration calls for it, otherwise none): ${names(MODELS)}, none. effect: ${names(EFFECTS)}. camera: ${names(CAMERAS)}. board: true only when a real photo of the subject helps, in at most half of the scenes. says: who says each sentence of that scene's narration, in order, one entry for each sentence, only characters in that shot. Give every character something to say.`,
-      messages: [{ role: 'user', content: `${title}${project.wish ? `\nThe user asked: ${project.wish}` : ''}\n${scenes.map((s, i) => `${i + 1}. ${s.narration}`).join('\n')}` }],
+set: ${names(SETS)}. sky: ${names(SKIES)}. who: ${names(CAST)}. act: ${names(ACTS)}. mood: ${names(MOODS)}. vehicle (a 3D model beside the characters; use one only when the title or that scene's narration calls for it, otherwise none): ${names(MODELS)}, none. effect: ${names(EFFECTS)}. camera: ${names(CAMERAS)}. ${project.story ? `board: false; true in one scene at most, when the story itself shows a photo or a letter. says: who says each sentence of that scene's narration, in order, one entry for each sentence, only characters in that shot. The hero, who is the main character, says every line that tells the story in the first person; the others say only what they would say to somebody. The same person is the same character in every scene, and fits their name, age and job. Play it big: strong faces, a change of act or mood in every scene, wide shots for the chase and face to face for the quiet lines, the sky following the mood (sunset for memories and flashbacks, rain or night for the low point).` : `board: true only when a real photo of the subject helps, in at most half of the scenes. says: who says each sentence of that scene's narration, in order, one entry for each sentence, only characters in that shot. Give every character something to say.`}`,
+      messages: [{ role: 'user', content: `${title}${project.wish ? `\nThe user asked: ${project.wish}` : ''}\n${lined(scenes)}` }],
     });
     if (!Array.isArray(data?.shots) || !data.shots.length) throw new Error('The storyboard came back empty.');
     return data.shots;
   }, () => plan);
-  scenes.forEach((s, i) => { s.shot = cleanShot(shots[i], plan[i]); }); giveLines(project);
+  scenes.forEach((s, i) => { s.shot = cleanShot(shots[i], plan[i]); s.by?.forEach((name, k) => { if (name === 'Narrator' && s.shot.says) s.shot.says[k] = 'narrator'; }); }); giveLines(project);
   // Kapag ang user mismo ang humingi ng sasakyan, dapat lumabas ito kahit nakaligtaan ng AI.
   for (const id of modelsIn(`${project.wish || ''}; ${title}`)) {
     if (!scenes.some((s) => s.shot.vehicle === id)) scenes.forEach((s, i) => { if (plan[i].vehicle === id && s.shot.vehicle === 'none') s.shot.vehicle = id; });
@@ -303,8 +337,8 @@ function mix(cfg, { title, scenes, wish = '' }, now, say, note) {
 const LINES = obj({ lines: { type: 'array', items: obj({ scene: { type: 'integer' }, narration: str, caption: str }) } });
 /** Cooper: bawat linya ng video laban sa research. Ang pagtatama ay isang tawag lang, at kapag pinili ng user. */
 async function verify(cfg, project, fix, say) {
-  say('cooper', 'Checking every line against the research…', 'work');
-  const { scenes, facts, title } = project;
+  const { scenes, facts, title } = project; const why = { own: 'You wrote this script yourself, so I did not check its facts.', story: 'This story is made up, so there are no facts to check.' }[facts?.skip] || '';
+  say('cooper', why ? 'Reading the script…' : 'Checking every line against the research…', 'work');
   const mark = () => checkFacts(scenes, facts, title).forEach((m, i) => { const s = scenes[i]; const kept = m.status === 'ok' && s.check?.line === s.narration ? s.check : m; s.check = { ...kept, line: s.narration }; }); // a teammate's doubt stays until the line changes
   mark(); const wrong = () => scenes.map((s, i) => (s.check.status === 'ok' ? 0 : i + 1)).filter(Boolean); let fixed = 0;
   if (fix && facts?.text && wrong().length && keyOf(cfg)) {
@@ -320,15 +354,23 @@ async function verify(cfg, project, fix, say) {
     mark();
   }
   const bad = wrong();
-  say('cooper', !facts?.text ? 'This video has no research, so I have nothing to check it against.' : bad.length ? `${fixed ? `I corrected ${fixed}. ` : ''}The research doesn't confirm scene ${bad.join(', ')}.` : `${fixed ? `I corrected ${fixed} line${fixed > 1 ? 's' : ''}. ` : ''}Every line matches the research.`, 'done');
-  return { fixed, bad, researched: Boolean(facts?.text), lines: scenes.map((s) => ({ narration: s.narration, status: s.check.status, why: s.check.why })) };
+  say('cooper', why ? why : !facts?.text ? 'This video has no research, so I have nothing to check it against.' : bad.length ? `${fixed ? `I corrected ${fixed}. ` : ''}The research doesn't confirm scene ${bad.join(', ')}.` : `${fixed ? `I corrected ${fixed} line${fixed > 1 ? 's' : ''}. ` : ''}Every line matches the research.`, 'done');
+  return { fixed, bad, why, researched: Boolean(facts?.text) && !why, lines: scenes.map((s) => ({ narration: s.narration, status: s.check.status, why: s.check.why })) };
 }
 
 /** Ang bawat hakbang ng isang video. Naka-save ang task, kaya naitutuloy ito pagkatapos ng sagot ng user o ng pag-restart ng app. */
 export const STEPS = {
-  research: { next: 'script', async run(cfg, task, _, say) { task.facts = await research(cfg, task.topic, say); } },
+  research: { next: 'script', async run(cfg, task, _, say) {
+    try { task.facts = await research(cfg, task.topic, say); } catch (e) {
+      if (!task.story || !keyOf(cfg) || !/^Wikipedia has nothing/.test(e.message)) throw e; // a made-up story doesn't need an article
+      task.facts = { title: task.topic, text: '', claims: [], sources: [], query: task.topic }; say('nofie', `I found no article about “${task.topic}”. Cloudy can still make up a story about it.`, 'done');
+    }
+  } },
   script: { next: 'sound', async run(cfg, task, _, say) {
-    task.draft = await script({ ...cfg, turns: task.format === '2d' }, task.topic, task.facts, say, task.note, task.from);
+    if (task.own) {
+      if (!task.draft || !task.note) task.draft = await ownScript(cfg, task, say);
+      else if (keyOf(cfg)) Object.assign(task.draft, await editScript(cfg, { ...task.draft, facts: task.facts, story: task.format === '2d' }, task.note, say));
+    } else task.draft = await script({ ...cfg, turns: task.format === '2d', story: task.story }, task.topic, task.facts, say, task.note, task.from);
     task.note = '';
   } },
   sound: { next: 'style', async run(cfg, task, project, say, onProject) {
@@ -341,7 +383,7 @@ export const STEPS = {
     let p = project;
     if (!task.built) {
       p = {
-        id: task.job, facts: task.facts, lang: task.draft.lang || task.lang, title: task.draft.title, wish: [modelsIn(task.wish).length ? task.wish : '', task.brief].filter(Boolean).join('; '), format: task.format, ratio: '9:16', look: task.format === '2d' ? 'auto' : 'natural', sources: task.facts.sources, music: null, sound: task.sound || null, musicVolume: task.sound?.volume ?? 0.25, pack: null, style: task.style || 'caption-news',
+        id: task.job, facts: task.facts, lang: task.draft.lang || task.lang, title: task.draft.title, wish: [modelsIn(task.wish).length ? task.wish : '', MODELS[task.glb]?.name, task.brief].filter(Boolean).join('; '), format: task.format, story: Boolean(task.story || (task.own && task.format === '2d')), ratio: '9:16', look: task.format === '2d' ? 'auto' : 'natural', sources: task.facts.sources, music: null, sound: task.sound || null, musicVolume: task.sound?.volume ?? 0.25, pack: null, style: task.style || 'caption-news',
         scenes: task.draft.scenes.map((s) => ({ ...s, media: null, voice: null, trim: 0 })),
       };
       if (p.format === '2d') await storyboard(cfg, p, say);

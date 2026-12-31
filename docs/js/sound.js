@@ -69,8 +69,8 @@ export function cues({ scenes, sound }) {
   let at = 0;
   return scenes.flatMap((s, i) => {
     const here = at; at += s.seconds;
-    const id = s.fx === 'shake' ? 'hit' : i && i === scenes.length - 1 ? 'chime' : !i ? 'pop' : s.cut === 'cut' || s.fx === 'none' ? 'pop' : 'whoosh';
-    return [{ at: Math.max(0, here - (id === 'whoosh' ? 0.2 : 0)), id, gain: { whoosh: 0.4, pop: 0.3, hit: 0.5, chime: 0.22 }[id] }];
+    const id = s.fx === 'shake' || (s.pop && scenes[i].shot) ? 'hit' : i && i === scenes.length - 1 ? 'chime' : !i ? 'pop' : s.cut === 'cut' || s.fx === 'none' ? 'pop' : 'whoosh';
+    return [{ at: Math.max(0, here + (id === 'whoosh' ? -0.2 : s.pop && s.shot ? 0.3 : 0)), id, gain: { whoosh: 0.4, pop: 0.3, hit: 0.5, chime: 0.22 }[id] }];
   });
 }
 

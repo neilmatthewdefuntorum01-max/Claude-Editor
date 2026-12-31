@@ -62,6 +62,7 @@ export function parseCommand(text) {
   if (plain2 && has(t, /^(?:please |paki)?(?:make|show|give|create|gawa\w*|gawan)\b.*\b(?:report|analytics)\b/)) return { action: 'report', topic: '', scene: 0 };
   if (has(t, /thumbnail/) && !has(t, /\babout\b|tungkol/)) return { action: 'thumbnail', topic: '', scene: 0 };
   if (has(t, /hashtag|caption para|captions? for|i-?publish|i-?post|description|marketing/)) return { action: 'publish', topic: '', scene: 0 };
+  if (has(t, /^(?:may|meron|mayroon|i have|i've got)\b.*\bscript\b/)) return { action: 'make_video', topic: 'My script', scene: 0 };
   const media = has(t, /hanap|kuha|kunan|kumuha|\bfind\b|\blook for\b|\bsearch\b|\bget\b/) && has(t, /video|image|larawan|litrato|picture|photo|clip|footage|bidyo/);
   if (media) return { action: 'find_media', topic: extractTopic(text), scene: 0 };
   if (has(t, /research|saliksik/)) return { action: 'research', topic: extractTopic(text), scene: 0 };
@@ -122,12 +123,21 @@ export function offlineScript(title, facts) {
   }));
 }
 
+const REACT = ['Wait, really?', 'And then what happened?', 'No way!', 'I never knew that!'];
+/** The same facts, told between people instead of read out. Without a brain this is as close to a story as honest facts get. */
+export function offlineTale(title, facts) {
+  const list = offlineScript(title, facts); const last = list.length - 1;
+  return list.map((s, i) => { const narration = !i ? `Wait. Is it true what they say about ${title}?` : i === last ? `So that is the story of ${title}. Now I have to tell everyone!` : `${s.narration} ${REACT[(i - 1) % 4]}`; return { ...s, narration, caption: i === last ? 'The end' : s.caption, seconds: readSeconds(narration) }; });
+}
+/** Asked for facts or lessons in so many words; any other animation is told as a story. */
+export const wantsFacts = (text) => /\b(?:explain\w*|i?paliwanag\w*|facts?|trivia|tutorial|how to|documentary|dokumentaryo|lesson|aralin)\b/i.test(text);
+
 export function offlinePack(title) {
   const tag = '#' + title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
   return {
     titles: [`${title}: The Story You Should Know`, `Did You Know This About ${title}?`, `${title} in One Minute`],
     description: `The story of ${title}, made short for you. What surprised you most? Tell us in the comments!`,
-    hashtags: [tag, '#DidYouKnow', '#Explained', '#Shorts', '#LearnOnTikTok'],
+    hashtags: [tag, '#DidYouKnow', '#Storytime', '#Shorts', '#LearnOnTikTok'],
     tip: 'Post it vertically (9:16) and reply to the first comments.',
     when: 'Start with 7 PM on a weekday, when many people are off work. Then follow what your own analytics show.',
   };

@@ -44,6 +44,7 @@ export const factText = (facts) => facts.claims?.length ? facts.claims.map((c) =
 export function checkFacts(scenes, facts, topic = '') {
   const shaky = (facts?.claims || []).filter((c) => c.status !== 'verified');
   return scenes.map((s) => {
+    if (facts?.skip) return { status: 'ok', why: '' }; // a made-up story, or the user's own words
     if (!facts?.text) return { status: 'unverified', why: 'There is no research for this script.' };
     const extra = unsupported(s.narration, `${facts.text} ${facts.title || ''} ${topic}`);
     if (extra.length) return { status: 'unverified', why: `Not in the research: ${extra.slice(0, 3).join(', ')}` };
@@ -58,12 +59,13 @@ const RULES = {
     const asked = keywords(topic); const all = plain(`${facts.title} ${facts.text}`);
     return { accuracy: [c.length ? share(ok + maybe * 0.5, c.length) : 0, c.length ? `${c.length - ok} of ${c.length} facts have no confirmed source` : 'No facts came back'], completeness: [share(Math.min(c.length, 5), 5), `Only ${c.length} facts were found`], consistency: [unique(c.map((x) => plain(x.text))), 'Some facts repeat'], requirements: [!asked.length || asked.some((w) => all.includes(w)) ? 100 : 40, `The research barely mentions “${topic}”`] };
   },
-  script({ draft, facts, topic }) {
+  script({ draft, facts, topic, story, own }) {
     const s = draft.scenes; const n = s.length; const marks = checkFacts(s, facts, topic); const bad = marks.filter((m) => m.status !== 'ok').length;
     const total = s.reduce((t, x) => t + x.seconds, 0); const first = s[0]?.narration || ''; const asked = keywords(topic); const all = plain(`${draft.title} ${s.map((x) => x.narration).join(' ')}`);
-    const hook = /[?!]|\d/.test(first) || words(first).length <= 10; const blank = s.filter((x) => !x.narration.trim() || !x.caption?.trim() || !x.query?.trim()).length;
+    const hook = /[?!]|\d/.test(first) || words(first).length <= 10; const blank = s.filter((x) => !x.narration.trim() || !x.query?.trim() || (!story && !own && !x.caption?.trim())).length;
+    const [few, many, low, high] = story ? [8, 13, 45, 110] : [6, 8, 25, 75]; const [aim, time] = story ? ['9 to 12', '60 to 90'] : ['6 to 8', '40 to 60'];
     const long = s.filter((x) => x.seconds > 14).length;
-    return { accuracy: [100 - share(bad, n), `${bad} scene${bad === 1 ? ' says' : 's say'} something the research doesn't confirm`], completeness: [(n >= 6 && n <= 8 ? 100 : n >= 4 ? 80 : 60) - share(blank, n), blank ? `${blank} scenes miss a caption or a search word` : `${n} scenes; 6 to 8 work best`], creativity: [(hook ? 50 : 15) + unique(s.map((x) => words(x.narration)[0])) * 0.5, hook ? 'Several scenes start with the same word' : 'The first line is not a strong hook'], consistency: [100 - (total < 25 || total > 75 ? 45 : total < 35 || total > 65 ? 15 : 0) - share(long, n) * 0.6, long ? `${long} scenes run longer than 14 seconds` : `The video would be ${Math.round(total)} seconds; aim for 40 to 60`], requirements: [!asked.length || asked.some((w) => all.includes(w)) ? 100 : 40, `The script doesn't mention “${topic}”`] };
+    return { accuracy: [100 - share(bad, n), `${bad} scene${bad === 1 ? ' says' : 's say'} something the research doesn't confirm`], completeness: [(own || (n >= few && n <= many) ? 100 : n >= 4 ? 80 : 60) - share(blank, n), blank ? `${blank} scenes miss a caption or a search word` : `${n} scenes; ${aim} work best`], creativity: [(hook ? 50 : 15) + unique(s.map((x) => words(x.narration)[0])) * 0.5, hook ? 'Several scenes start with the same word' : 'The first line is not a strong hook'], consistency: [100 - (own ? 0 : total < low || total > high ? 45 : total < low + 10 || total > high - 10 ? 15 : 0) - share(long, n) * 0.6, long ? `${long} scenes run longer than 14 seconds` : `The video would be ${Math.round(total)} seconds; aim for ${time}`], requirements: [own || !asked.length || asked.some((w) => all.includes(w)) ? 100 : 40, `The script doesn't mention “${topic}”`] };
   },
   style({ style, asked, valid }) { return { consistency: [valid ? 100 : 0, 'This style does not exist for the format'], requirements: [asked && asked !== style ? 40 : 100, 'You asked for a different style'] }; },
   video({ project, vehicles = [] }) {
@@ -77,10 +79,10 @@ const RULES = {
     return { completeness: [(sound.music ? 60 : 20) + (sound.sfx ? 40 : 0), sound.music ? 'The sound effects are off' : 'There is no music'], consistency: [100 - share(rushed, n), `${rushed} line${rushed === 1 ? ' is' : 's are'} too long for the time ${rushed === 1 ? 'it has' : 'they have'}`] };
   },
   edit({ project }) {
-    const s = project.scenes; const n = s.length; const rushed = s.filter((x) => words(x.narration).length / x.seconds > 3.4).length; const total = s.reduce((t, x) => t + x.seconds, 0); const bare = s.filter((x) => !x.caption?.trim()).length;
-    return { completeness: [100 - share(bare, n), `${bare} scene${bare === 1 ? ' has' : 's have'} no caption`], creativity: [Math.min(100, 40 + new Set(s.map((x) => `${x.fx}${x.cut || ''}`)).size * 20), 'Every scene moves the same way'], consistency: [100 - share(rushed, n), `${rushed} scene${rushed === 1 ? ' is' : 's are'} too short for ${rushed === 1 ? 'its' : 'their'} line`], requirements: [total >= 25 && total <= 75 ? 100 : 60, `The video is ${Math.round(total)} seconds; aim for 40 to 60`] };
+    const s = project.scenes; const n = s.length; const rushed = s.filter((x) => words(x.narration).length / x.seconds > 3.4).length; const total = s.reduce((t, x) => t + x.seconds, 0); const bare = project.story ? 0 : s.filter((x) => !x.caption?.trim()).length; const most = project.facts?.skip === 'own' ? Infinity : project.story ? 120 : 75;
+    return { completeness: [100 - share(bare, n), `${bare} scene${bare === 1 ? ' has' : 's have'} no caption`], creativity: [Math.min(100, 40 + new Set(s.map((x) => `${x.fx}${x.cut || ''}`)).size * 20), 'Every scene moves the same way'], consistency: [100 - share(rushed, n), `${rushed} scene${rushed === 1 ? ' is' : 's are'} too short for ${rushed === 1 ? 'its' : 'their'} line`], requirements: [total >= 25 && total <= most ? 100 : 60, `The video is ${Math.round(total)} seconds; aim for 40 to 60`] };
   },
-  facts({ proof }) { return { accuracy: [proof.researched ? 100 - share(proof.bad.length, proof.lines.length) : 40, proof.researched ? `The research doesn't confirm scene ${proof.bad.join(', ')}` : 'There is no research to check against'], completeness: [100, ''] }; },
+  facts({ proof }) { return proof.why ? { completeness: [100, ''] } : { accuracy: [proof.researched ? 100 - share(proof.bad.length, proof.lines.length) : 40, proof.researched ? `The research doesn't confirm scene ${proof.bad.join(', ')}` : 'There is no research to check against'], completeness: [100, ''] }; },
   report() { return { completeness: [100, ''] }; },
   cover({ covers, project, facts }) {
     const heads = covers.map((c) => c.headline); const text = `${facts?.text || ''} ${project.title} ${project.scenes.map((s) => s.narration).join(' ')}`;

@@ -61,8 +61,9 @@ const people = (shot, t, speaker) => {
 export async function loadModel(id, data, { size, turn = 0 } = {}) {
   getToon(); await lit;
   const gltf = await new GLTFLoader().parseAsync(data, '');
-  const inner = new THREE.Group(); inner.add(gltf.scene); inner.rotation.y = (turn * Math.PI) / 180; const root = new THREE.Group(); root.add(inner); root.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(root); const s = box.getSize(new THREE.Vector3()); const long = Math.max(s.x, s.y, s.z);
+  const inner = new THREE.Group(); inner.add(gltf.scene); inner.rotation.y = turn === 'auto' ? 0 : (turn * Math.PI) / 180; const root = new THREE.Group(); root.add(inner); root.updateMatrixWorld(true);
+  let box = new THREE.Box3().setFromObject(root); if (turn === 'auto' && box.max.z - box.min.z > box.max.x - box.min.x) { inner.rotation.y = Math.PI / 2; root.updateMatrixWorld(true); box = new THREE.Box3().setFromObject(root); } // nakatagilid sa camera gaya ng ibang sasakyan
+  const s = box.getSize(new THREE.Vector3()); const long = Math.max(s.x, s.y, s.z);
   if (!(long > 0) || !Number.isFinite(long)) throw new Error('That GLB has nothing to show.');
   const k = (size || (long > 0.3 && long < 12 ? long : 2)) / long; const c = box.getCenter(new THREE.Vector3());
   inner.scale.setScalar(k); inner.position.set(-c.x * k, -box.min.y * k, -c.z * k);

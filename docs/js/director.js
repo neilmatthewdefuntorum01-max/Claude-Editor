@@ -80,15 +80,25 @@ const find = (list, text) => list.find(([, re]) => re.test(text))?.[0];
 const NOT = /\b(no|not|without|remove|delete|tanggal\w*|alis\w*|wala\w*|huwag)\b/i;
 const ADD = /\b(add|put|include|use|with|lagyan|maglagay|ilagay|dagdagan|magdagdag|isama|gamitin)\b/i;
 const SWAP = /\b(replace|change|swap|i?palit\w*)\b/i;
+/** One character for each name in a script, by what the name says (“Lola Ising”, “Doktor”), else by its ending; names ending in -a are usually women here. */
+export function castBy(names) {
+  const out = {}; const used = () => Object.values(out);
+  for (const name of new Set(names)) {
+    if (!name || name === 'Narrator') continue;
+    const hint = /^aling\b/i.test(name) ? 'aling' : /^mang\b/i.test(name) ? 'mang' : find(PEOPLE, name); const pool = /a$/i.test(name) ? ['ate', 'girl', 'nanay', 'nurse'] : ['tatay', 'student', 'youngman2', 'worker'];
+    out[name] = [hint, ...pool, ...Object.keys(CAST)].find((w) => w && !used().includes(w)) || 'narrator';
+  }
+  return out;
+}
 /** Libreng director: parehong paksa, parehong storyboard. Iisa ang bida sa buong kuwento. */
-export function direct(title, scenes, wish = '') {
+export function direct(title, scenes, wish = '', plain = false) {
   const n = seed(title);
   const asked = modelsIn(`${NOT.test(wish) ? '' : wish}; ${title}`);
   const story = `${title} ${scenes.map((s) => s.narration).join(' ')}`;
   const home = find(PLACES, title) || find(PLACES, story) || 'barrio';
   const hero = find(PEOPLE, title) || ORDINARY[n % 4];
   const others = ORDINARY.filter((w) => w !== hero);
-  let last = '';
+  let last = ''; const parts = castBy(scenes.flatMap((s) => s.by || []));
   return scenes.map((s, i) => {
     const end = i === scenes.length - 1 && i > 0;
     const text = `${s.narration} ${s.caption || ''}`;
@@ -103,9 +113,12 @@ export function direct(title, scenes, wish = '') {
     if (i > 0) cast.push({ who: second, act: act2, mood: mood2 });
     if (end) cast.push({ who: others.find((w) => w !== second), act: 'bounce', mood: 'grin' });
     const ride = modelsIn(text)[0] || asked[i % asked.length];
+    const says = s.by && s.by.map((name) => parts[name] || 'narrator'); // the user's own script names its speakers
+    const speak = [...new Set(says || [])].filter((w) => w !== 'narrator').slice(0, 3);
+    if (speak.length) cast.splice(0, cast.length, ...speak.map((who, k) => ({ who, act: k ? act2 || 'talk' : act, mood: k ? mood2 || 'neutral' : mood })));
     return {
-      set, sky: end ? 'sunset' : find(WEATHER, text) || (set === 'highway' ? 'night' : 'day'), cast, vehicle: ride || 'none',
-      effect, camera: MOVES[i % MOVES.length], board: i % 2 === 1 && !end,
+      ...(says && { says }), set, sky: end ? 'sunset' : find(WEATHER, text) || (set === 'highway' ? 'night' : 'day'), cast, vehicle: ride || 'none',
+      effect, camera: MOVES[i % MOVES.length], board: !plain && i % 2 === 1 && !end,
     };
   });
 }
@@ -137,7 +150,7 @@ export const shotText = (s) => [`${SETS[s.set]}, ${SKIES[s.sky].toLowerCase()}`,
 
 /** Tinitiyak na may shot ang bawat scene; ang may shot na ay hindi ginagalaw maliban kung sira. */
 export function ensureShots(project) {
-  const plan = direct(project.title, project.scenes, project.wish);
+  const plan = direct(project.title, project.scenes, project.wish, project.story);
   project.scenes.forEach((s, i) => { s.shot = cleanShot(s.shot, plan[i]); });
 }
 
