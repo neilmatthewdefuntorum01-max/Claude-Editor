@@ -640,10 +640,12 @@ $('own-model').onchange = async (e) => {
   if (job) { toast('The team is still working. Add the file when they finish.'); return; }
   const [f] = e.target.files; e.target.value = ''; if (!f) return;
   const no = (r) => { bubble('bruno', r, { warn: true }); toast(r); };
-  if (f.size > 40e6) return no(`That file is ${Math.round(f.size / 1e6)} MB. A phone can handle up to 40 MB. Pick a smaller GLB.`);
+  const mb = Math.round(f.size / 1e6);
+  if (f.size > 500e6) return no(`That file is ${mb} MB. I can take up to 500 MB. Pick a smaller GLB.`);
   if (await f.slice(0, 4).text() !== 'glTF') return no(`“${f.name}” is not a GLB file. The name should end in .glb.`);
+  if (mb > 40) { const r = `Opening “${f.name}” (${mb} MB). A big file can take a few minutes. If the app closes, this phone doesn't have enough memory for it.`; bubble('bruno', r); toast(r); }
   const old = await loadModelFile().catch(() => null); const file = { name: f.name, blob: f };
-  try { await player.tryModel(ownModel(file)); await saveModelFile(file); } catch (err) { ownModel(old); return no(`I couldn't open “${f.name}” (${err.message}). Export it again as a plain GLB, without Draco or Meshopt compression.`); }
+  try { await player.tryModel(ownModel(file)); await saveModelFile(file); } catch (err) { ownModel(old); if (/Quota|NotReadable|RangeError/.test(err?.name)) return no(`This phone doesn't have enough free memory or storage for “${f.name}” (${mb} MB). Free some space, or use a smaller GLB.`); return no(`I couldn't open “${f.name}” (${err.message}). Export it again as a plain GLB, without Draco or Meshopt compression.`); }
   bubble('me', f.name); if (desk.task?.waiting && desk.find('model')) { desk.task.glb = 'mine'; goOn('video'); return; }
   const { name } = MODELS_3D.mine; let r = `Got “${name.slice(7)}”. I'll offer it for your next animation.`;
   if (project?.format === '2d' && project.scenes.length) {
@@ -675,7 +677,7 @@ const VIEWS = {
     reply: 'Or describe it: place, mood, characters', buttons: [['Approve', answer(() => { chose(a.pick); return goOn(); }), 'main'], ['Reply', answer((t) => { task.brief = t; const s = finishFor(t); chose(CARTOON.includes(s) && s !== 'midcentury-toon' ? s : a.pick, t); return goOn(); }), 'reply'], ['Reject', () => stopVideo('style'), 'sure']] }; },
   model: () => { const { task } = desk; const got = modelsIn(`${task.wish}; ${task.draft.title}; ${task.draft.scenes.map((s) => s.narration).join(' ')}`).map((id) => MODELS_3D[id].name.toLowerCase()); return {
     need: got.length ? `The story mentions a vehicle. I already have: ${got.join(', ')}.` : 'I see no vehicle in the script, so I would film it without a 3D model.', ask: 'Do you need a GLB file for this video? For example, a car.',
-    body: el('p', { className: 'hint', textContent: 'A GLB is a 3D model file, up to 40 MB. Use one you are allowed to use. You can also type one of mine, like jeepney, car or scooter.' }), reply: 'Type a vehicle I have',
+    body: el('p', { className: 'hint', textContent: 'A GLB is a 3D model file, up to 500 MB; under 40 MB is best for phones. Use one you are allowed to use. You can also type one of mine, like jeepney, car or scooter.' }), reply: 'Type a vehicle I have',
     buttons: [['No, continue', answer(() => wantModel('no')), 'main'], ['Add GLB file', () => $('own-model').click()], ...(MODELS_3D.mine ? [[`Use ${MODELS_3D.mine.name.toLowerCase()}`, answer(() => { task.glb = 'mine'; return goOn('video'); })]] : []), ['Use this', answer(wantModel), 'reply'], ['Reject', () => stopVideo('style'), 'sure']] }; },
   assets: () => { const done = () => judged('video', 'approved'); const none = missingScenes(); return {
     need: none.length ? `Waiting for video assets. No visual for scene ${none.join(', ')}.` : 'All scenes have a visual now.', ask: none.length ? 'Should I search again, or continue without them?' : 'Should I continue?',
