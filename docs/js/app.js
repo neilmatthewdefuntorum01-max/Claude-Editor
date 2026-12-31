@@ -4,7 +4,7 @@ import { Board, factBox, qualityBox, versionText } from './board.js';
 import { perform, plan as planTasks, snapshot, taskFor, track } from './crew.js';
 import { checkFacts, inspect } from './quality.js';
 import { KINDS, Studio } from './studio.js';
-import { CUTS, FX, planEdit, subtitles } from './cuts.js';
+import { applyEdit, CUTS, FX, planEdit, subtitles } from './cuts.js';
 import { Desk } from './desk.js';
 import { analyse, reportRows, reportText } from './report.js';
 import { TRACKS } from './sound.js';
@@ -226,6 +226,7 @@ function show(view, tab = false) {
   if (view !== 'video') pause();
   if (view !== 'media') setPick(-1);
   if (view === 'board') board.render(); else board.clear();
+  if (view === 'local') local?.render();
   markPage();
   return view === 'publish' && !HOME ? loadAccounts() : null;
 }
@@ -856,6 +857,7 @@ const VIEWS = {
   failed: (a) => ({ need: `Stopped by an error: ${a.text}`, ask: 'Should I try again?', buttons: [['Try again', answer(() => goOn(desk.task.step)), 'main'], ...mates().map((id) => [`Give it to ${AGENTS[id].name}`, answer(() => { studio.reassign(studio.last(desk.task.job, desk.task.step), id); return goOn(desk.task.step); })]), ...(/key/i.test(a.text) && !HOME ? [['Open Settings', () => { panel.close(); $('open-settings').click(); }]] : []), ['Cancel video', () => stopVideo(), 'sure']] }),
   resume: (a) => ({ need: a.text, ask: 'Should we continue where we left off?', buttons: [['Continue', answer(() => goOn(desk.task.step)), 'main'], ['Cancel video', () => stopVideo(), 'sure']] }),
   swap: (a) => ({ need: `You asked for “${a.topic}”, but “${a.old}” isn't finished.`, ask: `Should we drop “${a.old}” and start “${a.topic}”?`, buttons: [['Start the new one', answer(() => { desk.resolve(a); dropAll(); return makeVideo(a.topic, a.wish); }), 'main'], ['Keep the old one', () => desk.resolve(a)]] }),
+  local: (a) => ({ need: a.text, ask: '', buttons: [['Open it', () => { panel.close(); show('local'); local?.go('approvals'); }, 'main']] }),
   notice: (a) => ({ need: a.text, ask: '', buttons: [['Got it', () => desk.resolve(a), 'main'], ...(/key/i.test(a.text) && !HOME ? [['Open Settings', () => { panel.close(); $('open-settings').click(); }]] : [])] }),
 };
 /** Direktang utos sa isang bot. */
@@ -936,7 +938,7 @@ const board = new Board($('v-board'), studio, {
 desk.onChange = showAlerts;
 /* The wide layout for a PC. */
 const markPage = sidebar(document.querySelector('.tabs'), { start: () => board.office.start(), show: (v, tab) => { gallery.close(); return show(v, tab); }, board: (tab) => { gallery.close(); show('board'); board.go(tab); }, provider: () => { gallery.close(); return board.office.provider(); }, page: () => { const v = [...document.querySelectorAll('.view')].find((s) => !s.hidden)?.id.slice(2); return v === 'board' ? `board:${board.tab}` : v; } });
-const showActivity = () => activity($('activity'), { studio, crew, waiting: () => desk.list.length, bar: (id) => board.bar(id), job: () => board.office.job(), approve: () => { show('board'); board.go('approve'); }, open: (id) => panel.open(id) });
+const showActivity = () => activity($('activity'), { studio, crew, waiting: () => desk.list.length, bar: (id) => board.bar(id), job: () => board.office.job(), approve: () => { show('board'); board.go('approve'); }, open: (id) => panel.open(id), local: (id) => local?.doing(id) });
 wide.addEventListener('change', () => { showActivity(); board.render(); });
 /** Puts a video's files in the user's own folder. On its own only when the browser already allows it. */
 async function toFolder(id, list, ask = true) {
@@ -1369,8 +1371,27 @@ $('export').onclick = async () => {
   if (project.shelf) saveFinal(project.shelf, { ...finished, at: Date.now() }).catch(() => toast('This device is full, so the file manager could not keep this export. Save it now.')).then(() => (board.office.toFolder && board.office.files(project.shelf).then((l) => toFolder(project.shelf, l, false))));
   $('export-note').replaceChildren(`Ready: ${finished.name} (${(blob.size / 1e6).toFixed(1)} MB) `, el('button', { id: 'save-file', className: 'btn wide', textContent: 'Save or share', onclick: saveFile }));
   $('save-file').scrollIntoView({ block: 'center' });
+  if (local && project.pc) local.keep(project.pc, blob).catch((e) => toast(e.message));
   renderPost();
 };
+/* ---------- The team on this PC ---------- */
+let local = null; // only when the page comes from start.bat
+/** A project of the PC team in the studio: Bruno's shots become the 2D animation, with the recorded narrator. */
+async function fromPC(get) {
+  if (job || desk.task) throw new Error('The studio is busy. Finish or cancel the current video first.');
+  const d = await get(); const voices = await Promise.all(d.scenes.map(async (s) => { if (!s.voice) return null; const r = await fetch(`/api/files/${s.voice}`); if (!r.ok) throw new Error('A recording is missing.'); return r.blob(); }));
+  await putAway(); desk.list = desk.list.filter((a) => a.type === 'local');
+  const p = { ...blankProject(d.title, '2d'), id: studio.id('job'), pc: d.id, lang: d.language, ratio: d.ratio, voiceMode: 'one', sources: d.sources, pack: d.kit && { titles: [d.kit.title], description: d.kit.description, hashtags: d.kit.hashtags, tip: '', when: '' } };
+  p.scenes = d.scenes.map(({ narration, caption, query, seconds, shot }) => ({ ...blankScene(), narration, caption, query, seconds, shot: { ...shot, board: false } }));
+  ensureShots(p); applyEdit(p, planEdit(p)); for (const [i, v] of voices.entries()) if (v) await setVoice(p.scenes[i], v);
+  project = p; opened = true; await changed(); show('video'); toast('Check the animation, then export it. The export goes back to the PC project.');
+}
+if (document.querySelector('meta[name=office-backend]')) import('./local.js').then(({ Local }) => {
+  local = new Local({ office, toast, show, key: () => settings.officeKey, changed: () => showActivity(), bring: (_, get) => fromPC(get),
+    ask: (a) => { if (!desk.list.some((x) => x.pc === a.pc)) { desk.list.push({ id: `pc${a.pc}`, type: 'local', tone: 'yellow', ...a }); desk.save(); } },
+    answered: (open) => { const keep = desk.list.filter((a) => a.type !== 'local' || open.includes(a.pc)); if (keep.length !== desk.list.length) { desk.list = keep; desk.save(); } } });
+  return local.start();
+});
 const saveFile = () => saveOut(finished.blob, finished.name);
 async function saveOut(blob, name) {
   if (HOME) { try { if (await saveAccountFile(blob, name)) toast('Saved.'); } catch (e) { toast(e.message); } return; }

@@ -24,7 +24,7 @@ export function sidebar(host, { start, show, board, provider, page }) {
 
 const DOT = { progress: 'work', review: 'work', approval: 'wait', failed: 'bad' };
 /** What every employee is doing, from the real tasks only. */
-export function activity(host, { studio, crew, waiting, bar, job, approve, open }) {
+export function activity(host, { studio, crew, waiting, bar, job, approve, open, local }) {
   if (!wide.matches) { host.replaceChildren(); return; }
   const n = waiting(); const live = job(); const past = studio.tasks.filter((t) => t.ended).sort((a, b) => b.ended - a.ended).slice(0, 5);
   host.replaceChildren(el('h2', { textContent: 'Office activity' }),
@@ -32,7 +32,8 @@ export function activity(host, { studio, crew, waiting, bar, job, approve, open 
     ...(live ? [el('h3', { textContent: live.title }), bar(live.id)] : []),
     el('h3', { textContent: 'Employees' }), ...crew().map((id) => {
       const t = studio.tasks.findLast((x) => x.agent === id && ['working', 'approval'].includes(x.status)) || studio.tasks.findLast((x) => x.agent === id && x.job === live?.id && x.status === 'failed'); const stage = t && studio.stage(t);
-      return el('button', { type: 'button', className: 'mate-row', onclick: () => open(id) }, el('i', { className: DOT[stage] || '' }), el('b', { textContent: AGENTS[id].name }), el('small', { textContent: t ? `${STAGES[stage]}: ${KINDS[t.kind].label}` : 'Idle' }));
+      const pc = !t && local?.(id); // the team in backend/, when it runs
+      return el('button', { type: 'button', className: 'mate-row', onclick: () => open(id) }, el('i', { className: pc ? pc.dot : DOT[stage] || '' }), el('b', { textContent: AGENTS[id].name }), el('small', { textContent: pc ? pc.text : t ? `${STAGES[stage]}: ${KINDS[t.kind].label}` : 'Idle' }));
     }),
     ...(past.length ? [el('h3', { textContent: 'Latest' }), ...past.map((t) => el('p', { className: t.status === 'failed' ? 'bad' : '', textContent: `${AGENTS[t.agent].name}: ${KINDS[t.kind].label}, ${STAGES[studio.stage(t)].toLowerCase()}` }))] : []));
 }

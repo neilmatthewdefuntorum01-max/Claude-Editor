@@ -1,0 +1,98 @@
+{
+ "set": {
+  "road": "Street corner",
+  "school": "School",
+  "barrio": "Village",
+  "shop": "Sari-sari store",
+  "garage": "Repair shop",
+  "highway": "Expressway",
+  "home": "Living room",
+  "hut": "Inside a nipa hut",
+  "volcano": "Volcano and fields",
+  "beach": "Beach",
+  "space": "The Moon"
+ },
+ "sky": {
+  "day": "Sunny",
+  "sunset": "Sunset",
+  "night": "Night",
+  "rain": "Rain"
+ },
+ "who": {
+  "tatay": "Father with a cap",
+  "nanay": "Mother",
+  "student": "Student",
+  "girl": "Girl",
+  "youngman2": "Young mechanic",
+  "ate": "Young woman",
+  "lola": "Grandmother",
+  "lolo": "Grandfather",
+  "bata": "Small child",
+  "guro": "Teacher",
+  "fe": "Doctor",
+  "nurse": "Nurse",
+  "boss": "Boss in a suit",
+  "worker": "Office worker",
+  "mang": "Farmer",
+  "aling": "Vendor",
+  "cop": "Police officer",
+  "magee": "Reporter"
+ },
+ "act": {
+  "talk": "Talking",
+  "present": "Presenting",
+  "point": "Pointing",
+  "think": "Thinking",
+  "eureka": "Has an idea",
+  "laugh": "Laughing",
+  "cheer": "Cheering",
+  "wave": "Waving",
+  "proud": "Proud",
+  "tired": "Tired",
+  "slump": "Heartbroken",
+  "shrug": "Shrugging",
+  "cross": "Arms crossed",
+  "flex": "Showing strength",
+  "reach": "Working",
+  "bounce": "Jumping",
+  "idle": "Standing"
+ },
+ "mood": {
+  "happy": "Happy",
+  "neutral": "Calm",
+  "surprised": "Surprised",
+  "shock": "Shocked",
+  "worried": "Worried",
+  "sad": "Sad",
+  "angry": "Angry",
+  "smirk": "Smirk",
+  "proud": "Proud",
+  "tired": "Exhausted",
+  "grin": "Big grin"
+ },
+ "effect": {
+  "none": "None",
+  "confetti": "Confetti",
+  "sparkles": "Sparkles",
+  "hearts": "Hearts",
+  "questions": "Question marks"
+ },
+ "camera": {
+  "push": "Push in",
+  "pull": "Pull back",
+  "arc": "Circle around",
+  "travel": "Face to face"
+ },
+ "vehicle": {
+  "none": "None",
+  "jeepney": "Jeepney",
+  "r1m": "R1M sport bike",
+  "trailer": "Trailer truck",
+  "tuktuk": "Tuktuk",
+  "scooter": "Delivery scooter",
+  "truck": "Flatbed truck",
+  "ae86": "AE86 race car",
+  "motorcycle": "Classic motorcycle",
+  "car": "Sedan car"
+ }
+}

@@ -1,0 +1,17 @@
+{
+  "documentary": [
+    { "key": "init", "title": "Project brief", "skill": "manage", "after": [] },
+    { "key": "research", "title": "Research and sources", "skill": "research", "after": ["init"] },
+    { "key": "verify", "title": "Fact verification", "skill": "verify", "after": ["research"] },
+    { "key": "script", "title": "Script", "skill": "write", "after": ["verify"] },
+    { "key": "script_check", "title": "Script fact check", "skill": "verify", "after": ["script"] },
+    { "key": "review", "title": "Script review", "skill": "manage", "after": ["script_check"], "approval": "script" },
+    { "key": "plan", "title": "Production plan", "skill": "direct", "after": ["review"] },
+    { "key": "visuals", "title": "Visual assets", "skill": "design", "after": ["plan"] },
+    { "key": "audio", "title": "Narration", "skill": "sound", "after": ["plan"] },
+    { "key": "assemble", "title": "Video assembly", "skill": "edit", "after": ["visuals", "audio"] },
+    { "key": "seo", "title": "SEO and publishing kit", "skill": "publish", "after": ["assemble"] },
+    { "key": "analysis", "title": "Performance analysis", "skill": "analyse", "after": ["seo"] },
+    { "key": "final", "title": "Final report", "skill": "manage", "after": ["analysis"], "approval": "final" }
+  ]
+}

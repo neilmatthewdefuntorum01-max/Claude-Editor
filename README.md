@@ -68,6 +68,45 @@ Open the same website on a computer (1000 pixels or wider, with a mouse). The wh
 - **Your folder:** in the File manager, **Save to a folder on this PC** puts each video in its own folder with Research, Scripts, Voiceovers, Images, Thumbnails, Video project, Final exports and Publishing queue. You choose the folder once, and the app can write nowhere else. New exports are saved there too while the browser still allows it. Other browsers save a ZIP.
 - Videos and settings stay on the device where you made them; a PC and a phone don't share them.
 
+### The PC team: a real backend on your computer
+
+The website needs the app open while the team works. On a PC you can also run the **PC team**: a Python backend with its own database that keeps working while the browser is closed (the PC and the `start.bat` window must stay on).
+
+1. Install [Python 3.11 or newer](https://www.python.org/downloads/) and tick **Add python.exe to PATH**.
+2. On GitHub choose **Code, Download ZIP**, and unpack it.
+3. Double-click `start.bat`. The first time it installs what it needs and opens `.env`: put one AI key there and save. The office then opens in your browser, with a new **PC team** page.
+
+On a Mac or Linux: `python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt && cp .env.example .env`, then `.venv/bin/python -m backend.main`.
+
+**The workflow.** Sachi writes the brief, Nofie researches, Cooper verifies, Cloudy writes, Cooper checks the script, Sachi reviews it, **you approve it**, Bruno plans the shots, Oreo and Bitong work side by side on pictures and narration, Casper edits the MP4 with FFmpeg, Tofu writes the keywords and posts, Fluppy measures the video, Sachi reports, and **you approve the video**. The 3D office moves only when the backend says so. A step that fails is tried again, then given to another employee who can do it, and then waits for you. After a restart the team goes on where it stopped.
+
+**Two videos.** Casper's MP4 is made of pictures with camera moves, narration and captions. **Open as 2D animation** opens the same script and shots in the studio, which draws the 2D characters in the 3D world; its export goes back to the project and is the one that gets posted.
+
+**What each part needs**
+
+| Part | Needs |
+| --- | --- |
+| The team's brain | One key in `.env`: Claude, OpenRouter, Gemini or OpenAI. A brain can be chosen for each employee |
+| Research on the whole web | Claude. The other brains read Wikipedia |
+| Pictures | Nothing: free, credited pictures from Openverse. Or your own picture service |
+| Narration | An ElevenLabs key and voice id. You approve the number of characters first |
+| Posting | Accounts connected in the Connect page. You press Post and confirm it for each platform; approving a video posts nothing |
+
+**Safety.** The backend answers only on this PC, and only to the window that `start.bat` opened. Keys stay in `.env`. Employees can write only in their own folders under `data/`. AI spending stops at the limit for each project (AI settings; $2 at first). The database is copied to `data/backups` every day. `data/` and `.env` are never committed.
+
+**Where things are**
+
+| Folder | What |
+| --- | --- |
+| `backend/agents` | Ten employees, each its own class on `base_agent.py`; `agent_registry.py` says who can do what |
+| `backend/core` | Workflow engine, scheduler, task assignment, live events, and the owner's decisions |
+| `backend/ai` | Providers, prompts, tokens and limits |
+| `backend/database` | SQLite, migrations and queries |
+| `backend/integrations`, `backend/storage`, `backend/api` | The web, pictures, voice, FFmpeg, posting; files; the local API |
+| `config` | Employees and their prompts, the workflow, settings, and the words the animation engine knows |
+| `docs` | The same frontend as the website, with `js/local.js` for the PC team |
+| `data` | Database and all project files (made on the first start) |
+
 ### The production board
 
 The **Board** tab is where you run the team. Everything on it is counted from real work and kept on the phone.
@@ -251,6 +290,8 @@ npm start          # app only, http://localhost:8080
 npm run server     # app + Connect API; put the two secrets in .dev.vars
 npm test           # logic and server
 npm run test:e2e   # full flow in a browser (needs playwright and ffmpeg)
+python -m unittest tests.test_backend # the PC team's backend: workflow, approvals, retries, safety, a real MP4 (pip install -r backend/requirements.txt first)
+node tests/backend.mjs # the same in the browser; set PYTHON to the Python that has the requirements
 npm run test:native # the parts only the Android app uses
 node tests/snap.mjs  # finger snap, with a fake microphone
 node tests/pc.mjs    # the PC layout and its folder

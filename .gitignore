@@ -8,3 +8,6 @@ out/
 android/build/
 .gradle/
 local.properties
+data/
+.venv/
+backend/logs/

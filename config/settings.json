@@ -1,0 +1,16 @@
+{
+  "host": "127.0.0.1",
+  "port": 8765,
+  "provider": "claude",
+  "models": {
+    "claude": "claude-opus-5-5",
+    "openrouter": "anthropic/claude-opus-5.5",
+    "gemini": "gemini-flash-latest",
+    "openai": ""
+  },
+  "project_budget_usd": 2.0,
+  "max_attempts": 3,
+  "workers": 4,
+  "backups_kept": 7,
+  "office_server": "https://claude-editor.neilmatthewdefuntorum01.workers.dev"
+}

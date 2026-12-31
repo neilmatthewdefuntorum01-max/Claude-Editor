@@ -8,6 +8,7 @@
     "test:e2e": "node tests/e2e.mjs",
     "test:office": "node tests/office.mjs",
     "test:native": "node tests/native.mjs",
+    "test:backend": "python3 -m unittest tests.test_backend && node tests/backend.mjs",
     "server": "wrangler dev",
     "deploy": "wrangler deploy",
     "vendor": "esbuild @anthropic-ai/sdk --bundle --format=esm --platform=browser --minify --outfile=docs/vendor/anthropic.js",
