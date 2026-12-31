@@ -15,7 +15,7 @@ jobs:
         run: |
           # A folder with a space, the way people unpack it, and no other Python in reach
           $dir = "$env:RUNNER_TEMP\AI Office"; New-Item -ItemType Directory $dir | Out-Null
-          git archive --format=zip -o "$env:RUNNER_TEMP\a.zip" HEAD backend config docs/index.html docs/js docs/style.css tests start.bat .env.example
+          git archive --format=zip -o "$env:RUNNER_TEMP\a.zip" HEAD backend config docs/index.html docs/js docs/style.css docs/vendor docs/fonts tests start.bat .env.example
           Expand-Archive "$env:RUNNER_TEMP\a.zip" $dir; Set-Location $dir
           Copy-Item .env.example .env
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"; $env:PYTHONHOME = $null
