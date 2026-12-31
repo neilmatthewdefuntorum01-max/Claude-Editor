@@ -31,7 +31,8 @@ def _project(pid: int) -> dict:
 
 
 def _idle(pid: int) -> None:
-    if any(t["id"] in scheduler.running for t in repo.tasks(pid)):
+    # A step that waits for the owner or is done has nothing left to save, even while its thread is still closing.
+    if any(t["id"] in scheduler.running and t["status"] not in ("waiting_approval", "completed") for t in repo.tasks(pid)):
         raise Refusal("The team is working on this project right now. Wait for the step to finish, or stop the project first.")
 
 
