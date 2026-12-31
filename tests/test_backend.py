@@ -120,6 +120,12 @@ class Backend(unittest.TestCase):
             time.sleep(0.03)
         self.fail(f"{step} is {t['status']}, not {states}: {t['error_message']} {query('SELECT action, details FROM activity_logs ORDER BY id DESC LIMIT 5')}")
 
+    def until(self, true, seconds=20):
+        end = time.time() + seconds
+        while not true():
+            self.assertLess(time.time(), end, "this never happened")
+            time.sleep(0.03)
+
     def answer(self, pid, yes=True, **more):
         a = next(a for a in repo.approvals() if a["project_id"] == pid and a["status"] == "waiting")
         return self.web.post(f"/api/approvals/{a['id']}", json={"approve": yes, **more})
@@ -127,8 +133,7 @@ class Backend(unittest.TestCase):
     def test_1_whole_project(self):
         pid = self.new()
         self.wait(pid, "review", "waiting_approval")
-        time.sleep(0.3)
-        self.assertEqual(repo.employee("sachi")["status"], "WAITING_APPROVAL")
+        self.until(lambda: repo.employee("sachi")["status"] == "WAITING_APPROVAL")
         self.assertEqual(repo.task_of(pid, "plan")["status"], "pending", "nothing goes on without the owner")
         self.assertEqual(self.answer(pid, False).status_code, 409, "a no needs a reason")
         self.ok(self.answer(pid, False, note="Mas maikli"))
@@ -190,8 +195,7 @@ class Backend(unittest.TestCase):
         pid = self.new()
         t = self.wait(pid, "research", "failed")
         self.assertEqual((t["error_message"], repo.project(pid)["status"]), ("busy", "failed"))
-        time.sleep(0.3)
-        self.assertEqual(repo.employee(t["employee_id"])["status"], "ERROR")
+        self.until(lambda: repo.employee(t["employee_id"])["status"] == "ERROR")
         self.ok(self.web.post(f"/api/projects/{pid}/continue"))
         self.wait(pid, "review", "waiting_approval")
         self.ok(self.web.post(f"/api/projects/{pid}/cancel"))
