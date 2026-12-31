@@ -132,6 +132,10 @@ export function offlineTale(title, facts) {
 /** Asked for facts or lessons in so many words; any other animation is told as a story. */
 export const wantsFacts = (text) => /\b(?:explain\w*|i?paliwanag\w*|facts?|trivia|tutorial|how to|documentary|dokumentaryo|lesson|aralin)\b/i.test(text);
 
+const PLAIN = new Set('about after also because before could from have here into just like more most much only over really some than that their them then there these they this those very video videos what when where which will with would your para lang yung dito ito iyan mga kasi pero ang hindi natin namin akin ating kung paano gamit tungkol'.split(' '));
+/** Hashtags made only from the words the user used. */
+export const tagsOf = (text, most = 5) => [...new Set((text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || []).filter((w) => !PLAIN.has(w)))].slice(0, most).map((w) => `#${w[0].toUpperCase()}${w.slice(1)}`);
+
 export function offlinePack(title) {
   const tag = '#' + title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
   return {

@@ -5,7 +5,7 @@ export const PLACES = {
   meet: { name: 'Meeting room', go: 'Team meeting', area: [15.8, 0, 22.6, 6.7], spots: {
     meet1: { at: [16.95, 1.35], look: [19.2, 4.2], act: 'lead', doing: 'Leading the meeting', tag: 'Leading' },
     ...Object.fromEntries([[17.9, 4.62], [19.2, 4.62], [20.5, 4.62], [16.75, 3.4], [21.65, 3.4]].map((at, i) => [`meet${i + 2}`, { at, look: i > 2 ? [19.2, 3.4] : [at[0], 0], act: 'sit', doing: 'In a meeting', tag: 'Meeting' }])),
-    ...Object.fromEntries([17.35, 18.6, 19.85, 21.1].map((x, i) => [`meet${i + 7}`, { at: [x, 5.6], look: [x, 0], act: 'listen', doing: 'In a meeting', tag: 'Meeting' }])) } }, // ten workers: six seats, four stand behind
+    ...Object.fromEntries([16.75, 17.72, 18.69, 19.66, 20.63, 21.6].map((x, i) => [`meet${i + 7}`, { at: [x, 5.6], look: [x, 0], act: 'listen', doing: 'In a meeting', tag: 'Meeting' }])) } }, // twelve workers: six seats, six stand behind
   eat: { name: 'Cafeteria', go: 'Cafeteria', area: [15.8, 6.7, 22.6, 13.5], spots: {
     eat1: { at: [16.55, 11.3], look: [17.7, 11.3], act: 'eat', doing: 'Eating lunch', tag: 'Lunch' }, eat2: { at: [18.85, 11.3], look: [17.7, 11.3], act: 'drink', doing: 'Having a drink', tag: 'Drink' },
     eat3: { at: [20.7, 10.0], look: [20.7, 11.15], act: 'eat', doing: 'Eating lunch', tag: 'Lunch' }, eat4: { at: [20.7, 12.3], look: [20.7, 11.15], act: 'drink', doing: 'Having a drink', tag: 'Drink' },
@@ -25,15 +25,15 @@ export const placeOf = (at) => Object.keys(PLACES).find((id) => at in PLACES[id]
 
 /** The avenue, the doors and the aisles between them. */
 export const NODES = {
-  av1: [15.1, 4.8], av2: [15.1, 10.3], av3: [15.1, 16.93], av4: [15.1, 20.4], av5: [15.1, 24.3], av6: [15.1, 28.5], av7: [15.1, 32.6], av0: [15.1, -1],
+  av1: [15.1, 4.8], av2: [15.1, 10.3], av3: [15.1, 16.93], av4: [15.1, 20.4], av5: [15.1, 24.3], av6: [15.1, 28.5], av7: [15.1, 32.6], av0: [15.1, -1], avN: [15.1, -9.1], avL: [15.1, 1.55], laneA: [15.1, 6.75], laneB: [15.1, 13.5],
   meetA: [15.95, 2.2], meetB: [15.95, 5.55], meetC: [19.2, 5.55], cafeA: [17.0, 9.95], cafeB: [19.3, 9.95], cafeC: [19.6, 12.3], stairA: [15.8, 16.93], stairB: [17.15, 16.93, DECK], deckA: [18.0, 16.95, DECK], deckB: [20.0, 16.95, DECK],
   filmA: [16.35, 23.5], filmB: [16.35, 25.55, 0.3], filmC: [16.35, 24.3], gymA: [17.85, 32.6], gymB: [19.9, 32.6],
   ...Object.fromEntries([17.6, 19.2, 20.8].flatMap((x, i) => [[`rowA${i}`, [x, 23.5]], [`rowB${i}`, [x, 25.75, 0.3]]])),
   ...Object.fromEntries(Object.entries(SPOTS).map(([id, s]) => [id, s.at])),
 };
 export const EDGES = [
-  ['hall2', 'av1'], ['gate', 'av2'], ['gardenR', 'av3'], ['plaza', 'av4'], ['sideR', 'av6'], ['av1', 'av2'], ['av2', 'av3'], ['av3', 'av4'], ['av4', 'av5'], ['av5', 'av6'], ['av6', 'av7'], ['av0', 'av1'],
-  ['av1', 'meetA'], ['meetA', 'meet1'], ['meetA', 'meet5'], ['av1', 'meetB'], ['meetB', 'meet2'], ['meetB', 'meetC'], ['meetC', 'meet3'], ['meetC', 'meet4'], ['meetC', 'meet6'], ['meetB', 'meet7'], ['meetC', 'meet8'], ['meetC', 'meet9'], ['meetC', 'meet10'],
+  ['gate', 'av2'], ['gardenR', 'av3'], ['plaza', 'av4'], ['sideR', 'av6'], ['av3', 'av4'], ['av4', 'av5'], ['av5', 'av6'], ['av6', 'av7'], ['av0', 'avL'], ['avL', 'av1'], ['avN', 'av0'], ['av1', 'laneA'], ['laneA', 'av2'], ['av2', 'laneB'], ['laneB', 'av3'],
+  ['av1', 'meetA'], ['meetA', 'meet1'], ['meetA', 'meet5'], ['av1', 'meetB'], ['meetB', 'meet2'], ['meetB', 'meetC'], ['meetC', 'meet3'], ['meetC', 'meet4'], ['meetC', 'meet6'], ['meetB', 'meet7'], ['meetC', 'meet8'], ['meetC', 'meet9'], ['meetC', 'meet10'], ['meetC', 'meet11'], ['meetC', 'meet12'],
   ['av2', 'cafeA'], ['cafeA', 'eat1'], ['cafeA', 'eat5'], ['cafeA', 'cafeB'], ['cafeB', 'eat6'], ['cafeB', 'eat2'], ['cafeB', 'eat3'], ['cafeB', 'cafeC'], ['cafeC', 'eat4'],
   ['av3', 'stairA'], ['stairA', 'stairB'], ['stairB', 'deckA'], ['deckA', 'roof5'], ['deckA', 'roof4'], ['deckB', 'roof1'], ['deckB', 'roof2'], ['deckB', 'roof3'], ['roof4', 'roof6'], ['roof6', 'deckB'], ['roof5', 'deckB'],
   ['av5', 'filmC'], ['filmC', 'filmA'], ['filmC', 'filmB'], ['filmA', 'rowA0'], ['rowA0', 'rowA1'], ['rowA1', 'rowA2'], ['filmB', 'rowB0'], ['rowB0', 'rowB1'], ['rowB1', 'rowB2'], ...[0, 1, 2].flatMap((i) => [[`rowA${i}`, `film${i + 1}`], [`rowB${i}`, `film${i + 4}`]]),
@@ -53,13 +53,20 @@ export function placeAsked(text) {
   return Object.keys(ASK).find((id) => ASK[id].test(t)) || '';
 }
 
+/** What a bot says to itself. Nothing here reports on work: that comes from the real task. */
+const ALONE = {
+  desk: ['Comfy.', 'Ready when you are!', 'All set, boss.', 'Love this office.'], work: ['On it!', 'Working on it.', 'Focus mode.'], walk: ["Let's go!", 'Wait for me!', 'La la la…', 'Off we go!'],
+  cafe: ['Comfy.', 'Coffee time.', 'So relaxing.', 'Recharging…'], eat: ['Yum!', 'So good.', 'One more bite.'], roof: ['Fresh air!', 'Comfy.', 'What a view!'], film: ['Popcorn!', 'So exciting!', 'Comfy.'], gym: ['Phew!', 'Almost there!', 'So strong!'], play: ['Woohoo!', "Let's play!", 'Game on!'], meet: ['Good idea.'],
+};
+export const alone = (where) => ALONE[where] || ALONE.cafe;
+
 /** Small talk when two of them share a place. */
 export const TALK = {
   meet: ['Good point.', 'I agree.'],
-  eat: ['This is delicious!', 'Want to share?', 'Best break of the day.', 'Try the donuts!'],
-  roof: ['What a view!', 'Smell the flowers.', 'So peaceful up here.', 'The city looks alive.'],
-  film: ['Shh, the best part!', 'Great shot!', 'Pass the popcorn.', 'I love this scene.'],
+  eat: ['This is delicious!', 'Are you full yet?', 'Want to share?', 'Best break of the day.', 'Try the donuts!'],
+  roof: ['What a view!', 'So comfy here.', 'Smell the flowers.', 'So peaceful up here.', 'The city looks alive.'],
+  film: ['Shh, the best part!', 'Great shot!', 'Pass the popcorn.', 'I love this scene.', 'No spoilers!'],
   gym: ['One more rep!', 'You can do it!', 'Feeling strong.', 'Beep. Battery at 110%.'],
-  play: ['Nice shot!', 'Rematch?', 'I almost had it!', 'Your turn.'],
-  hall: ['Hi, {name}!', 'Hello, {name}!', 'See you there, {name}.'],
+  play: ['Nice shot!', 'Rematch?', 'I almost had it!', 'Your turn.', 'Good game!'],
+  hall: ['Hi, {name}!', 'Hello, {name}!', 'See you there, {name}.', "Let's go, {name}!", 'Break time, {name}!'],
 };

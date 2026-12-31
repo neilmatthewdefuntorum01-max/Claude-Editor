@@ -12,8 +12,8 @@ test('a request for fireworks, and video topics that are not one', () => {
   for (const t of ['stop the fireworks', 'tama na ang paputok']) assert.equal(partyAsked(t), 'off', t);
   for (const t of ['make a video about fireworks', 'history of fireworks', 'paputok sa Bocaue video', 'new year']) assert.equal(partyAsked(t), '', t);
 });
-test('ten different spots, all reachable on foot', () => {
-  assert.equal(Object.keys(PARTY).length, 10); assert.equal(new Set(Object.values(PARTY).map((s) => s.at.join())).size, 10);
+test('twelve different spots, all reachable on foot', () => {
+  assert.equal(Object.keys(PARTY).length, 12); assert.equal(new Set(Object.values(PARTY).map((s) => s.at.join())).size, 12);
   for (const id of Object.keys(PARTY)) assert.equal(route('fluppy', id).at(-1), id);
 });
 test('asking for voices, and videos that only mention them', () => {

@@ -21,7 +21,7 @@ try {
   // Meeting: si Sachi ang nagpapatawag, at totoong estado ang iniuulat
   await say('Sachi, call a meeting'); await page.waitForSelector('.msg.notes'); const notes = await page.textContent('.msg.notes');
   assert.match(notes, /Sachi: No video yet/); for (const n of ['Nofie', 'Cloudy', 'Bitong', 'Bruno', 'Oreo', 'Casper', 'Cooper', 'Tofu', 'Fluppy']) assert.ok(notes.includes(`${n}:`), n);
-  await until('In a meeting', 9); assert.equal((await doing()).sachi, 'Leading the meeting'); await page.waitForSelector('.said:visible'); assert.match(await page.textContent('.said'), /No video yet|Ready/);
+  await until('In a meeting', 9); assert.equal((await doing()).sachi, 'Leading the meeting'); await page.waitForSelector('.said:visible'); assert.match(await page.locator('.said:visible').first().textContent(), /No video yet|Ready/);
   await page.evaluate(() => { window.FAST = 1; }); await page.click('.chat'); await page.waitForTimeout(1500); await page.screenshot({ path: `${root}out/place-meeting.png` });
   // May bagong trabaho: tigil ang meeting, takbo sa desk ang inutusan
   await page.evaluate(() => { window.OFF.set('nofie', 'work'); window.OFF.nextBreak = 1e9; window.FAST = 4; }); assert.equal(await page.evaluate(() => window.OFF.meeting), null);
@@ -32,10 +32,12 @@ try {
   for (const [id, text, n] of [['roof', 'Strolling in the garden', 1], ['eat', 'Eating lunch', 2], ['film', 'Watching a movie', 6]]) { await send(id); await until(text, n); const now = Object.values(await doing()); assert.ok(now.every((x) => !/desk/.test(x)), `${id}: ${now}`); }
   // Lumalabas ang usapan ng dalawang magkasama
   await page.evaluate(() => { window.OFF.quiet = 0; }); await page.waitForSelector('.said:visible');
+  // Walang pangalan sa ulo; maliliit na bula ng usapan, hindi sabay-sabay lahat
+  assert.equal(await page.locator('.walker span:visible').count(), 0); await page.evaluate(() => { window.FAST = 1; window.OFF.rest(); }); await page.waitForSelector('.said:visible:has-text("Let\'s go!")'); await page.waitForSelector('.said:visible:has-text("Break time!")'); await page.screenshot({ path: `${root}out/place-talk.png` }); assert.ok(await page.locator('.said:visible').count() <= 4); await page.evaluate(() => { window.FAST = 4; });
   // Kusang pumipili kapag walang ginagawa
   await page.evaluate(() => window.OFF.rest()); await page.waitForFunction(() => window.OFF.agents.every((a) => (a.path.at(-1) || a.at) !== a.id && !/^meet/.test(a.path.at(-1) || a.at)));
   // Dalawang pindot sa isla: ang palapag ng gym mismo
-  await page.evaluate(() => { const v = window.OFF.scene.view; Object.assign(v, { x: 19.2 - 11.4, y: 33.4 - 17.8, zoom: 0.3, goal: null, touched: true }); window.OFF.rest(); }); await page.waitForTimeout(400);
+  await page.evaluate(() => { const v = window.OFF.scene.view; Object.assign(v, { x: 19.2 - 13.5, y: 33.4 - 9.7, zoom: 0.3, goal: null, touched: true }); window.OFF.rest(); }); await page.waitForTimeout(400);
   const box = await page.locator('.floor').boundingBox(); await page.locator('.floor canvas').click({ position: { x: box.width / 2, y: box.height / 2 }, force: true }); await page.waitForSelector('#toast:has-text("gym")');
   // Team chart: kita rin ang ginagawa ng bawat isa
   await page.click('#chart-toggle'); await page.waitForFunction(() => /gym|treadmill|Boxing|weights|dumbbells|ball/i.test(document.querySelector('[data-bot=sachi] .busy-now').textContent)); assert.equal(await page.isVisible('.send'), false);

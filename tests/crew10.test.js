@@ -1,7 +1,7 @@
 // Bitong, Casper, Cooper at Fluppy: totoong tunog, edit, pagsusuri ng facts at ulat.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AGENTS, FLOW, STEPS } from '../docs/js/agents.js';
+import { AFFILIATE, AGENTS, FLOW, STEPS } from '../docs/js/agents.js';
 import { perform, plan } from '../docs/js/crew.js';
 import { cues, effect, music, RATE, soundFrom, TRACKS, trackFor } from '../docs/js/sound.js';
 import { applyEdit, editFrom, least, motion, planEdit, subtitles } from '../docs/js/cuts.js';
@@ -10,9 +10,9 @@ import { KINDS, Studio } from '../docs/js/studio.js';
 
 const scenes = () => ['Did you know?', 'It erupted in 1814 and buried a town.', 'Farmers grow crops on the rich soil around it.', 'Scientists watch it every day.', 'Follow us for more!'].map((narration) => ({ narration, caption: narration, query: 'x', seconds: 4 }));
 
-test('sampung bot, siyam na hakbang, at si Sachi ang nagbabantay', () => {
-  assert.equal(Object.keys(AGENTS).length, 10); assert.equal(new Set(Object.values(AGENTS).map((a) => a.color)).size, 10);
-  assert.deepEqual([...FLOW].sort(), Object.keys(AGENTS).filter((a) => a !== 'sachi').sort());
+test('labindalawang bot, siyam na hakbang, at si Sachi ang nagbabantay', () => {
+  assert.equal(Object.keys(AGENTS).length, 12); assert.equal(new Set(Object.values(AGENTS).map((a) => a.color)).size, 12);
+  assert.deepEqual([...FLOW].sort(), Object.keys(AGENTS).filter((a) => a !== 'sachi' && !AFFILIATE.includes(a)).sort());
   const seen = []; for (let k = 'research'; k; k = STEPS[k].next) seen.push(k); assert.equal(seen.length, Object.keys(STEPS).length);
   const order = seen.map((k) => Object.entries(KINDS[k].skill).sort((a, b) => b[1] - a[1])[0][0]); assert.deepEqual([...new Set(order)], FLOW);
 });

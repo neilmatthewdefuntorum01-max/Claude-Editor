@@ -1,4 +1,5 @@
-// Ang sampung empleyado at ang daloy ng trabaho nila.
+// Ang sampung empleyado, ang dalawang pang-affiliate at ang daloy ng trabaho nila.
+import { ownPack } from './motion.js';
 import { HOME } from './account.js';
 import { ask, canSearch, explain, keyOf } from './ai.js';
 import { offlinePack, offlineScript, offlineTale, parseCommand, readSeconds, sentences, shortCaption, suggestStyle } from './brain.js';
@@ -26,7 +27,11 @@ export const AGENTS = {
   casper: { name: 'Casper', role: 'Video Editor', starter: 'Change the edit: ', color: '#2f9df4', skills: ['Edit', 'Effects', 'Subtitles'], icon: 'M3 4h18v16H3zm2.200 2.200v11.600h13.600V6.200zM9.700 8.200l6.300 3.800-6.300 3.800z' },
   cooper: { name: 'Cooper', role: 'Fact Checker', starter: 'Check the facts', color: '#5b57d6', skills: ['Verify', 'Validate', 'Correct'], icon: 'M12 2l8 3v6.500c0 5-3.400 8.700-8 10.500-4.600-1.800-8-5.500-8-10.500V5zm0 2.400L6.200 6.600v4.900c0 3.700 2.300 6.500 5.800 8.100 3.500-1.600 5.800-4.400 5.800-8.100V6.600zM11 15.600l-3.300-3.300 1.500-1.500L11 12.600l3.900-3.900 1.500 1.500z' },
   fluppy: { name: 'Fluppy', role: 'Analytics Specialist', starter: 'Make the report', color: '#86dcae', skills: ['Insights', 'Reports', 'Growth'], icon: 'M4 13h4v8H4zm6-5h4v13h-4zm6-5h4v18h-4z' },
+  mijo: { name: 'Mijo', role: 'TikTok Shop Product', starter: 'Product: ', color: '#e03a45', skills: ['Product', 'TikTok post'], icon: 'M4 8h3.500a4.500 4.500 0 0 1 9 0H20l-1 13H5zm5.700 0h4.600a2.300 2.300 0 0 0-4.600 0z' },
+  bob: { name: 'Bob', role: 'Shopee Link on Facebook', starter: 'Product: ', color: '#b4cf3a', skills: ['Shopee link', 'Facebook post'], icon: 'M10.600 13.400a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1.700 1.700 1.500 1.500 1.700-1.700a1.900 1.900 0 0 1 2.700 2.700l-3 3a1.900 1.900 0 0 1-2.900-.2zM13.400 10.600a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1.700-1.700-1.500-1.500-1.700 1.700a1.900 1.900 0 0 1-2.700-2.700l3-3a1.900 1.900 0 0 1 2.900.2z' },
 };
+/** Nasa opisina lang kapag bukas ang Affiliate Mode: si Mijo sa TikTok Shop, si Bob sa Shopee. */
+export const AFFILIATE = ['mijo', 'bob'];
 /** Ang pagkakasunod ng trabaho sa isang bagong video. Si Sachi ang nagbabantay sa bawat hakbang. */
 export const FLOW = ['nofie', 'cloud', 'bitong', 'bruno', 'oreo', 'casper', 'cooper', 'tofu', 'fluppy'];
 
@@ -319,8 +324,8 @@ export async function marketing(cfg, project, say, note = '') {
   const pack = await smart(cfg, say, who, async () => (await ask(cfg, {
     schema: PACK, signal: cfg.signal,
     system: `${house(cfg, who)} ${being(who, 'tofu')} Give 3 titles (up to 60 characters, no misleading clickbait), one description ending with a question, 5 to 8 hashtags with #, one concrete posting tip, and "when": the day and time you suggest for posting, with the reason in one short sentence. No made-up statistics.`,
-    messages: [{ role: 'user', content: `${project.title}\n${project.scenes.map((s) => s.narration).join('\n')}${note ? `\n\nThe user asked: ${note}` : ''}` }],
-  })).data, () => offlinePack(project.title));
+    messages: [{ role: 'user', content: `${project.title}\n${project.about ? `This is the user's own video. In their words it is about: ${project.about}\n` : ''}${project.scenes.map((s) => s.narration).join('\n')}${note ? `\n\nThe user asked: ${note}` : ''}` }],
+  })).data, () => (project.own ? ownPack(project) : offlinePack(project.title)));
   say(who, 'The publishing pack is ready.', 'done');
   return pack;
 }

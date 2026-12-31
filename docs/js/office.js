@@ -1,11 +1,11 @@
 // The living office: agents walk between their own offices, the break areas, the game zone and the five places on the east side.
-import { AGENTS } from './agents.js';
+import { AFFILIATE, AGENTS } from './agents.js';
 import { Chart } from './chart.js';
 import { avatar } from './characters.js';
-import { ROOMS, ROOM } from './office-map.js';
+import { officeOf, ROOMS } from './office-map.js';
 import { FUN } from './play.js';
 import { BOX, CHEERS, newYear, PARTY, PARTY_EDGES } from './party.js';
-import { EDGES as EAST, NODES as EASTERN, PLACES, SPOTS as REGULAR, TALK, placeOf } from './places.js';
+import { EDGES as EAST, NODES as EASTERN, PLACES, SPOTS as REGULAR, TALK, alone, placeOf } from './places.js';
 
 const SPOTS = { ...REGULAR, ...PARTY };
 
@@ -14,23 +14,24 @@ const NET = 7.2;
 
 /* ---------- Walkable map, in metres from the back left corner of the island ---------- */
 const NODES = {
-  hall0: [4.1, 4.8], hall1: [8.9, 4.8], hall2: [13.7, 4.8], station1: [1.95, 4.8],
+  station1: [1.95, 1.55], pass0: [23.35, -1], passA: [23.35, 6.75], pass1: [23.35, 7.1], passB: [23.35, 13.5], pass2: [23.35, 15.2], passC: [23.35, 20.6], pass3: [23.35, 23.3], passD: [23.35, 28.6], pass4: [23.35, 31.4],
   station2: [12.9, 12.1], gate: [13.4, 10.3], pathR: [10.2, 10.3], pathL: [4.2, 10.3], cornerL: [1, 10.3],
   court1: [4.2, 12.4], court2: [10.2, 12.4], court3: [3.1, 13.9], court4: [11.3, 13.9],
   gardenR: [13.4, 16.93], gardenL: [1, 16.93], walk: [7.3, 16.93], lane: [8.7, 17.1], stand1: [9.75, 17.3], stand2: [11.2, 17.3], garden1: [6.4, 17.45], garden2: [2.9, 17.0],
   plaza: [8.7, 20.4], plazaC: [7.2, 20.4], mid: [7.2, 24.6], cross: [7.2, 28.5], lounge: [4.6, 24.9], ps1: [2.4, 24.3], ps2: [4.0, 24.3], hall3: [9.1, 24.6], hall4: [11.9, 24.6], arc1: [9.0, 23.35], arc2: [10.45, 23.35], arc3: [11.9, 23.35], arc4: [13.35, 23.35],
-  rc1: [5.0, 28.75], sideR: [13.4, 28.5], endR: [13.4, 34.7], north0: [4.1, -1], north1: [8.9, -1], north2: [13.7, -1], north3: [19.9, -1], rc2: [8.9, 34.6], ...EASTERN, ...Object.fromEntries(Object.entries(PARTY).map(([id, s]) => [id, s.at])),
+  rc1: [5.0, 28.75], sideR: [13.4, 28.5], endR: [13.4, 34.7], rc2: [8.9, 34.6], ...EASTERN, ...Object.fromEntries(Object.entries(PARTY).map(([id, s]) => [id, s.at])),
 };
 const EDGES = [
-  ['station1', 'hall0'], ['hall0', 'hall1'], ['hall1', 'hall2'], ['tofuSide', 'gate'], ['gate', 'station2'], ['gate', 'pathR'], ['pathR', 'pathL'], ['pathL', 'cornerL'],
+  ['station1', 'avL'], ['gate', 'station2'], ['gate', 'pathR'], ['pathR', 'pathL'], ['pathL', 'cornerL'],
   ['pathL', 'court1'], ['pathL', 'court3'], ['pathR', 'court2'], ['pathR', 'court4'],
   ['gate', 'gardenR'], ['cornerL', 'gardenL'], ['gardenR', 'stand2'], ['stand2', 'stand1'], ['stand1', 'lane'], ['lane', 'walk'], ['walk', 'garden1'], ['garden1', 'garden2'], ['garden2', 'gardenL'],
   ['lane', 'plaza'], ['plaza', 'plazaC'], ['plazaC', 'mid'], ['mid', 'cross'], ['mid', 'lounge'], ['lounge', 'ps1'], ['lounge', 'ps2'], ['mid', 'hall3'], ['hall3', 'hall4'], ['hall3', 'arc1'], ['hall3', 'arc2'], ['hall4', 'arc3'], ['hall4', 'arc4'],
-  ['cross', 'rc1'], ['cross', 'sideR'], ['sideR', 'endR'], ['endR', 'rc2'], ['north0', 'north1'], ['north1', 'north2'], ['north2', 'av0'], ['av0', 'north3'], ...EAST, ...PARTY_EDGES,
+  ['cross', 'rc1'], ['cross', 'sideR'], ['sideR', 'endR'], ['endR', 'rc2'], ['laneA', 'passA'], ['laneB', 'passB'], ['av4', 'passC'], ['av6', 'passD'], ...['pass0', 'passA', 'pass1', 'passB', 'pass2', 'passC', 'pass3', 'passD', 'pass4'].map((n, i, all) => [n, all[i + 1]]).filter(([, n]) => n),
+  ['nofieDoor', 'cloudDoor'], ['cloudDoor', 'av0'], ['av0', 'bitongDoor'], ['bitongDoor', 'pass0'], ['pass0', 'cooperDoor'], ['pass1', 'oreoDoor'], ['pass2', 'casperDoor'], ['pass3', 'tofuDoor'], ['pass4', 'fluppyDoor'], ['sachiDoor', 'pathL'], ['sachiDoor', 'pathR'], ['brunoDoor', 'pathR'], ['brunoDoor', 'gate'], ['mijoDoor', 'avN'], ['avN', 'bobDoor'], ...EAST, ...PARTY_EDGES,
 ];
 /** Where a break can be spent besides the court, and what each spot looks at. */
 const REST = {
-  station1: [0, 4.8], station2: [14.4, 12.1], stand1: [9.75, 15], stand2: [11.2, 15], garden1: [7.3, 18.6], garden2: [3.9, 18.4],
+  station1: [0, 1.55], station2: [14.4, 12.1], stand1: [9.75, 15], stand2: [11.2, 15], garden1: [7.3, 18.6], garden2: [3.9, 18.4],
   ps1: [2.7, 22], ps2: [3.7, 22], arc1: [9.0, 21.6], arc2: [10.45, 21.6], arc3: [11.9, 21.6], arc4: [13.35, 21.6], rc1: [6.2, 31.65], rc2: [8.0, 31.65],
   ...Object.fromEntries(Object.entries(REGULAR).filter(([id]) => placeOf(id) !== 'meet').map(([id, s]) => [id, s.look])), // meetings are for when Sachi calls one
 };
@@ -38,9 +39,10 @@ const GAMES = { ps: 'Playing PlayStation', arc: 'Playing at the arcade', rc: 'Ra
 const SHORT = { Working: 'Working', 'At the desk': 'At desk', 'Running to the desk': 'To desk', 'Playing PlayStation': 'PlayStation', 'Playing at the arcade': 'Arcade', 'Racing RC cars': 'RC race', 'Playing pickleball': 'Pickleball', 'Watering the garden': 'Garden', 'Having coffee': 'Coffee', 'Calling a meeting': 'Leading' }; // on the small name tag
 const gameAt = (at) => Object.keys(GAMES).find((g) => new RegExp(`^${g}\\d`).test(at)) || '';
 for (const [id, [x, y]] of Object.entries(ROOMS)) {
-  NODES[id] = [x + 2, y + 1.45];
-  NODES[`${id}Side`] = [x + 4.1, y + 1.6];
-  EDGES.push([id, `${id}Side`], [`${id}Side`, `${y < 0 ? 'north' : 'hall'}${Math.round(x / 4.8)}`]);
+  NODES[id] = [x + 3.2, y + 2.45];
+  NODES[`${id}Side`] = [x + 5.2, y + 2.6];
+  NODES[`${id}Door`] = [x + 5.1, y + 7.1]; // the lane outside
+  EDGES.push([id, `${id}Side`], [`${id}Side`, `${id}Door`]);
 }
 
 /** Shortest list of nodes from one place to another, both included. */
@@ -82,12 +84,13 @@ function best(spot, score) {
 }
 
 export class Office {
-  constructor(host, onTap, onAlert, onPlace, onWalk = () => {}) {
-    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}<small></small></span><i></i></button><button type="button" class="bang" data-alert="${id}" hidden><b>!</b><em></em></button>`).join('') + '<button type="button" class="chat" aria-label="Chat with Sachi" aria-expanded="false" aria-controls="log composer"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="talk-on" d="M4 5h16v11H10l-5 4v-4H4z"/><path class="talk-off" d="M6 9l6 6 6-6"/></svg></button><button type="button" class="send" aria-label="Send the team somewhere" aria-expanded="false" aria-controls="places"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.400"/></svg></button><div class="places" id="places" hidden></div><span class="you" hidden>You</span><div class="walk" hidden><div class="walk-top"><button type="button" data-walk="stop" hidden>Stop</button><button type="button" data-walk="third" aria-pressed="false">See my bot</button></div><div class="walk-do"><button type="button" class="near" hidden></button><button type="button" class="do" hidden></button></div><div class="hud" hidden><b role="status"></b><span class="meter" hidden><i></i><u></u></span></div><button type="button" class="hit" hidden></button><div class="stick" aria-hidden="true"><i></i></div></div><p class="said" aria-hidden="true" hidden></p><p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
+  constructor(host, onTap, onAlert, onPlace, onWalk = () => {}, onMode = () => {}) {
+    host.innerHTML = Object.entries(AGENTS).map(([id, a]) => `<button type="button" class="walker" data-agent="${id}" aria-label="${a.name}, ${a.role.replace('&', '&amp;')}">${avatar(id)}<span>${a.name}<small></small></span><i></i></button><button type="button" class="bang" data-alert="${id}" hidden><b>!</b><em></em></button><p class="said" data-said="${id}" aria-hidden="true" hidden></p>`).join('') + '<button type="button" class="chat" aria-label="Chat with Sachi" aria-expanded="false" aria-controls="log composer"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="talk-on" d="M4 5h16v11H10l-5 4v-4H4z"/><path class="talk-off" d="M6 9l6 6 6-6"/></svg></button><button type="button" class="send" aria-label="Send the team somewhere" aria-expanded="false" aria-controls="places"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.400"/></svg></button><div class="places" id="places" hidden></div><span class="you" hidden>You</span><div class="walk" hidden><div class="walk-top"><button type="button" data-walk="stop" hidden>Stop</button><button type="button" data-walk="third" aria-pressed="false">See my bot</button></div><div class="walk-do"><button type="button" class="near" hidden></button><button type="button" class="do" hidden></button></div><div class="hud" hidden><b role="status"></b><span class="meter" hidden><i></i><u></u></span></div><button type="button" class="hit" hidden></button><div class="stick" aria-hidden="true"><i></i></div></div><p class="howto" aria-hidden="true">Drag to turn it 360°</p>';
     this.host = host;
-    this.board = new Chart(host, onTap, onAlert);
-    this.agents = Object.keys(AGENTS).map((id, i) => ({ id, x: NODES[id][0], y: NODES[id][1], h: 0, at: id, path: [], state: 'idle', face: 0, swing: 0, phase: i * 1.1, tag: host.querySelector(`[data-agent=${id}]`), bang: host.querySelector(`[data-alert=${id}]`) }));
-    for (const a of this.agents) a.note = a.tag.querySelector('small');
+    this.board = new Chart(host, onTap, onAlert, onMode);
+    this.all = Object.keys(AGENTS).map((id, i) => ({ id, x: NODES[id][0], y: NODES[id][1], h: 0, at: id, path: [], state: 'idle', face: 0, swing: 0, phase: i * 1.1, tag: host.querySelector(`[data-agent=${id}]`), bang: host.querySelector(`[data-alert=${id}]`) }));
+    for (const a of this.all) { a.note = a.tag.querySelector('small'); a.said = host.querySelector(`[data-said=${a.id}]`); }
+    this.crew(false);
     this.menu(onPlace);
     this.owner = { id: 'owner', x: 15.1, y: 10.3, h: 0, yaw: -Math.PI / 2, pitch: -0.12, third: false, at: 'owner', path: [], act: '', game: '', mood: 'happy', face: -Math.PI / 2, swing: 0, lift: 0, lean: 0, phase: 7, tag: host.querySelector('.you') };
     this.walking = false; this.push = [0, 0]; this.keys = new Set(); this.met = {}; this.legs(onAlert, onWalk);
@@ -121,6 +124,13 @@ export class Office {
 
   /** The chat stays out of sight until it is needed; then the office makes room for it. */
   chat(open) { this.host.classList.toggle('small', open); this.chatting.setAttribute('aria-expanded', open); this.chatting.setAttribute('aria-label', open ? 'Hide the chat' : 'Chat with Sachi'); }
+
+  /** Affiliate Mode: Mijo and Bob come to the office, or go home. Their offices stay. */
+  crew(on) {
+    this.board.mode(on); this.agents = this.all.filter((a) => on || !AFFILIATE.includes(a.id));
+    if (this.fun?.mate && !this.agents.includes(this.fun.mate)) this.stop();
+    for (const a of this.all) { const here = this.agents.includes(a); if (a.tag.hidden === here) { a.tag.hidden = !here; if (here) Object.assign(a, { at: a.id, path: [], state: 'idle', x: NODES[a.id][0], y: NODES[a.id][1], h: 0 }); else { a.bang.hidden = a.said.hidden = true; if (this.talk?.a === a) this.talk = null; if (this.beside === a) this.beside = null; } } }
+  }
 
   /** Shows who is waiting for the user: { id: { tone, count } }. */
   alerts(all) {
@@ -324,7 +334,7 @@ export class Office {
   /** The office under a tap. */
   room(e) {
     const [x, y] = this.scene?.at(e.clientX, e.clientY) || [-1, -1];
-    return Object.keys(ROOMS).find((id) => { const [rx, ry] = ROOMS[id]; return x > rx && x < rx + ROOM[0] && y > ry && y < ry + ROOM[1]; });
+    return Object.keys(ROOMS).find((id) => { const [rx, ry, w, d] = officeOf(id); return x > rx && x < rx + w && y > ry && y < ry + d; });
   }
 
   /** work = go to the desk; done = finish up, then take a break. */
@@ -338,7 +348,7 @@ export class Office {
       this.meeting = null; // a task ends the meeting
       this.go(a, id);
       this.nextBreak = Math.min(this.nextBreak, 0.6); // the others may need a new pickleball partner
-    } else if (a.state === 'work') a.leave = 4;
+    } else if (a.state === 'work') { a.leave = 4; if (state === 'done') this.murmur(a, 'Done!'); }
   }
 
   /** Isang pitik: takbo lahat sa sariling desk, at doon muna hanggang magpahinga o may matapos na trabaho. */
@@ -396,6 +406,8 @@ export class Office {
       this.nextBreak = 44 + Math.random() * 12; // long enough to reach the race track and enjoy it
       const { fun } = this; const plan = breakPlan(this.agents.filter((a) => a.state === 'idle' && a !== fun?.mate && !(fun?.f.kind === 'court' && this.headed(a).startsWith('court'))).map((a) => a.id), Math.random, fun?.spot);
       for (const a of this.agents) if (plan[a.id]) this.go(a, plan[a.id]);
+      const off = this.agents.filter((a) => plan[a.id]).sort(() => Math.random() - 0.5); const far = (a) => Math.hypot(a.x - off[0].x, a.y - off[0].y);
+      if (off.length) { this.murmur(off[0], "Let's go!"); if (off[1]) this.murmur(off.slice(1).sort((a, b) => far(b) - far(a))[0], 'Break time!'); }
     }
     if (this.walking) this.stride(dt);
     this.play(dt);
@@ -432,12 +444,24 @@ export class Office {
     if (this.scene && slide !== this.slide) { this.slide = slide; this.scene.slide(this.meeting && { title: this.meeting.title, notes: this.meeting.notes.map(([id, line]) => [AGENTS[id].name, line]), i: this.meeting.i }); }
   }
 
-  /** A speech bubble over one agent. */
-  speak(id, text, seconds = 3) { this.talk = { a: this.agents.find((x) => x.id === id), text, left: seconds }; const n = this.host.querySelector('.said'); n.textContent = text; n.hidden = false; }
+  /** A small bubble over one bot. Several can talk at once. */
+  murmur(a, text, seconds = 2.4) {
+    for (const b of this.agents) if (b !== a && Math.hypot(a.x - b.x, a.y - b.y) < 1.8) b.said.hidden = true; // two bubbles side by side would cover each other
+    a.said.textContent = text; a.said.hidden = false; a.saying = seconds;
+  }
+
+  /** The conversation everyone follows: one line at a time. */
+  speak(id, text, seconds = 3) { if (this.talk) this.talk.a.saying = 0; const a = this.agents.find((x) => x.id === id); this.talk = { a, text, left: seconds }; this.murmur(a, text, seconds); }
 
   /** Two who meet greet each other; two in the same place turn and chat. */
   chatter(dt) {
-    if (this.talk && (this.talk.left -= dt) <= 0) { const { back } = this.talk; this.talk = null; this.host.querySelector('.said').hidden = true; if (back) { this.speak(...back); return; } this.quiet = 3 + Math.random() * 4; }
+    for (const a of this.agents) if (!a.said.hidden && (a.saying -= dt) <= 0) a.said.hidden = true;
+    if (!this.meeting && !this.party && (this.hush = (this.hush ?? 4) - dt) <= 0) { // now and then somebody says how it is going
+      this.hush = 1.6 + Math.random() * 2.4; const busy = this.agents.filter((a) => !a.said.hidden);
+      const near = this.agents.filter((a) => a.said.hidden && !busy.some((b) => Math.hypot(a.x - b.x, a.y - b.y) < 4)); const a = near[Math.floor(Math.random() * near.length)];
+      if (a && busy.length < 3) { const list = alone(a.path.length && a.state !== 'work' ? 'walk' : a.state === 'work' ? 'work' : a.at === a.id ? 'desk' : placeOf(a.at) || (gameAt(a.at) || a.at.startsWith('court') ? 'play' : 'cafe')); this.murmur(a, list[Math.floor(Math.random() * list.length)]); }
+    }
+    if (this.talk && (this.talk.left -= dt) <= 0) { const { back } = this.talk; this.talk = null; if (back) { this.speak(...back); return; } this.quiet = 3 + Math.random() * 4; }
     if (this.talk || this.meeting || this.party || (this.quiet = (this.quiet ?? 6) - dt) > 0) return;
     const free = this.agents.filter((a) => a.state === 'idle' && !a.hurry && a.at !== a.id);
     const pairs = free.flatMap((a, i) => free.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => Math.hypot(a.x - b.x, a.y - b.y) < 3.6 && !a.path.length === !b.path.length);
@@ -472,11 +496,10 @@ export class Office {
       a.mood = a.act === 'lift' || a.act === 'run' || a.act === 'box' ? 'busy' : a.court || a.cafe || a.garden || a.game || a.act ? 'happy' : moving && rush ? 'busy' : 'calm';
       const now = this.doing(a); if (now !== a.now) { a.now = now; a.note.textContent = (!moving && spot?.tag) || SHORT[now] || 'Walking'; a.tag.setAttribute('aria-label', `${AGENTS[a.id].name}, ${AGENTS[a.id].role}: ${now}`); this.board.now(a.id, now); }
       for (const c of ['court', 'garden', 'typing']) a.tag.classList.toggle(c, a[c]);
-      a.tag.classList.toggle('coffee', a.cafe); a.tag.classList.toggle('crowd', a.act === 'cheer'); // ten name tags side by side would hide the show
+      a.tag.classList.toggle('coffee', a.cafe);
     }
     if (!this.host.classList.contains('charted')) this.scene?.draw(this.shown ? [...this.agents, this.owner] : this.agents, this.shot, t, this.dt, still);
-    if (this.scene) { for (const a of this.agents) for (const n of [a.tag, a.bang]) n.classList.toggle('unseen', Boolean(a.unseen)); this.owner.tag.hidden = !this.shown || Boolean(this.owner.unseen); this.host.querySelector('.said').classList.toggle('unseen', Boolean(this.talk?.a.unseen)); }
-    for (const a of this.agents) if (!a.bang.hidden && this.scene) a.bang.style.transform = `${a.tag.style.transform} translateY(-34px)`; // just above the name
-    if (this.talk && this.scene) this.host.querySelector('.said').style.transform = `${this.talk.a.tag.style.transform} translateY(-34px)`;
+    if (this.scene) { for (const a of this.agents) for (const n of [a.tag, a.bang, a.said]) n.classList.toggle('unseen', Boolean(a.unseen)); this.owner.tag.hidden = !this.shown || Boolean(this.owner.unseen); }
+    if (this.scene) for (const a of this.agents) { if (!a.bang.hidden) a.bang.style.transform = a.tag.style.transform; if (!a.said.hidden) { const x = parseFloat(a.tag.style.transform.slice(10)); const half = a.said.offsetWidth / 2 + 6; const push = clamp(x, half, Math.max(half, this.host.clientWidth - half)) - x; a.said.style.transform = `${a.tag.style.transform} translate(${push}px,${a.bang.hidden ? -4 : -34}px)`; a.said.style.setProperty('--tail', `${-push}px`); } }
   }
 }

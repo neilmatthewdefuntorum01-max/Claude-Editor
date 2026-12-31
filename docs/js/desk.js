@@ -2,7 +2,7 @@
 const KEY = 'ai-office-pending';
 const RANK = { red: 3, yellow: 2, green: 1 };
 /** What each kind of alert needs to still make sense. */
-const NEEDS = { source: 'task', topic: 'task', language: 'task', script: 'task', style: 'task', model: 'task', assets: 'task', facts: 'proof', voices: 'scenes', failed: 'task', resume: 'task', cover: 'covers', publish: 'pack' };
+const NEEDS = { source: 'task', topic: 'task', language: 'task', script: 'task', style: 'task', model: 'task', assets: 'task', facts: 'proof', voices: 'scenes', failed: 'task', resume: 'task', cover: 'covers', publish: 'pack', about: 'scenes', shop: 'scenes', product: 'scenes' };
 
 export class Desk {
   constructor(onChange = () => {}, store = globalThis.localStorage) {
@@ -10,7 +10,9 @@ export class Desk {
     try { const d = JSON.parse(store.getItem(KEY) || '{}'); this.task = d.task || null; this.list = Array.isArray(d.list) ? d.list : []; } catch { /* start clean */ }
   }
 
-  save() { try { this.store.setItem(KEY, JSON.stringify({ task: this.task, list: this.list })); } catch { /* storage is full or blocked */ } this.onChange(); }
+  /** Remembers without redrawing, so nobody is interrupted while they type. */
+  keep() { try { this.store.setItem(KEY, JSON.stringify({ task: this.task, list: this.list })); } catch { /* storage is full or blocked */ } }
+  save() { this.keep(); this.onChange(); }
 
   /** One alert of a kind for each agent; the same warning twice is still one warning. */
   add(alert) {
@@ -29,6 +31,9 @@ export class Desk {
 
   /** Drops the video in progress and the questions about it. */
   drop() { this.task = null; this.list = this.list.filter((a) => !NEEDS[a.type]); this.save(); }
+
+  /** The questions about the open video, to put away with it. */
+  about() { return this.list.filter((a) => NEEDS[a.type] && NEEDS[a.type] !== 'task'); }
 
   /** An alert whose task is gone can't be answered, so it goes too. */
   prune(project) {

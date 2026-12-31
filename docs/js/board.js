@@ -52,8 +52,8 @@ export function versionText(kind, d) {
 
 export class Board {
   /** cards(): what waits for the user; project(): the open video's job; restore(version), copy(text): actions. */
-  constructor(host, studio, { cards, project, restore, copy, busy }) {
-    Object.assign(this, { host, studio, cards, project, restore, copy, busy, tab: 'approve', job: '', shown: 20 });
+  constructor(host, studio, { cards, project, restore, copy, busy, crew }) {
+    Object.assign(this, { host, studio, cards, project, restore, copy, busy, crew, tab: 'approve', job: '', shown: 20 });
     const seg = el('div', { className: 'seg board-tabs', role: 'group', ariaLabel: 'Board sections' }, ...TABS.map(([id, label]) => { const b = el('button', { type: 'button', textContent: label, onclick: () => this.go(id) }); b.dataset.tab = id; return b; }));
     this.body = el('div', { className: 'board-body' }); host.append(seg, this.body);
   }
@@ -96,8 +96,8 @@ export class Board {
   facts(rows) { return el('dl', { className: 'pairs' }, ...rows.filter(Boolean).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: String(v) })])); }
 
   team() {
-    return [el('p', { className: 'hint', textContent: 'Counted from the real tasks on this phone. A dash means there is no data yet.' }), ...Object.entries(AGENTS).map(([id, a]) => {
-      const s = this.studio.stats(id); const n = (v) => v ?? '–';
+    return [el('p', { className: 'hint', textContent: 'Counted from the real tasks on this phone. A dash means there is no data yet.' }), ...this.crew().map((id) => {
+      const a = AGENTS[id]; const s = this.studio.stats(id); const n = (v) => v ?? '–';
       return el('section', { className: 'mate' }, el('h3', { textContent: a.name }), el('small', { textContent: a.role }), el('div', { className: 'stats' }, ...(id === 'sachi' ? [['Tasks assigned', this.studio.tasks.filter((t) => !t.why.startsWith('You asked')).length], ['Videos finished', this.studio.know.filter((k) => k.type === 'project').length], ['Reviews given', s.reviews]] : [['Completed', s.done], ['Failed', s.failed], ['Revisions', s.revisions], ['Quality', n(s.score)], ['Average time', s.ms === null ? '–' : long(s.ms)], ['Open now', s.open], ['Late', s.late], ['Rejected', s.rejected], ['Reviews given', s.reviews]]).map(([k, v]) => el('div', {}, el('b', { textContent: v }), el('span', { textContent: k })))));
     })];
   }

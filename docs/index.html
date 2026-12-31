@@ -25,6 +25,7 @@
     </header>
     <div id="log" class="log" role="log" aria-live="polite"></div>
     <form id="composer" class="composer">
+      <button id="send-video" type="button" class="btn alt mic" aria-label="Send Sachi your own video"><svg viewBox="0 0 24 24"><path d="M10.500 4h3v6.500H20v3h-6.500V20h-3v-6.500H4v-3h6.500z"/></svg></button><input id="own-video" type="file" accept="video/*" hidden aria-label="Your own video">
       <input id="say" type="text" autocomplete="off" enterkeyhint="send" placeholder="Say or type a topic" aria-label="Message the team">
       <button id="mic" type="button" class="btn alt mic" aria-label="Talk to Sachi"><svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zm7-4a7 7 0 0 1-6 6.9V21h-2v-3.1A7 7 0 0 1 5 11h2a5 5 0 0 0 10 0z"/></svg></button>
       <button id="send" class="btn">Send</button>
@@ -52,6 +53,7 @@
   </section>
 
   <section id="v-video" class="view" hidden>
+    <div id="library" class="library" hidden><h2>My videos</h2><ul id="shelf"></ul></div>
     <div id="video-empty" class="empty"><h2>No video yet</h2><p>Give Sachi a topic, or start from a blank project.</p><button id="blank" class="btn">Blank project</button></div>
     <div id="video-main" hidden>
       <div class="stage"><canvas id="screen" width="720" height="1280"></canvas><button id="play" class="play" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg></button></div>
@@ -61,6 +63,7 @@
         <label>Format<select id="format"><option value="2d">2D animation</option><option value="footage">Photos and clips</option></select></label>
         <label>Shape<select id="ratio"><option>9:16</option><option>1:1</option><option>16:9</option></select></label>
         <label>Look<select id="look"><option value="auto">Bruno's pick</option><option value="natural">Natural</option><option value="cinema">Cinema</option><option value="vintage">Vintage</option></select></label>
+        <label>Motion graphics<select id="motion"><option value="1">On</option><option value="">Off</option></select></label>
         <label>Music track<select id="music-pick"></select></label>
         <label>Sound effects<select id="sfx"><option value="1">On</option><option value="">Off</option></select></label>
         <label>Music volume<input id="music-vol" type="range" min="0" max="1" step="0.05"></label>

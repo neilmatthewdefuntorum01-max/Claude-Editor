@@ -5,6 +5,7 @@ import { saidAt, talking, turnAt } from './dialogue.js';
 import { isKeyWord, labelOf } from './director.js';
 import { cut, FINISH, finish } from './finish.js';
 import { MODELS } from './models.js';
+import { drawMotion } from './motion.js';
 import { cell, pixelText } from './pixel.js';
 import { cues, effect, music, RATE } from './sound.js';
 
@@ -66,7 +67,7 @@ export class Player {
     for (const [scene, e] of this.els) {
       if (!project.scenes.includes(scene) || scene.media?.blob !== e.blob) { URL.revokeObjectURL(e.url); e.el.src = ''; this.els.delete(scene); }
     }
-    const bad = [];
+    const bad = []; this.best = project.frame ? await createImageBitmap(project.frame).catch(() => null) : null;
     if (project.format === '2d') await this.prepare(project, bad);
     await Promise.all(project.scenes.map(async (scene, i) => {
       const { media } = scene;
@@ -123,7 +124,8 @@ export class Player {
     const c = document.createElement('canvas'); const { width: W, height: H } = this.canvas; Object.assign(c, { width: W, height: H });
     const g = c.getContext('2d'); const u = Math.min(W, H);
     const live = this.g; this.g = g;
-    try { if (project.format === '2d') { this.drawToon(scene, Math.min(1.5, scene.seconds / 2)); if (project.look === 'auto' && !this.skin.pixel) finish(g, W, H, project.style, 1.5); } else this.drawMedia(scene, scene.seconds / 2, 0); } finally { this.g = live; }
+    const pic = !n && this.best; // the best frame of the user's own video
+    try { if (pic) { const k = Math.max(W / pic.width, H / pic.height); g.drawImage(pic, (W - pic.width * k) / 2, (H - pic.height * k) / 2, pic.width * k, pic.height * k); } else if (project.format === '2d') { this.drawToon(scene, Math.min(1.5, scene.seconds / 2)); if (project.look === 'auto' && !this.skin.pixel) finish(g, W, H, project.style, 1.5); } else this.drawMedia(scene, scene.seconds / 2, 0); } finally { this.g = live; }
     const shade = g.createLinearGradient(0, H * 0.45, 0, H); shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,.82)'); g.fillStyle = shade; g.fillRect(0, 0, W, H);
     if (this.skin.pixel) { finish(g, W, H, project.style, 1.5); const words = headline.split(/\s+/); pixelText(g, W, H, words.map((t, n) => ({ t, color: n === words.length - 1 ? '#ffc93c' : '#ffffff' })), H * 0.8, { size: 4, most: 3 }); }
     let size = u * 0.17; let lines;
@@ -273,6 +275,13 @@ export class Player {
       g.font = `500 ${u * 0.022}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = 'rgba(255,255,255,.8)';
       g.fillText(`${m.author || m.source} · ${m.license}`.slice(0, 70), W / 2, H * 0.985);
     }
+    if (project.motion) drawMotion(g, W, H, t, this.duration, project);
+  }
+
+  /** Jumps to a moment; a clip shows its own frame there. */
+  seek(t) {
+    this.draw(t); const { i, local } = this.sceneAt(t); const s = this.project?.scenes[i]; const e = this.els.get(s)?.el; if (e?.tagName !== 'VIDEO') return;
+    e.onseeked = () => { e.onseeked = null; if (!this.playing) this.draw(this.t); }; e.currentTime = (s.trim || 0) + Math.min(local, s.seconds);
   }
 
   async audio(record) {
@@ -283,6 +292,7 @@ export class Player {
     const decode = async (blob) => ac.decodeAudioData(await blob.arrayBuffer());
     for (const [i, s] of this.project.scenes.entries()) {
       if (s.voice) plan.push({ buffer: await decode(s.voice), at: this.startOf(i), gain: 1 });
+      else if (s.media?.sound) { const buffer = await decode(s.media.blob).catch(() => null); if (buffer) plan.push({ buffer, at: this.startOf(i), gain: 1, skip: s.trim || 0, most: s.seconds }); } // the sound of the user's own video; a silent clip has none
     }
     const made = (samples) => { const b = ac.createBuffer(1, samples.length, RATE); b.copyToChannel(samples, 0); return b; };
     const { sound } = this.project; const said = plan.map((p) => [p.at, p.at + p.buffer.duration]);
@@ -297,16 +307,16 @@ export class Player {
     const run = (this.run = {});
     const { ac, out, plan } = await this.audio(record);
     if (this.run !== run) return;
-    for (const [s, e] of this.els) if (e.el.tagName === 'VIDEO') e.el.currentTime = s.trim || 0;
+    for (const [s, e] of this.els) if (e.el.tagName === 'VIDEO') { const i = this.project.scenes.indexOf(s); e.el.currentTime = (s.trim || 0) + (this.sceneAt(from).i === i ? Math.max(0, from - this.startOf(i)) : 0); }
     this.playing = true;
     const t0 = ac.currentTime + 0.08 - from;
-    this.nodes = plan.filter((p) => p.loop || p.at + p.buffer.duration > from).map((p) => {
+    this.nodes = plan.filter((p) => p.loop || p.at + (p.most || p.buffer.duration) > from).map((p) => {
       const n = ac.createBufferSource(); const v = ac.createGain();
       n.buffer = p.buffer; n.loop = Boolean(p.loop); v.gain.value = p.gain;
       for (const [a, b] of p.under || []) if (b > from) { v.gain.setTargetAtTime(p.gain * 0.45, Math.max(ac.currentTime, t0 + a - 0.1), 0.12); v.gain.setTargetAtTime(p.gain, t0 + b, 0.3); } // quieter under the voice
       if (p.loop) { const end = t0 + this.duration; v.gain.setValueAtTime(p.gain, Math.max(ac.currentTime, end - 1.2)); v.gain.linearRampToValueAtTime(0, end); }
       n.connect(v).connect(out);
-      n.start(Math.max(ac.currentTime, t0 + p.at), p.loop ? from % p.buffer.duration : Math.max(0, from - p.at));
+      const late = Math.max(0, from - p.at); n.start(Math.max(ac.currentTime, t0 + p.at), p.loop ? from % p.buffer.duration : (p.skip || 0) + late, ...(p.most ? [p.most - late] : []));
       return n;
     });
     let last = -1;

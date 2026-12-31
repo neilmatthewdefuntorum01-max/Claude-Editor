@@ -3,7 +3,7 @@ export const BOX = [15.1, 29.75]; // the rockets stand on the avenue, in front o
 const at = (i) => [13.0 - i * 1.12, 28.5 + (i % 2 ? 0.42 : -0.42)];
 export const PARTY = {
   ny0: { at: [14.35, 28.95], look: BOX, act: 'light', doing: 'Lighting the fireworks', tag: 'Fireworks' },
-  ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`ny${i + 1}`, { at: at(i), look: BOX, act: 'cheer', doing: 'Watching the fireworks', tag: 'Watching' }])),
+  ...Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`ny${i + 1}`, { at: at(i), look: BOX, act: 'cheer', doing: 'Watching the fireworks', tag: 'Watching' }])),
 };
 /** Each spot hangs on the nearest walkway node. */
 export const PARTY_EDGES = Object.entries(PARTY).map(([id, s]) => [id, s.at[0] > 10.2 ? 'sideR' : 'cross']);

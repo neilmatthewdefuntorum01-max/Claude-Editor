@@ -53,42 +53,56 @@ bpy.context.view_layer.update(); exec(parts_src); parts(); wipe(); exec(open(B+'
 def P(n,x,z,h=0,r=0,sc=1): return prop('Prop_'+n,x,-z,h,r,sc)
 def bx(x0,z0,x1,z1,h0,h1,m,bev=0): return box((x0+x1)/2,-(z0+z1)/2,h0,x1-x0,z1-z0,h1-h0,m,bev)
 white=mat('white','#f4f2ee'); wood=mat('wood','#c99e6c'); gap=mat('gap','#a97f52')
-# Map in metres. Keep it in step with NODES and ROOMS in docs/js/office.js and MAP in office3d/index.js
-W,D,RW,RD,Z2,Z3,X4=14.4,35.6,4.8,3.8,5.8,-5.8,15.8; IW=22.8 # W is the first half of the island, IW all of it
-ROOM={'sachi':(0,0,'#dcb765'),'nofie':(RW,0,'#7ea3da'),'cloud':(2*RW,0,'#a493d6'),'bruno':(0,Z2,'#dd9b78'),'oreo':(RW,Z2,'#e3a2b5'),'tofu':(2*RW,Z2,'#83bd97'),'bitong':(0,Z3,'#6fbfc4'),'casper':(RW,Z3,'#82b7e6'),'cooper':(2*RW,Z3,'#9a9ade'),'fluppy':(X4,Z3,'#a6d8bd')}
-F=.06; back=[]; H=2.3
+# Map in metres. The offices come from docs/js/office-map.js; keep the paths in step with NODES in docs/js/office.js and MAP in office3d/index.js
+import re; MAPJS=open(os.path.join(HERE,'../../../docs/js/office-map.js')).read()
+RW,RD=map(float,re.search(r'ROOM = \[([\d.]+), ([\d.]+)\]',MAPJS).groups()); AT={k:(float(x),float(z)) for k,x,z in re.findall(r'(\w+): \[(-?[\d.]+), (-?[\d.]+)\]',MAPJS)}
+W,D,IW,Z3=14.4,35.6,30.6,-8.1 # W is the width of the old west half, IW the whole island, Z3 the back of the north row
+TINT={'sachi':'#dcb765','nofie':'#7ea3da','cloud':'#a493d6','bruno':'#dd9b78','oreo':'#e3a2b5','tofu':'#83bd97','bitong':'#6fbfc4','casper':'#82b7e6','cooper':'#9a9ade','fluppy':'#a6d8bd','mijo':'#e08a8f','bob':'#c3d58a'}
+ROOM={k:(x,z,TINT[k]) for k,(x,z) in AT.items()}; BOX={k:(x,z,RW,RD) for k,(x,z) in AT.items()}; BOX['sachi']=tuple(map(float,re.search(r'MANAGER = \[([^\]]+)\]',MAPJS).group(1).split(',')))
+F=.06; back=[]; H=2.6
 def cobj(*e): return [o for x in e for o in ([x] if x.type=='MESH' else kids(x))]
 def wall(n,x,z,h,sc=1): e=P(n,x,z+.09,h,0,sc); back.extend(cobj(e)); return e
 def words(t,x,z,h,size,m,r=0,pitch=90):
     bpy.ops.object.text_add(location=(x,-z,h),rotation=(R(pitch),0,R(r))); o=bpy.context.object; o.data.body=t; o.data.size=size; o.data.align_x='CENTER'; o.data.align_y='CENTER'; o.data.resolution_u=2; o.data.extrude=.008; o.data.offset=.006
     bpy.ops.object.convert(target='MESH'); o=bpy.context.object; o.data.materials.clear(); o.data.materials.append(m); return o
-cream=mat('cream','#fff3d6'); leaf=mat('leaf','#5c9a3f'); red=mat('awn','#d8432f')
-bx(0,RD,W,Z2,0,F,mat('hall','#e4ddd2')); [bx(i*1.2,RD,i*1.2+.03,Z2,F,F+.005,mat('tile','#cfc6b8')) for i in range(1,12)]
+cream=mat('cream','#fff3d6'); leaf=mat('leaf','#5c9a3f'); red=mat('awn','#d8432f'); path_=mat('path','#d8c8ac'); hall_=mat('hall','#e4ddd2'); tile_=mat('tile','#cfc6b8')
+# lanes: in front of the north row, the strip behind Sachi and Bruno, in front of the two affiliate offices, and the gaps
+for x0,z0,x1,z1 in ((0,-1.6,IW,0),(0,0,W,3.1),(7.2,-9.7,23,Z3)): bx(x0,z0,x1,z1,0,F-.005,hall_); [bx(x0+k*1.2,z0,x0+k*1.2+.03,z1,F-.005,F,tile_) for k in range(1,int((x1-x0)/1.2)+1)]
+for x0,z0,x1,z1 in ((RW,Z3,7.95,-1.6),(22.25,Z3,24.1,-1.6),(RW,3.1,7.95,9.6)): bx(x0,z0,x1,z1,0,.045,path_)
+# every office is its own cube: a tall back wall, low walls on the other sides, a frame around the top and a name over the door
 for id,(x,z,c) in ROOM.items():
-    m=mat('w'+id,c)
-    bx(x,z,x+RW,z+RD,0,F,wood); [bx(x,z+k*.633,x+RW,z+k*.633+.03,F,F+.005,gap) for k in range(1,6)]; bx(x+.6,z+.75,x+3.4,z+3.45,F,F+.02,m)
-    door=z>0; dl,dr=x+3.62,x+4.58; segs=[(x,dl),(dr,x+RW)] if door else [(x,x+RW)]
-    for a,b in segs: back.append(bx(a,z,b,z+.12,F,H,m)); back.append(bx(a,z+.12,b,z+.16,F,F+.14,white)); back.append(bx(a,z-.02,b,z+.14,H,H+.05,white))
-    if door:
-        back.append(bx(dl,z,dr,z+.12,F+2.02,H,m)); back.append(bx(dl,z-.02,dr,z+.14,H,H+.05,white))
-        for a in (dl-.04,dr): back.append(bx(a,z-.03,a+.05,z+.15,F,F+2.05,white))
-        back.append(bx(dl-.04,z-.03,dr+.05,z+.15,F+2.0,F+2.06,white))
-for x in (RW,2*RW):
-    for z in (0,Z2,Z3): bx(x-.05,z,x+.05,z+RD,F,1.0,white,.02)
-for x in (W,X4,X4+RW): bx(x-.05,Z3,x+.05,Z3+RD,F,1.0,white,.02)
-B1,B2,C1=RW,2*RW,2*RW
-P('Trophy_01',.4,.5,F,0,1.3); P('Cabinets_01',3.7,.45,F); P('Plant_04',4.35,.5,F); wall('Poster_Stocks_01',1.4,0,1.5,1.5); wall('Clock_01',3.0,0,1.65,1.4)
-P('Shelf_05',B1+1.1,.42,F); [P('Book_Group_0%d'%(1+k%6),B1+.78+k%3*.32,.42,F+.46+.33*(k//3),0,.8) for k in range(9)]; P('Globe_01',B1+2.25,.5,F,0,1.5); P('Plant_10',B1+4.35,.5,F,0,1.3); wall('CorkBoard_02',B1+3.2,0,1.35,.85)
-wall('Whiteboard_01',B2+1.5,0,1.45,1.4); P('Chair_BeanBag_01',B2+3.0,.6,F,0,.95); P('Plant_02',B2+4.35,.5,F); P('Plant_09',B2+.4,.5,F,0,1.8)
-wall('Poster_01',B1+.85,Z2,1.95,.95); wall('Poster_03',B1+2.15,Z2,1.8,1.4); P('Plant_09',B1+.4,Z2+.45,F,0,1.7); P('Balloon_01',B1+3.2,Z2+.4,F+.95,0,.9)
-P('Camera_Tripod_01',.5,Z2+.7,F,30); P('Speaker_Bluetooth_01',3.1,Z2+.4,F,0,2.4)
-# the back row, beside the six: Bitong's studio, Casper's edit room, Cooper's fact library, Fluppy's numbers
-for x in (.55,3.2): P('Speaker_Bluetooth_01',x,Z3+.4,F,0,2.6)
-[back.append(bx(1.0+k*.5,Z3+.12,1.44+k*.5,Z3+.2,1.25+.12*(k%2),1.75+.12*(k%2),mat('foam%d'%(k%2),('#2b4a55','#17858c')[k%2]),.02)) for k in range(5)]; P('Plant_09',.4,Z3+3.4,F,0,1.5)
-wall('Poster_03',B1+2.75,Z3,1.75,1.3); P('Camera_Tripod_01',B1+3.2,Z3+.75,F,-20); P('Plant_10',B1+.4,Z3+.5,F,0,1.2)
-P('Shelf_05',C1+1.1,Z3+.42,F); [P('Book_Group_0%d'%(1+(k+3)%6),C1+.78+k%3*.32,Z3+.42,F+.46+.33*(k//3),0,.8) for k in range(9)]; P('Globe_01',C1+2.2,Z3+.5,F,0,1.4); wall('CorkBoard_02',C1+2.85,Z3,1.4,.8)
-[back.append(bx(X4+.6+k*.34,Z3+.12,X4+.84+k*.34,Z3+.18,1.0,1.0+h,mat('bar%d'%k,c),.01)) for k,(h,c) in enumerate(((.35,'#ffb81c'),(.55,'#ff6f91'),(.45,'#4b86dc'),(.8,'#35a56c'),(1.0,'#8f5fd6')))]; back.append(bx(X4+.5,Z3+.12,X4+2.3,Z3+.17,.94,1.0,white)); P('Cabinets_01',X4+2.95,Z3+.45,F); P('Plant_04',X4+.4,Z3+3.35,F)
-bx(0,Z3+RD,W,0,0,F,mat('hall','#e4ddd2')); [bx(i*1.2,Z3+RD,i*1.2+.03,0,F,F+.005,mat('tile','#cfc6b8')) for i in range(1,12)]; bx(X4,Z3+RD,IW,0,0,.045,mat('path','#d8c8ac')); bx(X4+RW,Z3,IW,Z3+RD,0,.04,mat('lawn','#8fc46d')); P('Tree_Round_01',21.8,-3.2,.03,30,1.2); P('Benchseat_01',21.7,-4.9,.03,-90,.8)
+    m=mat('w'+id,c); dl,dr,sx=x+4.3,x+5.9,x+4.85; bx(x+1.0,z+1.5,x+5.45,z+5.2,F,F+.02,m); x,z,w_,d_=BOX[id]; X,Z_=x+w_,z+d_
+    bx(x,z,X,Z_,0,F,wood); [bx(x,z+k*.65,X,z+k*.65+.03,F,F+.005,gap) for k in range(1,int(d_/.65)+1) if k*.65<d_-.1]
+    back.append(bx(x,z,X,z+.12,F,H,m)); back.append(bx(x+.1,z+.12,X-.1,z+.16,F,F+.14,white))
+    for a in ((x,z+.12,x+.12,Z_),(X-.12,z+.12,X,Z_),(x+.12,Z_-.12,dl,Z_),(dr,Z_-.12,X-.12,Z_)): bx(*a,F,1.0,m); bx(a[0]-.01,a[1]-.01,a[2]+.01,a[3]+.01,1.0,1.05,white)
+    for px,pz in ((x,z),(X-.14,z),(x,Z_-.14),(X-.14,Z_-.14)): back.append(bx(px-.01,pz-.01,px+.15,pz+.15,F,H,white))
+    for a in ((x-.02,z-.02,X+.02,z+.14),(x-.02,Z_-.14,X+.02,Z_+.02),(x-.02,z+.14,x+.14,Z_-.14),(X-.14,z+.14,X+.02,Z_-.14)): back.append(bx(*a,H,H+.12,white))
+    back.append(bx(sx-1.25,Z_-.1,sx+1.25,Z_,H+.12,H+.72,m,.02)); back.append(words({'cloud':'CLOUDY'}.get(id,id.upper()),sx,Z_+.012,H+.42,.46,white))
+    P('Bin_01',ROOM[id][0]+4.55,ROOM[id][1]+4.0,F)
+def U(id,n,x,z,h=0,r=0,sc=1): return P(n,ROOM[id][0]+x,ROOM[id][1]+z,F+h,r,sc)
+def V(id,n,x,h,sc=1): return wall(n,ROOM[id][0]+x,BOX[id][1],h,sc)
+def books(id,x,k0=0): U(id,'Shelf_05',x,.42); [U(id,'Book_Group_0%d'%(1+(k+k0)%6),x-.32+k%3*.32,.42,.46+.33*(k//3),0,.8) for k in range(9)]
+def lounge(id,seat,x=1.3,z=5.75,r=180): U(id,seat,x,z,0,r)
+# Sachi's is the biggest: awards and files along the back, sofas for visitors on the left and a chart board on the right
+U('sachi','Shelf_05',-1.1,-.28); [U('sachi','Trophy_01',-1.4+k*.32,-.28,.46,0,.9) for k in range(3)]; U('sachi','Cabinets_01',4.0,-.25); U('sachi','Cabinets_01',5.0,-.25); U('sachi','Plant_04',7.7,-.15); U('sachi','Plant_10',-1.3,5.95,0,0,1.3)
+V('sachi','Poster_Stocks_01',.9,1.6,1.9); V('sachi','Clock_01',2.9,1.9,1.7); V('sachi','CorkBoard_02',6.2,1.5,1.1); U('sachi','Globe_01',7.7,5.8,0,0,1.6); U('sachi','Couch_01',-1.05,2.2,0,90,1.1); U('sachi','Couch_02',-1.05,4.4,0,90,1.1); U('sachi','Presentation_Chart_01',7.3,2.6,0,-60)
+books('nofie',1.1); books('nofie',2.5,2); U('nofie','Globe_01',3.6,.5,0,0,1.5); U('nofie','Plant_10',5.95,.5,0,0,1.3); V('nofie','CorkBoard_02',4.8,1.4,.95); U('nofie','Chair_BeanBag_02',.75,4.6,0,60,.95)
+V('cloud','Whiteboard_01',2.2,1.5,1.5); U('cloud','Chair_BeanBag_01',.8,3.0,0,0,.95); U('cloud','Plant_02',5.95,.5); U('cloud','Plant_09',.5,.55,0,0,1.8); books('cloud',4.6,1); U('cloud','Chair_BeanBag_03',.8,4.6,0,60,.95)
+U('bruno','Camera_Tripod_01',.7,.8,0,30); U('bruno','Speaker_Bluetooth_01',4.2,.4,0,0,2.4); U('bruno','Speaker_Bluetooth_01',.6,2.2,0,0,2.4); V('bruno','Poster_01',5.2,1.8,1.0); U('bruno','GreenScreen_01',.55,4.4,0,90,.75); U('bruno','Plant_04',5.95,.55)
+V('oreo','Poster_01',1.2,1.85,1.0); V('oreo','Poster_03',3.0,1.75,1.5); U('oreo','Plant_09',.5,.5,0,0,1.7); U('oreo','Balloon_01',5.4,.5,.95,0,.9); V('oreo','CorkBoard_02',4.9,1.35,.8); U('oreo','Table_Drafting_01',.8,3.4,0,90,.9)
+for x in (.6,4.5): U('bitong','Speaker_Bluetooth_01',x,.45,0,0,2.8)
+bx_,bz_,_=ROOM['bitong']; [back.append(bx(bx_+1.3+k*.5,bz_+.12,bx_+1.74+k*.5,bz_+.2,1.25+.12*(k%2),1.75+.12*(k%2),mat('foam%d'%(k%2),('#2b4a55','#17858c')[k%2]),.02)) for k in range(6)]; U('bitong','Plant_09',.5,5.9,0,0,1.5); U('bitong','Couch_02',.75,3.4,0,90); U('bitong','Jukebox_01',5.7,.6)
+V('casper','Poster_03',4.4,1.75,1.4); U('casper','Camera_Tripod_01',5.6,.9,0,-20); U('casper','Plant_10',.5,.55,0,0,1.2); U('casper','Chair_BeanBag_04',.8,3.6,0,60,.95); U('casper','Shelf_05',3.3,.42)
+books('cooper',1.1,3); U('cooper','Globe_01',2.3,.5,0,0,1.4); V('cooper','CorkBoard_02',3.7,1.45,1.0); books('cooper',5.2); U('cooper','Plant_02',.55,5.9); U('cooper','Chair_BeanBag_02',.8,3.4,0,60,.95)
+V('tofu','Calender_01',1.0,1.6,1.9); V('tofu','Poster_Stocks_01',2.9,1.6,1.7); U('tofu','Cabinets_01',4.7,.45); U('tofu','Plant_04',.55,.55); U('tofu','Couch_01',.75,3.6,0,90); U('tofu','Plant_10',5.95,.55,0,0,1.2)
+fx_,fz_,_=ROOM['fluppy']; [back.append(bx(fx_+1.0+k*.46,fz_+.12,fx_+1.32+k*.46,fz_+.18,1.0,1.0+h*1.15,mat('bar%d'%k,c),.01)) for k,(h,c) in enumerate(((.35,'#ffb81c'),(.55,'#ff6f91'),(.45,'#4b86dc'),(.8,'#35a56c'),(1.0,'#8f5fd6')))]; back.append(bx(fx_+.9,fz_+.12,fx_+3.3,fz_+.17,.94,1.0,white)); U('fluppy','Cabinets_01',4.3,.45); U('fluppy','Plant_04',.55,5.9); U('fluppy','Server_Cabinet_01',5.8,.55); U('fluppy','Plant_10',.55,.55,0,0,1.2)
+# Mijo packs products for the shop, Bob keeps the links on his board
+U('mijo','CardboardBox_Stack_01',.9,.75); U('mijo','CardboardBox_01',.7,2.3,0,15); U('mijo','CardboardBox_03',.8,3.6,0,-20); V('mijo','Poster_03',4.6,1.75,1.4); U('mijo','Cart_01',5.6,2.4,0,90); U('mijo','Plant_04',5.95,.55); U('mijo','Shelf_05',2.6,.42); [U('mijo','Xmas_Present_0%d'%(1+k),2.3+k%3*.32,.42,.46+.33*(k//3),0,.55) for k in range(5)]
+V('bob','CorkBoard_02',1.7,1.45,1.1); U('bob','Laptop_01',3.9,.45,.95); U('bob','Cabinets_01',3.9,.45); U('bob','Plant_02',5.95,.55); U('bob','Couch_02',.75,3.4,0,90); U('bob','CardboardBox_02',5.6,2.0,0,10); U('bob','Plant_09',.5,.55,0,0,1.6)
+# the lawn at the south end of the east wing, and the grass between the two affiliate offices
+bx(24.1,32.2,IW,D,0,.05,mat('lawn','#8fc46d')); P('Tree_Round_01',25.2,34.2,.05,30,1.3); P('Tree_Round_01',29.8,33.3,.05,90,1.1); P('Benchseat_01',27.2,34.6,.05,180,.8); bx(W,-16.2,15.8,-9.7,0,.05,mat('lawn','#8fc46d')); P('Tree_Round_01',15.1,-12.6,.05,10,1.1); P('Small_Hedge_01',15.1,-10.6,.05,0,.6)
+for x in (4.5,9.0): P('Benchseat_01',x,.6,F,0,.8)
+for x in (6.6,11.2): P('Plant_05',x,.6,F,0,.9)
 scrs=[]
 def screen(e,img,strength=1):
     m=bpy.data.materials.new('s'); m.use_nodes=True; nt=m.node_tree; b=nt.nodes['Principled BSDF']; i=nt.nodes.new('ShaderNodeTexImage'); i.image=bpy.data.images.load(B+'s-%s.png'%img); b.inputs['Base Color'].default_value=(.01,.01,.015,1); nt.links.new(i.outputs[0],b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value=1; b.inputs['Roughness'].default_value=.3
@@ -107,19 +121,19 @@ def screen(e,img,strength=1):
         for l in me.loops: u.data[l.index].uv=us[l.vertex_index]
         me.materials.append(m); q=bpy.data.objects.new('scr',me); S.collection.objects.link(q); out.append(q)
     return out
-tv=wall('TV_Wall_01',1.75,Z2,1.5,1.25); tvs=screen(tv,'bruno'); tv=wall('TV_Wall_01',B1+1.45,Z3,1.5,1.1); tvs+=screen(tv,'casper'); back+=tvs
+tv=V('bruno','TV_Wall_01',2.4,1.6,1.4); tvs=screen(tv,'bruno'); tv=V('casper','TV_Wall_01',1.9,1.6,1.3); tvs+=screen(tv,'casper'); back+=tvs
 for id,(x,z,c) in ROOM.items():
+    x+=1.2; z+=1.0 # the desk stands in the middle
     P('Desk_03',x+2.0,z+2.6,F); bx(x+.99,z+2.95,x+3.01,z+3.0,F+.1,F+.7,mat('dark','#3b3f47'))
     m=P('Computer_Monitor_01',x+2.67,z+2.65,F+.75,150); scrs.append((id,screen(m,id)))
     P('Computer_Keyboard_01',x+2.12,z+2.4,F+.75,180); P('Cup_02',x+1.3,z+2.85,F+.75,0,1.5)
-    n_,sc,r={'sachi':('Phone_Desk_01',1.2,0),'nofie':('Book_Group_02',1,0),'cloud':('Typewriter_01',.9,180),'bruno':('Headphones_01',1.2,0),'oreo':('Flowers_01',1,0),'tofu':('Calculator_01',1.5,0),'bitong':('Headphones_01',1.2,0),'casper':('Phone_Desk_01',1.2,0),'cooper':('Book_Group_03',1,0),'fluppy':('Calculator_01',1.5,0)}[id]; P(n_,x+1.57,z+2.7,F+.75,r,sc)
-wall('Calender_01',C1+.75,Z2,1.55,1.7); wall('Poster_Stocks_01',C1+2.0,Z2,1.55,1.5); P('Cabinets_01',C1+2.95,Z2+.45,F); P('Plant_04',C1+.4,Z2+.5,F)
-# coffee station 1: at the end of the hall
-P('Kitchen_Counter_01',.08,4.3,F,90); P('CoffeeMachine_Small_01',.55,4.55,F+.95,90,.75); P('Coffee_Tray_01_Full',.62,5.05,F+.95,90); bx(.04,4.25,.1,5.4,1.55+F,2.0+F,mat('sgn','#2f5d50'),.01); words('COFFEE',.115,4.82,1.78+F,.24,cream,90); bx(.05,4.28,.09,4.34,F,1.6,white); bx(.05,5.31,.09,5.37,F,1.6,white)
+    n_,sc,r={'sachi':('Phone_Desk_01',1.2,0),'nofie':('Book_Group_02',1,0),'cloud':('Typewriter_01',.9,180),'bruno':('Headphones_01',1.2,0),'oreo':('Flowers_01',1,0),'tofu':('Calculator_01',1.5,0),'bitong':('Headphones_01',1.2,0),'casper':('Phone_Desk_01',1.2,0),'cooper':('Book_Group_03',1,0),'fluppy':('Calculator_01',1.5,0),'mijo':('Phone_Desk_01',1.2,0),'bob':('Book_Group_02',1,0)}[id]; P(n_,x+1.57,z+2.7,F+.75,r,sc)
+# coffee station 1: in the strip behind Sachi
+P('Kitchen_Counter_01',.08,1.05,F,90); P('CoffeeMachine_Small_01',.55,1.3,F+.95,90,.75); P('Coffee_Tray_01_Full',.62,1.8,F+.95,90); bx(.04,1.0,.1,2.15,1.55+F,2.0+F,mat('sgn','#2f5d50'),.01); words('COFFEE',.115,1.57,1.78+F,.24,cream,90); bx(.05,1.03,.09,1.09,F,1.6,white); bx(.05,2.06,.09,2.12,F,1.6,white)
 # coffee station 2: beside the court
 P('Kitchen_Counter_01',W-.08,12.6,F,-90); P('CoffeeMachine_Small_01',W-.55,12.35,F+.95,-90,.75); P('Coffee_Tray_01_Full',W-.62,11.85,F+.95,-90); bx(W-.1,11.55,W-.04,12.7,1.55+F,2.0+F,mat('sgn','#2f5d50'),.01); words('COFFEE',W-.115,12.1,1.78+F,.24,cream,-90); bx(W-.09,11.58,W-.05,11.64,F,1.6,white); bx(W-.09,12.61,W-.05,12.67,F,1.6,white)
 # path and pickleball
-bx(0,RD+Z2,W,10.95,0,F,mat('path','#d8c8ac')); bx(0,10.95,2.0,15.0,0,F,mat('path','#d8c8ac')); bx(12.4,10.95,W,15.0,0,F,mat('path','#d8c8ac'))
+bx(0,9.6,W,10.95,0,F,mat('path','#d8c8ac')); bx(0,10.95,2.0,15.0,0,F,mat('path','#d8c8ac')); bx(12.4,10.95,W,15.0,0,F,mat('path','#d8c8ac'))
 bx(2.0,10.95,12.4,15.0,0,F-.01,mat('out','#5d9a70')); L_,R_,T_,B_=2.4,12.0,11.4,14.6; bx(L_,T_,R_,B_,F-.01,F,mat('court','#2f6cb3')); bx(5.8,T_,8.6,B_,F,F+.006,mat('kitchen','#d7663f'))
 ln=mat('line','#ffffff')
 for a in ((L_,T_,R_,T_+.06),(L_,B_-.06,R_,B_),(L_,T_+.06,L_+.06,B_-.06),(R_-.06,T_+.06,R_,B_-.06),(5.77,T_+.06,5.83,B_-.06),(8.57,T_+.06,8.63,B_-.06),(L_+.06,12.97,5.77,13.03),(8.63,12.97,R_-.06,13.03)): bx(*a,F,F+.012,ln)
@@ -163,19 +177,23 @@ for id,(x,z,c) in ROOM.items():
     P('DeskLamp_05',x+dl_['at'][0],z+dl_['at'][1],F+.75,dl_['turn'],dl_['scale'])
 # island
 random.seed(4)
-def rock(r0,h0,r1,h1,m,j=0,n=28):
+def rock(r0,h0,r1,h1,m,j=0,n=28,area=(0,Z3,IW,D)):
+    ax,az,bx_,bz_=area; hw,hd,mx,mz=(bx_-ax)/2+.7,(bz_-az)/2+.65,(ax+bx_)/2,(az+bz_)/2
     vs=[];fs=[]
     rings=[(r0,h0),((r0*2+r1)/3,(h0*2+h1)/3),((r0+r1*2)/3,(h0+h1*2)/3),(r1,h1)] if j else [(r0,h0),(r1,h1)]
     for q,(r,h) in enumerate(rings):
         for k in range(n):
             a=2*math.pi*k/n; e=.14 if r>5 else .8; cx,cy=math.cos(a),math.sin(a); f=1+(random.uniform(-j,j) if q else 0)
-            vs.append((IW/2+math.copysign(abs(cx)**e,cx)*r*(IW/2+.7)/7.9*f,-(D+Z3)/2+math.copysign(abs(cy)**e,cy)*r*((D-Z3)/2+.65)/7.9*f,h+(random.uniform(-j,j)*1.5 if q else 0)))
+            vs.append((mx+math.copysign(abs(cx)**e,cx)*r*hw/7.9*f,-mz+math.copysign(abs(cy)**e,cy)*r*hd/7.9*f,h+(random.uniform(-j,j)*1.5 if q else 0)))
         if q: fs+=[((q-1)*n+k,q*n+k,q*n+(k+1)%n,(q-1)*n+(k+1)%n) for k in range(n)]
     fs.append(tuple(range(n))); fs.append(tuple(reversed(range(len(vs)-n,len(vs)))))
     me=bpy.data.meshes.new('r'); me.from_pydata(vs,[],fs); me.materials.append(m); o=bpy.data.objects.new('r',me); S.collection.objects.link(o)
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
 rock(7.9,0,7.9,-.35,mat('grass','#7fb069')); rock(7.8,-.35,7.4,-.9,mat('soil','#8a5f3f')); rock(7.35,-.9,1.7,-5.2,mat('stone','#8b8f99'),.09)
-for x,z in ((-.4,Z3+.5),(IW+.35,3),(-.4,9.6),(IW+.35,9.8)): P('Plant_01',x,z,0,random.randint(0,360),.85)
+BUMP=(7.95,-16.2,22.25,-7.2); rock(7.9,-.01,7.9,-.36,mat('grass','#7fb069'),area=BUMP); rock(7.8,-.36,7.4,-.91,mat('soil','#8a5f3f'),area=BUMP); rock(7.35,-.91,1.7,-4.2,mat('stone','#8b8f99'),.07,area=BUMP) # the two affiliate offices stand on their own piece
+BUMP=(-3.6,2.2,2,10.6); rock(7.9,-.012,7.9,-.36,mat('grass','#7fb069'),area=BUMP); rock(7.8,-.36,7.4,-.92,mat('soil','#8a5f3f'),area=BUMP); rock(7.35,-.92,1.7,-3.6,mat('stone','#8b8f99'),.07,area=BUMP) # and Sachi's office reaches out to the west
+bx(-3.6,9.6,0,10.95,0,.045,path_)
+for x,z in ((-.4,Z3+.5),(IW+.35,7.4),(-.4,9.9),(IW+.35,23.6)): P('Plant_01',x,z,0,random.randint(0,360),.85)
 bpy.context.view_layer.update()
 sc_objs=[o for _,v in scrs for o in v]
 join('walls',back); [join('screen-'+id,v) for id,v in scrs]

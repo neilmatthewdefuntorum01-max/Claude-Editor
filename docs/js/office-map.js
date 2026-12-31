@@ -1,3 +1,7 @@
-// Where the rooms stand, in metres from the back left corner, and how big each one is.
-export const ROOMS = { sachi: [0, 0], nofie: [4.8, 0], cloud: [9.6, 0], bruno: [0, 5.8], oreo: [4.8, 5.8], tofu: [9.6, 5.8], bitong: [0, -5.8], casper: [4.8, -5.8], cooper: [9.6, -5.8], fluppy: [15.8, -5.8] };
-export const ROOM = [4.8, 3.8];
+// Where the offices stand, in metres, and how big each one is: as wide as the arcade. Mijo and Bob have theirs on the north end. Blender reads this file too.
+export const ROOMS = { nofie: [0, -8.1], cloud: [7.95, -8.1], bitong: [15.8, -8.1], cooper: [24.1, -8.1], sachi: [-1.8, 3.1], bruno: [7.95, 3.1], oreo: [24.1, 0], casper: [24.1, 8.1], tofu: [24.1, 16.2], fluppy: [24.1, 24.3], mijo: [7.95, -16.2], bob: [15.8, -16.2] };
+export const ROOM = [6.45, 6.5];
+/** Sachi is the manager, so hers is the biggest: x, y, width, depth. ROOMS.sachi is the middle of it, where the desk stands. */
+export const MANAGER = [-3.6, 2.4, 10.05, 7.2];
+/** The whole office of a bot, wall to wall. */
+export const officeOf = (id) => (id === 'sachi' ? MANAGER : [...ROOMS[id], ...ROOM]);

@@ -18,10 +18,10 @@ def places():
     F_=.05; blk=mat('blk2','#1b1d22'); wh=mat('wht','#f4f4f4',.4); pink=neon('neonp','#ff3fb4'); cyan=neon('neonb','#2fe0f0'); lit=mat('lit','#ffd98a',.5,1.1); gr=mat('gr','#6b7078',.3); red=mat('btnr','#e8412f',.4)
     Z=PL['zones']; path=mat('path','#d8c8ac'); jnt=mat('joint','#c2b08f'); A0,A1,E=W,15.8,IW
     # The avenue, and a lane between every two places
-    bx(A0,-5.8,A1,D,0,.045,path); [bx(A0,.8*k,A1,.8*k+.03,.045,.049,jnt) for k in range(-7,45)]; bx(15.085,-5.8,15.115,D,.045,.049,jnt)
+    bx(A0,-9.7,A1,D,0,.045,path); [bx(A0,.8*k,A1,.8*k+.03,.045,.049,jnt) for k in range(-12,45)]; bx(15.085,-9.7,15.115,D,.045,.049,jnt)
     lanes=((6.2,7.2),(13.0,14.0),(20.0,21.2),(27.9,29.3))
-    for a,b in lanes: bx(A1,a,E,b,0,.045,path); [bx(A1+.8*k,a,A1+.8*k+.03,b,.045,.049,jnt) for k in range(1,9)]
-    bx(22.6,0,E,D,0,.045,path)
+    for a,b in lanes: bx(A1,a,E,b,0,.045,path); [bx(A1+.8*k,a,A1+.8*k+.03,b,.045,.049,jnt) for k in range(1,19)]
+    bx(22.6,0,E,D,0,.044,path)
     def sign(t,x,z,w,c,size=.4,h=2.75):
         for s in (-1,1): bx(x+s*w/2-.05,z-.05,x+s*w/2+.05,z+.05,.03,h,blk)
         bx(x-w/2,z-.05,x+w/2,z+.05,h-.5,h+.06,blk,.02); words(t,x,z+.055,h-.22,size,c)
@@ -82,8 +82,8 @@ def places():
     for x,z in ((17.2,14.2),(22.4,14.2),(17.2,19.8),(22.4,19.8)): bx(x-.035,z-.035,x+.035,z+.035,U,U+2.1,wh)
     bx(x0+.2,z1+.06,x0+2.6,z1+.12,H_+.1,H_+.55,blk,.02); words('ROOFTOP',x0+1.4,z1+.125,H_+.325,.36,pink)
     # the city: towers on their own little rock, past the railing
-    random.seed(5); cx0,cx1=23.75,25.0; bx(cx0-.15,13.2,cx1+.15,20.8,-.5,-.25,mat('asph','#2d3040'),.05); rk=mat('stone','#8b8f99')
-    for z,r in ((14.8,.95),(17.0,1.1),(19.2,.95)): cyl(24.37,-z,-1.35,r*.25,1.75,rk,'Z',8,0,r2=r)
+    random.seed(5); cx0,cx1=31.55,32.8; bx(cx0-.15,13.2,cx1+.15,20.8,-.5,-.25,mat('asph','#2d3040'),.05); rk=mat('stone','#8b8f99')
+    for z,r in ((14.8,.95),(17.0,1.1),(19.2,.95)): cyl(32.17,-z,-1.35,r*.25,1.75,rk,'Z',8,0,r2=r)
     tow=[mat('tw%d'%k,c,.7) for k,c in enumerate(('#4a5578','#5c4f7a','#3f6076','#6b5a62'))]
     z=13.35; k=0
     while z<20.4:

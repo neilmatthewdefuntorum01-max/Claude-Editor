@@ -1,4 +1,5 @@
-import { AGENTS, CARTOON, editScript, LANGS, mergeScenes, needsMedia, route, STEPS, visuals } from './agents.js';
+import { AFFILIATE, AGENTS, CARTOON, editScript, LANGS, mergeScenes, needsMedia, route, STEPS, visuals } from './agents.js';
+import { bestFrame } from './frame.js';
 import { Board, factBox, qualityBox, versionText } from './board.js';
 import { perform, plan as planTasks, snapshot, taskFor, track } from './crew.js';
 import { checkFacts, inspect } from './quality.js';
@@ -7,6 +8,7 @@ import { CUTS, FX, planEdit, subtitles } from './cuts.js';
 import { Desk } from './desk.js';
 import { analyse, reportRows } from './report.js';
 import { TRACKS } from './sound.js';
+import { ownPack, productText, shopLink, SHOPS } from './motion.js';
 import { Panel } from './panel.js';
 import { finishFor } from './finish.js';
 import { OWN, STYLES } from './styles.js';
@@ -28,7 +30,7 @@ import { castVoices, giveLines, keyOfLines, linesOf, madeOf, nameOf, NARRATOR, p
 import { download, PLATFORMS, searchMedia } from './media.js';
 import { ACCOUNTS, api, ConnectError, newKey, postVideo } from './connect.js';
 import { clearLog, readLog, setGrafana } from './log.js';
-import { loadModelFile, loadProject, loadRecord, loadSettings, saveModelFile, saveProject, saveRecord, saveSettings } from './store.js';
+import { dropVideo, listVideos, loadModelFile, loadProject, loadVideo, loadRecord, loadSettings, saveModelFile, saveProject, saveRecord, saveSettings } from './store.js';
 import { countSnaps, listenForSnaps } from './snap.js';
 import * as voice from './voice.js';
 import * as eleven from './eleven.js';
@@ -42,6 +44,7 @@ setGrafana(settings.grafana);
 const player = new Player($('screen'));
 const history = []; // usapan kay Sachi, text lang
 let project = null;
+let awake = false; // the saved work is back
 const desk = new Desk();
 let job = null; // AbortController ng kasalukuyang trabaho
 let pickFor = -1; // scene na papalitan ng visual
@@ -55,6 +58,8 @@ const studio = new Studio({ ready: false, save: (d) => { record = d; clearTimeou
 document.addEventListener('visibilitychange', () => { if (document.hidden && recordTimer) keepRecord(); });
 const booted = loadRecord().catch(() => null).then((d) => studio.load(d));
 const cfg = () => ({ ...settings, signal: job?.signal, portrait: (project?.ratio || '9:16') === '9:16', guide: (id) => studio.guide(id), past: studio.know.filter((k) => k.type === 'project').slice(-4).map((k) => k.text).join(' ') });
+/** Ang mga nasa opisina ngayon: kasama lang sina Mijo at Bob kapag bukas ang Affiliate Mode. */
+const crew = () => Object.keys(AGENTS).filter((id) => settings.affiliate || !AFFILIATE.includes(id));
 const jobId = () => (project.id ||= studio.id('job'));
 /** Isang gawaing hindi bahagi ng mga hakbang, may sariling tala. */
 const logged = (kind, fn) => (signal) => track(studio, studio.add(kind, { job: jobId(), title: project.title }), signal, fn);
@@ -100,8 +105,25 @@ const office = new Office($('floor'), (id) => {
   office.chat(true);
   $('say').value = a.starter;
   $('say').focus({ preventScroll: true });
-}, (id) => panel.open(id), (id) => goTo(id), (on) => { $('pov-toggle').setAttribute('aria-pressed', on); $('pov-toggle').textContent = on ? 'Exit' : 'POV'; $('pov-toggle').setAttribute('aria-label', on ? 'Stop walking around' : 'Walk around as the owner'); if (on) toast('You are the owner. Use the round pad to walk and drag to look around.'); });
+}, (id) => panel.open(id), (id) => goTo(id), (on) => { $('pov-toggle').setAttribute('aria-pressed', on); $('pov-toggle').textContent = on ? 'Exit' : 'POV'; $('pov-toggle').setAttribute('aria-label', on ? 'Stop walking around' : 'Walk around as the owner'); if (on) toast('You are the owner. Use the round pad to walk and drag to look around.'); }, (on) => affiliateMode(on));
+office.crew(Boolean(settings.affiliate));
 office.film = () => (player.playing ? player.canvas : null); // the cinema shows the user's video while it plays
+
+/** Ang nasa card ng bawat bot sa Team chart: galing lahat sa totoong video, tanong at mga nakakonektang account. */
+let coverPic = { key: '', src: '' };
+function chartFacts() {
+  const p = project?.scenes.length ? project : null; const n = p?.scenes.length; const voiced = p?.scenes.filter((s) => s.voice).length;
+  const logo = (id) => (linked.includes(id) ? [[ACCOUNTS[id].label, ACCOUNTS[id].color, ACCOUNTS[id].icon]] : []); const key = p?.cover && player.project === p ? [p.id || p.title, p.cover.scene, p.cover.headline, p.style, p.ratio].join('|') : '';
+  if (key && key !== coverPic.key) { const c = player.cover(p.cover); const s = document.createElement('canvas'); s.height = 144; s.width = Math.round((144 * c.width) / c.height); s.getContext('2d').drawImage(c, 0, 0, s.width, s.height); coverPic = { key, src: s.toDataURL('image/jpeg', 0.8) }; }
+  const good = (shop) => (p?.shop === shop && p.product?.name ? [p.product.name, p.product.price] : []); const plural = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;
+  const chips = {
+    sachi: [desk.list.length ? `${plural(desk.list.length, 'question')} waiting` : 'All clear'], nofie: [p?.sources?.length && plural(p.sources.length, 'source')], cloud: [p && !p.own && plural(n, 'scene'), LANGS[p?.lang]?.name],
+    bitong: p ? [p.music ? 'Your music' : TRACKS[p.sound?.music]?.name, !p.own && `${voiced}/${n} voiced`] : [], bruno: [p && !p.own && `${n - missingScenes().length}/${n} visuals`],
+    casper: [p && clock(p.scenes.reduce((t, s) => t + s.seconds, 0)), p?.motion && 'Motion'], cooper: [p?.proof?.researched && (p.proof.bad.length ? `${p.proof.bad.length} to check` : 'Facts OK')],
+    fluppy: [p?.report?.quality && `${p.report.quality}/100`, shelf.length && plural(shelf.length, 'video')], tofu: [...(p?.pack?.hashtags.slice(0, 3) || []), p?.pack?.at && nice(p.pack.at)], mijo: good('tiktok'), bob: good('shopee'),
+  };
+  office.board.facts(Object.fromEntries(crew().map((id) => { const a = desk.list.find((x) => x.agent === id); const v = a && panel.view(a); return [id, { ask: v && (v.ask || v.need), tone: a?.tone, chips: chips[id]?.filter(Boolean), picture: id === 'oreo' && key ? coverPic.src : '', logos: id === 'tofu' ? Object.keys(ACCOUNTS).flatMap(logo) : id === 'mijo' ? logo('tiktok') : id === 'bob' ? logo('facebook') : [] }]; })));
+}
 
 /** What each worker says in a meeting: the real state of the project, never a guess. */
 function report(id) {
@@ -118,6 +140,8 @@ function report(id) {
     casper: has ? (project.scenes.some((s) => s.fx) ? `The edit is done, ${Math.round(player.duration)} seconds.` : 'Not edited yet.') : 'Ready to edit.',
     cooper: has ? (!project.proof ? 'I have not checked this video yet.' : !project.proof.researched ? project.proof.why || 'No research to check it against.' : project.proof.bad.length ? `The research doesn't confirm scene ${project.proof.bad.join(', ')}.` : 'Every line matched the research.') : 'Ready to check the facts.',
     fluppy: has ? (project.report ? `${project.report.pace} words a minute${project.report.quality === null ? '' : `, average quality ${project.report.quality}/100`}.` : 'No report yet.') : 'Ready to count the results.',
+    mijo: project?.shop === 'tiktok' && project.product?.name ? `“${project.product.name}” is in the video and the caption.` : 'Ready to add a TikTok Shop product.',
+    bob: project?.shop === 'shopee' && project.product?.name ? `The Shopee link for “${project.product.name}” is in the caption.` : 'Ready to add a Shopee link.',
     tofu: has ? (project.pack ? 'The captions and hashtags are ready.' : 'No captions or hashtags yet.') : 'Ready to publish.',
   }[id];
 }
@@ -128,7 +152,7 @@ function goTo(place) {
   if (place !== 'film' && player.playing) pause();
   const { name } = PLACES[place];
   if (place === 'meet') {
-    const notes = Object.keys(AGENTS).map((id) => [id, report(id)]);
+    const notes = crew().map((id) => [id, report(id)]);
     if (!office.meet(project?.scenes.length ? project.title : 'Team meeting', notes)) return '';
     $('log').append(el('div', { className: 'msg notes' }, el('div', {}, el('b', { textContent: 'Meeting notes' }), ...notes.map(([id, line]) => el('p', { textContent: `${AGENTS[id].name}: ${line}` })))));
     toast('Sachi called a meeting.'); $('log').scrollTop = $('log').scrollHeight;
@@ -146,7 +170,7 @@ function goTo(place) {
 }
 
 function showChart(on) {
-  office.chart(on);
+  office.chart(on); if (on) chartAccounts();
   $('chart-toggle').textContent = on ? '3D office' : 'Team chart';
 }
 $('chart-toggle').onclick = () => { settings.chart = !settings.chart; saveSettings(settings); showChart(settings.chart); };
@@ -186,7 +210,8 @@ office.onReady = () => { $('pov-toggle').hidden = false; }; // only with the 3D 
 $('pov-toggle').onclick = () => { if (settings.chart) { settings.chart = false; saveSettings(settings); showChart(false); } office.walk(!office.walking); };
 showChart(Boolean(settings.chart));
 
-function show(view) {
+function show(view, tab = false) {
+  if (view === 'video' && !tab && !opened) { opened = true; render(); } // the team shows the video itself; the tab keeps the list as it was
   for (const s of document.querySelectorAll('.view')) s.hidden = s.id !== `v-${view}`;
   for (const b of document.querySelectorAll('.tabs [data-v]')) b.dataset.v === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   if (view !== 'video') pause();
@@ -194,7 +219,7 @@ function show(view) {
   if (view === 'board') board.render(); else board.clear();
   return view === 'publish' && !HOME ? loadAccounts() : null;
 }
-document.querySelector('.tabs').onclick = (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) show(v); };
+document.querySelector('.tabs').onclick = (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) show(v, true); };
 
 /** Isang trabaho lang sa isang pagkakataon; may Itigil na pindutan. */
 async function work(label, fn, onFail) {
@@ -211,7 +236,7 @@ async function work(label, fn, onFail) {
   } finally {
     job = null;
     $('busy').hidden = true;
-    for (const id of Object.keys(AGENTS)) office.set(id, 'done');
+    for (const id of crew()) office.set(id, 'done');
     showAlerts();
   }
 }
@@ -230,6 +255,7 @@ async function command(text) {
   const party = partyAsked(text); if (party) { const r = celebrate(party === 'on'); bubble('sachi', r); return r; }
   const place = placeAsked(text);
   if (place) { const r = goTo(place); bubble('sachi', r); return r; }
+  if (desk.find('shop') && /^\W*(?:tik ?tok|shopee)\W*$/i.test(text)) { chooseShop(/shopee/i.test(text) ? 'shopee' : 'tiktok'); return ''; }
   // “Approve” sa boses o chat: sagot sa itinatanong ngayon
   const open = desk.task?.waiting && desk.list.find((a) => TASKS.includes(a.type));
   if (open?.type === 'language') {
@@ -377,8 +403,8 @@ const TASKS = ['source', 'topic', 'language', 'script', 'style', 'model', 'asset
 const needing = (alert) => `${AGENTS[alert.agent].name}: ${panel.view(alert).ask || panel.view(alert).need}`;
 function showAlerts() {
   const n = desk.list.length;
-  office.alerts(Object.fromEntries(Object.keys(AGENTS).map((id) => [id, { tone: desk.tone(id), count: desk.of(id).length }])));
-  board.render();
+  office.alerts(Object.fromEntries(crew().map((id) => [id, { tone: desk.tone(id), count: desk.of(id).length }])));
+  board.render(); chartFacts();
   office.todo(desk.list.slice(0, 5).map((a) => `${AGENTS[a.agent].name}: ${panel.view(a).need}`));
   $('office-badge').hidden = !n; $('office-badge').textContent = n; $('office-badge').setAttribute('aria-label', `${n} pending`);
   if (panel.box.open) panel.render();
@@ -412,6 +438,7 @@ async function runTask() {
       if (step === 'facts' && task.auto) task.fix = true; // nobody is asked, so Cooper corrects what the research doesn't support
       const t = await perform(cfg(), studio, task, project, say, (p) => { project = p; changed(); });
       signal.throwIfAborted();
+      if (step === 'video' && settings.affiliate) project.motion = true; // affiliate videos get motion graphics
       if (step === 'cover') { project.cover = task.auto ? { ...project.covers[0] } : null; studio.version(t.output).data = snapshot('cover', task, project); }
       if (!task.auto) {
         ask = { research: { agent: 'nofie', type: 'topic', tone: 'yellow' }, script: { agent: 'cloud', type: 'script', tone: 'green' }, style: task.format === '2d' && { agent: t.agent, type: 'style', tone: 'yellow', pick: task.style }, video: missingScenes().length > 0 && !HOME && { agent: 'bruno', type: 'assets', tone: 'yellow' }, cover: { agent: t.agent, type: 'cover', tone: 'green', pick: 0 }, facts: project?.proof?.researched && project.proof.bad.length > 0 && { agent: 'cooper', type: 'facts', tone: 'yellow' } }[step] || null;
@@ -435,7 +462,7 @@ async function runTask() {
   const scores = Object.keys(STEPS).map((k) => studio.last(task.job, k)?.score).filter((n) => Number.isFinite(n)); const low = Object.keys(STEPS).filter((k) => { const v = studio.version(studio.last(task.job, k)?.output); return v?.quality && !v.quality.pass; });
   say('sachi', scores.length ? `${r} Average quality: ${Math.round(scores.reduce((a, b) => a + b) / scores.length)}/100.${low.length ? ` Please check: ${low.map((k) => KINDS[k].label.toLowerCase()).join(', ')}.` : ''}` : r);
   await offerVoices();
-  raise({ agent: 'tofu', type: 'publish', tone: 'green', approved: false, due: false });
+  askPost();
   return r;
 }
 async function makeVideo(topic, wish) {
@@ -470,13 +497,86 @@ async function approvePost(alert, now = false) {
   Object.assign(alert, { approved: true, tone: alert.due ? 'red' : 'yellow' }); desk.save(); panel.close();
   await show('publish');
   if (HOME) { desk.resolve(alert); toast('Approved. Copy the title and caption, then post your video.'); return ''; }
-  if (!linked.length) { toast('Approved. Now connect an account to post it.'); return ''; }
+  const app = SHOPS[project.shop]?.app; if (!linked.length || (app && !linked.includes(app))) { toast(`Approved. Now connect ${app ? ACCOUNTS[app].label : 'an account'} to post it.`); return ''; }
   if (!finished) await $('post-export').onclick();
   if (!finished) return '';
   $('post').scrollIntoView({ block: 'start' });
   if (chosen().length) $('post').requestSubmit(); else toast('Choose the accounts, then tap Post.');
   return '';
 }
+/* ---------- Affiliate Mode: TikTok Shop kay Mijo, Shopee kay Bob ---------- */
+const publisher = () => SHOPS[project?.shop]?.agent || 'tofu';
+/** Ang susunod na tanong bago mag-post: saang shop, anong produkto, at saka ang pag-apruba. */
+function askPost(ask = raise) {
+  for (const type of ['about', 'shop', 'product', 'publish']) desk.resolve(type);
+  if (project.own && project.about === undefined) return ask({ agent: 'tofu', type: 'about', tone: 'yellow' });
+  if (settings.affiliate && !project.shop) return ask({ agent: 'tofu', type: 'shop', tone: 'yellow' });
+  if (SHOPS[project.shop]) { if (!project.product?.name) return ask({ agent: publisher(), type: 'product', tone: 'yellow' }); project.pack ||= ownPack(project); }
+  return project.pack ? ask({ agent: publisher(), type: 'publish', tone: 'green', approved: false, due: false }) : '';
+}
+/** Hindi naririnig ng app ang laman ng video, kaya ang user ang nagsasabi kung tungkol saan ito. */
+async function tellAbout(text) {
+  project.about = text.slice(0, 600); desk.resolve('about'); save(); if (settings.affiliate) { askPost(); if (desk.find('shop')) panel.open('tofu'); return ''; }
+  if (project.about) await makePack(); return '';
+}
+async function chooseShop(id) {
+  bubble('me', SHOPS[id]?.name || 'No product'); $('post-to').replaceChildren();
+  Object.assign(project, { shop: id, ...(SHOPS[id] && { motion: true }) }); if (!SHOPS[id]) project.product = null;
+  desk.resolve('shop'); await changed(); if (!SHOPS[id] && !project.pack) { await makePack(); return ''; }
+  askPost(); if (SHOPS[id]) panel.open(publisher()); return '';
+}
+function affiliateMode(on) {
+  if (job) { toast('The team is still working. Tap Stop to cancel.'); return; }
+  settings.affiliate = on; saveSettings(settings);
+  if (!on) { for (const type of ['shop', 'product']) desk.resolve(type); const post = desk.find('publish'); if (AFFILIATE.includes(post?.agent)) { post.agent = 'tofu'; desk.save(); } }
+  office.crew(on); showAlerts(); if (settings.chart) { showChart(true); office.host.querySelector('.mode').focus(); }
+  toast(on ? 'Affiliate Mode is on. Mijo and Bob are in, and new videos get motion graphics.' : 'Affiliate Mode is off. Mijo and Bob went home.');
+}
+/** Ang form ng produkto; nasa alert ang draft para hindi mawala kapag nagsara ang app. */
+function productForm(a) {
+  const d = (a.draft ||= { points: [], ...project.product }); const keep = (fn) => (e) => { fn(e.target.value.trim()); desk.keep(); }; const tiktok = project.shop === 'tiktok';
+  return el('div', { className: 'stack post-draft' },
+    el('label', {}, 'Product name', el('input', { value: d.name || '', maxLength: 60, oninput: keep((v) => { d.name = v; }) })),
+    el('label', {}, 'Price (optional)', el('input', { value: d.price || '', maxLength: 20, placeholder: '₱199', oninput: keep((v) => { d.price = v; }) })),
+    el('label', {}, tiktok ? 'TikTok product link (optional)' : 'Shopee link', el('input', { type: 'url', value: d.link || '', maxLength: 500, placeholder: tiktok ? 'https://vt.tiktok.com/…' : 'https://s.shopee.ph/…', oninput: keep((v) => { d.link = v; }) })),
+    el('label', {}, 'What is good about it? (optional, up to 3, separated by commas)', el('input', { value: d.points.join(', '), maxLength: 120, placeholder: 'Waterproof, Fast charging', oninput: keep((v) => { d.points = v.split(',').map((x) => x.trim().slice(0, 34)).filter(Boolean).slice(0, 3); }) })),
+    el('small', { textContent: tiktok ? "TikTok doesn't let other apps attach a Shop product. I put it in the video and the caption and send both to your TikTok inbox. There you add the product before you post." : 'I put the product in the video, and the link in the caption of your Facebook Page post.' }));
+}
+async function saveProduct(a) {
+  const d = a.draft || {}; const no = (t) => { toast(t); if (!panel.box.open) panel.open(a.agent); return ''; };
+  if (!d.name) return no('Type the product name first.');
+  const link = d.link && shopLink(project.shop, d.link); if (d.link && !link) return no(`That isn't a ${project.shop === 'tiktok' ? 'TikTok' : 'Shopee'} link. Copy it from the app and paste it whole.`);
+  if (project.shop === 'shopee' && !link) return no('Paste the Shopee link first.');
+  project.product = { name: d.name, price: d.price || '', link: link || '', points: d.points || [] }; project.motion = true;
+  desk.resolve(a); await changed(); say(publisher(), `“${d.name}” is now in the motion graphics and the caption.`); askPost(); return '';
+}
+/** Ang sariling video ng user, ipinadala kay Sachi. */
+const LONG = 180;
+async function takeVideo(file, words = '') {
+  const no = (r) => { bubble('sachi', r, { warn: true }); return ''; };
+  if (job) { toast('The team is still working. Tap Stop to cancel.'); return ''; }
+  if (desk.task) return no(`We're still making “${desk.task.topic}”. Finish it or cancel it first, then send your video again.`);
+  const title = words || file.name.replace(/\.[^.]*$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 60) || 'My video'; bubble('me', `My video: ${title}`);
+  const size = await videoSize(file); if (!size) return no("I couldn't open that video on this phone. Try an MP4.");
+  if (size.seconds > LONG) return no(`That video is ${Math.round(size.seconds / 60)} minutes long. I can take up to 3 minutes.`);
+  await putAway(); const { w, h, seconds } = size;
+  project = Object.assign(blankProject(title), { ratio: w > h * 1.2 ? '16:9' : h > w * 1.2 ? '9:16' : '1:1', own: true });
+  const media = { id: `own-${crypto.randomUUID()}`, kind: 'video', title: file.name, author: '', license: 'Own upload', link: '', source: 'Phone', blob: file, sound: true };
+  for (let at = 0; seconds - at > 0.2; at += 60) project.scenes.push({ ...blankScene(), media, trim: at, seconds: Math.round(Math.min(60, seconds - at) * 10) / 10 });
+  if (words) project.about = words;
+  await work('', logged('cover', async () => { say('oreo', 'Looking for the best frame…', 'work'); const best = await bestFrame(file, seconds); if (best) Object.assign(project, { frame: best.blob, cover: { scene: 0, headline: title } }); say('oreo', best ? `The sharpest, brightest frame is at ${clock(best.at)}. It is the thumbnail now.` : "I couldn't read the frames on this phone, so there is no thumbnail yet."); }));
+  if (settings.affiliate) await work('', logged('edit', async () => { say('casper', 'Adding motion graphics…', 'work'); project.motion = true; await player.setProject(project); }));
+  await changed(); show('video');
+  if (!settings.affiliate) { say('sachi', `Got “${title}”. It is in the Video tab. Turn on Affiliate Mode in the Team chart if you want motion graphics on it.`); return askPost(); }
+  say('casper', `The motion graphics are on “${title}”. Play it in the Video tab.`); return askPost();
+}
+const videoSize = (file) => new Promise((ok) => {
+  const v = document.createElement('video'); const url = URL.createObjectURL(file); const end = (r) => { clearTimeout(late); v.src = ''; URL.revokeObjectURL(url); ok(r); }; const late = setTimeout(() => end(null), 15000);
+  const done = () => { if (v.videoWidth && Number.isFinite(v.duration)) end({ w: v.videoWidth, h: v.videoHeight, seconds: v.duration }); };
+  v.preload = 'metadata'; v.muted = true; v.onloadedmetadata = () => { if (Number.isFinite(v.duration)) done(); else v.currentTime = 1e9; }; v.ondurationchange = done; v.onerror = () => end(null); v.src = url; // a recorded clip only knows its length at the end
+});
+$('send-video').onclick = () => $('own-video').click();
+$('own-video').onchange = async (e) => { const [f] = e.target.files; e.target.value = ''; if (!f) return; const words = $('say').value.trim(); $('say').value = ''; panel.close(); office.chat(true); await takeVideo(f, words); };
 function coverPicker(alert) {
   if (player.project !== project) return el('p', { className: 'hint', textContent: 'Loading the pictures…' });
   return el('div', { className: 'choices pics', role: 'group', ariaLabel: 'Thumbnails' }, ...project.covers.map((c, i) => {
@@ -580,10 +680,16 @@ const VIEWS = {
       ask: !ready ? 'Should I check the price? That is free.' : n ? `Should I make the voice${many ? 's' : ''}? It uses about ${price.credits} of your ElevenLabs credits.` : 'The voices are already paid for. Should I add them?',
       body: el('ol', { className: 'rows' }, ...who.map((w) => el('li', { className: 'line' }, el('span', { textContent: nameOf(w) }), el('span', { className: 'flag', textContent: voiceName(w === NARRATOR ? settings.elevenVoice : project.voices?.[w]) || 'Not chosen' })))),
       buttons: [[!ready ? 'Check the price' : n ? `Make the voice${many ? 's' : ''}` : 'Add the voices', run, 'main'], ['Change the voices', () => { panel.close(); show('video'); $('eleven').scrollIntoView({ block: 'center' }); }], later] }; },
+  about: () => ({ need: `“${project.title}” is your own video, and I can't hear what it says.`, ask: 'What is this video about?', body: el('p', { className: 'hint', textContent: 'One or two sentences are enough. I use your words for the caption and the hashtags.' }), reply: 'Example: How I clean my white shoes in five minutes',
+    buttons: [['Write the caption', answer((t) => tellAbout(t)), 'reply'], ['Skip', answer(() => tellAbout(''))]] }),
+  shop: () => ({ need: `“${project.title}” is an affiliate video.`, ask: 'Is this post for TikTok or Shopee?', body: el('p', { className: 'hint', textContent: 'TikTok goes to Mijo. Shopee goes to Bob, who posts on your Facebook Page.' }),
+    buttons: [['TikTok', answer(() => chooseShop('tiktok')), 'main'], ['Shopee', answer(() => chooseShop('shopee')), 'main'], ['No product this time', answer(() => chooseShop('none'))]] }),
+  product: (a) => ({ need: project.shop === 'tiktok' ? 'I handle the TikTok Shop post.' : 'I handle the Shopee post on Facebook.', ask: 'Which product is in this video?', body: productForm(a),
+    buttons: [['Add it to the video', answer(() => saveProduct(a)), 'main'], [project.shop === 'tiktok' ? 'Shopee instead' : 'TikTok instead', answer(() => chooseShop(project.shop === 'tiktok' ? 'shopee' : 'tiktok'))]] }),
   publish: (a) => { const at = project.pack.at; const waits = a.approved && !a.due && at && new Date(at) > new Date(); return {
     need: a.due ? `It is time to post “${project.title}”.` : waits ? `Scheduled for ${nice(at)}. Keep the app open and I will call you then.` : a.approved ? 'Approved, but not posted yet.' : 'The post is ready for publishing.', ask: waits ? '' : a.approved ? 'Should I post it now?' : 'Do you approve this post?',
     body: el('div', {}, postEditor(a), checked('pack')), reply: 'What should I rewrite?',
-    buttons: [waits ? ['Post now', answer(() => approvePost(a, true)), 'main'] : ['Approve Publishing', answer(() => approvePost(a)), 'main'], ['Edit', answer((t) => { judged('pack', 'revision', t); return makePack(t); }), 'reply'], ['Cancel', () => { const t = studio.last(project.id, 'pack'); if (t?.status === 'approval') studio.set(t, 'done'); desk.resolve(a); toast('The post is cancelled. The video and captions stay saved.'); }, 'sure']] }; },
+    buttons: [waits ? ['Post now', answer(() => approvePost(a, true)), 'main'] : ['Approve Publishing', answer(() => approvePost(a)), 'main'], ['Edit', answer((t) => { judged('pack', 'revision', t); return makePack(t); }), 'reply'], ...(SHOPS[project.shop] ? [['Change the product', () => { desk.add({ agent: publisher(), type: 'product', tone: 'yellow', draft: null }); panel.open(publisher()); }]] : []), ['Cancel', () => { const t = studio.last(project.id, 'pack'); if (t?.status === 'approval') studio.set(t, 'done'); desk.resolve(a); toast('The post is cancelled. The video and captions stay saved.'); }, 'sure']] }; },
   failed: (a) => ({ need: `Stopped by an error: ${a.text}`, ask: 'Should I try again?', buttons: [['Try again', answer(() => goOn(desk.task.step)), 'main'], ...(/key/i.test(a.text) && !HOME ? [['Open Settings', () => { panel.close(); $('open-settings').click(); }]] : []), ['Cancel video', () => stopVideo(), 'sure']] }),
   resume: (a) => ({ need: a.text, ask: 'Should we continue where we left off?', buttons: [['Continue', answer(() => goOn(desk.task.step)), 'main'], ['Cancel video', () => stopVideo(), 'sure']] }),
   swap: (a) => ({ need: `You asked for “${a.topic}”, but “${a.old}” isn't finished.`, ask: `Should we drop “${a.old}” and start “${a.topic}”?`, buttons: [['Start the new one', answer(() => { desk.resolve(a); dropAll(); return makeVideo(a.topic, a.wish); }), 'main'], ['Keep the old one', () => desk.resolve(a)]] }),
@@ -594,6 +700,11 @@ async function tell(agent, text) {
   if (job) { toast('The team is still working. Tap Stop to cancel.'); return; }
   const open = desk.list.find((a) => a.agent === agent && VIEWS[a.type](a).buttons.some((b) => b[2] === 'reply'));
   if (open) { await VIEWS[open.type](open).buttons.find((b) => b[2] === 'reply')[1](text); return; }
+  if (AFFILIATE.includes(agent)) { // the message is the product's name or its link
+    bubble('me', text); if (!project?.scenes.length) { bubble(agent, 'We need a video first. Send yours to Sachi, or give Sachi a topic.'); return; }
+    const shop = Object.keys(SHOPS).find((k) => SHOPS[k].agent === agent); project.shop = shop; const link = shopLink(shop, text); const old = desk.find('product')?.draft || project.product; for (const type of ['shop', 'product', 'publish']) desk.resolve(type);
+    raise({ agent, type: 'product', tone: 'yellow', draft: { points: [], ...old, ...(link ? { link } : { name: text.replace(/^product:\s*/i, '').slice(0, 60) }) } }); panel.open(agent); return;
+  }
   if (agent === 'sachi' || (agent === 'cloud' && langAnswer(text))) { await command(text); return; }
   bubble('me', text); office.board.reset(); office.chat(true);
   const plan = parseCommand(text); const topic = extractTopic(text) || text;
@@ -601,7 +712,7 @@ async function tell(agent, text) {
   await act({ reply: '', scene: 0, ...as }, text);
 }
 const panel = new Panel($('panel'), desk, { view: (a) => VIEWS[a.type](a), tell, busy: () => Boolean(job),
-  extra: (id) => id === 'bruno' && !desk.find('model') && el('button', { className: 'btn alt own', type: 'button', textContent: 'Add GLB file', onclick: () => $('own-model').click() }) });
+  extra: (id) => (id === 'sachi' ? el('button', { className: 'btn alt own', type: 'button', textContent: 'Send my video', onclick: () => $('own-video').click() }) : id === 'bruno' && !desk.find('model') && el('button', { className: 'btn alt own', type: 'button', textContent: 'Add GLB file', onclick: () => $('own-model').click() })) });
 
 /* ---------- Production board ---------- */
 /** Tapos na pero hindi pa sinusuri ng user (hal. tuloy-tuloy ang trabaho): puwede pa ring aprubahan, ibalik o tanggihan. */
@@ -637,7 +748,7 @@ function restore(v) {
   toast(`Version ${v.n} is back as version ${now.n}.${extra}`);
 }
 const board = new Board($('v-board'), studio, {
-  busy: () => Boolean(job), restore, copy: (text) => copy(text), project: () => (desk.task?.job && !desk.task.built ? desk.task.job : project?.id),
+  busy: () => Boolean(job), crew, restore, copy: (text) => copy(text), project: () => (desk.task?.job && !desk.task.built ? desk.task.job : project?.id),
   cards: () => ({
     waiting: desk.list.map((a) => panel.card(a)),
     review: project?.id && !desk.task ? Object.keys(STEPS).map((k) => studio.last(project.id, k)).filter((t) => t?.status === 'done' && t.output && studio.version(t.output)).map(reviewCard) : [],
@@ -652,6 +763,7 @@ function checkTime() {
 setInterval(checkTime, 15000);
 /** Pagbukas ulit ng app: ituloy ang hindi natapos, at alisin ang alert na wala nang gawain. */
 function wakeDesk() {
+  awake = true; if (settings.chart) chartAccounts();
   if (desk.task?.built && !project) desk.task.built = false;
   if (['cover', 'edit', 'facts', 'pack', 'report'].includes(desk.task?.step) && !project) desk.task.step = 'video';
   desk.prune(project);
@@ -792,9 +904,37 @@ $('upload').onchange = (e) => {
 /* ---------- Video ---------- */
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 let saveTimer;
+/* Library: lahat ng nagawang video, pamagat lang ang nakikita; pindutin para buksan. */
+let shelf = []; let opened = false;
+function renderShelf() {
+  $('library').hidden = !shelf.length;
+  $('shelf').replaceChildren(...shelf.map((v) => {
+    const now = v.shelf === project?.shelf; const on = now && opened;
+    const del = el('button', { type: 'button', className: 'shelf-x', ariaLabel: `Delete “${v.title}”`, textContent: '×', onclick: () => { if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = 'Delete?'; return; } removeVideo(v); } });
+    return el('li', {}, el('button', { type: 'button', className: 'shelf-title', ariaExpanded: String(on), onclick: () => openVideo(v) }, el('span', { textContent: v.title })), del);
+  }));
+}
+/** Itinatabi ang bukas na video, kasama ang mga tanong tungkol dito. */
+async function putAway() {
+  pause(); if (!project) return;
+  clearTimeout(saveTimer); project.asks = desk.about(); if (project.asks.some((a) => a.approved && project.pack?.at)) toast('Tofu only calls you for the scheduled post while that video is open.');
+  await saveProject(project).catch(() => {}); desk.list = desk.list.filter((a) => !project.asks.includes(a)); desk.save();
+}
+async function openVideo(v) {
+  if (v.shelf === project?.shelf) { opened = !opened; pause(); render(); if (opened) await refresh(); return; }
+  if (job || desk.task) { toast(job ? 'The team is still working. Tap Stop to cancel.' : `Finish or cancel “${desk.task.topic}” first.`); return; }
+  const next = await loadVideo(v.shelf); if (!next) { await loadShelf(); return; }
+  await putAway(); project = next; opened = true; const asks = project.asks || []; project.asks = null; for (const a of asks) desk.add(a); $('post-to').replaceChildren();
+  await changed(); showAlerts();
+}
+async function removeVideo(v) {
+  if (v.shelf === project?.shelf) { if (job || desk.task) { toast('Finish or cancel the current work first.'); return; } pause(); clearTimeout(saveTimer); project = null; finished = null; opened = false; desk.drop(); }
+  await dropVideo(v.shelf); shelf = shelf.filter((x) => x !== v); render(); toast(`Deleted “${v.title}”.`);
+}
+async function loadShelf() { shelf = await listVideos().catch(() => shelf); renderShelf(); }
 function save() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { keepMine(); saveProject(project).catch(() => toast('Browser storage is full. The project is not being saved, so export it now.')); }, 400);
+  saveTimer = setTimeout(() => { keepMine(); saveProject(project).then(loadShelf).catch(() => toast('Browser storage is full. The project is not being saved, so export it now.')); }, 400);
 }
 async function refresh() {
   $('seek').max = player.project ? player.duration : 1;
@@ -810,7 +950,7 @@ async function refresh() {
 let finished = null; // {blob, name}: ang huling na-export
 let linked = []; // mga nakakonektang account
 let pages = null; // mga Facebook Page
-async function changed() { pause(); finished = null; $('export-note').textContent = ''; render(); save(); await refresh(); }
+async function changed() { opened = true; pause(); finished = null; $('export-note').textContent = ''; render(); save(); await refresh(); }
 function tick(t) { $('seek').value = t; $('clock').textContent = `${clock(t)} / ${clock(player.duration)}`; }
 
 /** Sa 2D, ang Look ay ang mga istilong iginuguhit ni Bruno; sa mga larawan, kulay lang. */
@@ -822,10 +962,10 @@ function setLooks() {
 
 function render() {
   const any = Boolean(project?.scenes.length);
-  $('video-empty').hidden = any; $('video-main').hidden = !any;
-  renderPack(); desk.prune(project);
+  $('video-empty').hidden = any || shelf.length > 0; $('video-main').hidden = !any || !opened; renderShelf();
+  renderPack(); if (awake) { desk.prune(project); chartFacts(); } // not before the saved video is back
   if (!any) return;
-  $('title').value = project.title; $('format').value = project.format || 'footage'; $('ratio').value = project.ratio; setLooks();
+  $('title').value = project.title; $('format').value = project.format || 'footage'; $('ratio').value = project.ratio; $('motion').value = project.motion ? '1' : ''; setLooks();
   $('music-vol').value = project.musicVolume; $('music-off').hidden = !project.music;
   $('music-pick').replaceChildren(...[...(project.music ? [['own', 'My file']] : []), ['', 'No music'], ...Object.entries(TRACKS).map(([k, v]) => [k, v.name])].map(([value, textContent]) => el('option', { value, textContent }))); $('music-pick').value = project.music ? 'own' : project.sound?.music || ''; $('sfx').value = project.sound?.sfx ? '1' : '';
   const flat = project.format === '2d';
@@ -1005,11 +1145,12 @@ player.onTick = tick;
 player.onEnd = pause;
 player.onScene = (i) => { const s = project.scenes[i]; if (settings.speak && !s.voice && s.narration) voice.speak(s.narration, project.lang && project.lang !== 'en' ? 'fil-PH' : 'en-US'); };
 $('play').onclick = $('screen').onclick = play;
-$('seek').oninput = (e) => { pause(); const t = Number(e.target.value); player.draw(t); tick(t); };
+$('seek').oninput = (e) => { pause(); const t = Number(e.target.value); player.seek(t); tick(t); };
 $('blank').onclick = () => { project = blankProject(undefined, settings.format); project.scenes.push(blankScene()); changed(); };
 $('add-scene').onclick = () => { project.scenes.push(blankScene()); changed(); };
 $('title').onchange = (e) => { project.title = e.target.value.trim() || 'New video'; save(); renderPack(); };
 $('format').onchange = (e) => { project.format = settings.format = e.target.value; saveSettings(settings); changed(); };
+$('motion').onchange = (e) => { project.motion = Boolean(e.target.value); changed(); };
 $('ratio').onchange = (e) => { project.ratio = e.target.value; changed(); };
 $('look').onchange = (e) => { const [kind, id] = e.target.value.split(':'); if (id) project.style = id; project.look = id ? 'auto' : kind; changed(); };
 $('music-vol').onchange = (e) => { project.musicVolume = Number(e.target.value); save(); };
@@ -1058,7 +1199,7 @@ async function checkAgain(fix = false) {
 }
 async function makePack(note) {
   const t = await again('pack', note);
-  if (t && !desk.task) { if (settings.askMe) studio.set(t, 'approval'); desk.add({ agent: 'tofu', type: 'publish', tone: 'green', approved: false, due: false }); }
+  if (t && !desk.task) { if (settings.askMe) studio.set(t, 'approval'); askPost((a) => desk.add(a)); }
   render(); save(); await refresh(); show('publish'); // hindi nagbago ang video, kaya hindi kailangang i-export ulit
 }
 async function makeCover(note) {
@@ -1107,7 +1248,7 @@ function renderPack() {
   const credits = creditsText(project, MODELS_3D);
   $('pack').replaceChildren(
     el('h3', { textContent: 'Title' }), ...p.titles.map(row),
-    el('h3', { textContent: 'Description and hashtags' }), row(`${p.description}\n\n${p.hashtags.join(' ')}`),
+    el('h3', { textContent: 'Description and hashtags' }), row([p.description, productText(project), p.hashtags.join(' ')].filter(Boolean).join('\n\n')),
     ...(credits ? [el('h3', { textContent: 'Credits (include in the description)' }), row(credits)] : []),
     el('h3', { textContent: "Tofu's tip" }), el('p', { textContent: p.tip }),
     ...(p.when ? [el('h3', { textContent: 'When to post' }), el('p', { textContent: p.when })] : []),
@@ -1180,6 +1321,8 @@ const connectError = (e) => {
   $('connect-msg').textContent = e.status === 401 ? 'The server is older than this app. Update the server, then try again.' : e.message;
 };
 const showAccounts = (state) => $('accounts').replaceChildren(...Object.entries(ACCOUNTS).map(([id, a]) => accountRow(id, a, state[id])));
+/** Ang mga logo sa card ni Tofu ay kailangan ng totoong estado ng mga account. */
+function chartAccounts() { if (awake && !HOME && settings.officeKey && !linked.length) loadAccounts(); }
 async function loadAccounts() {
   $('connect-msg').textContent = '';
   if (!settings.officeKey) { showAccounts({}); return null; } // hindi pa nagko-connect ang phone na ito
@@ -1188,7 +1331,7 @@ async function loadAccounts() {
     const state = await api(settings.officeKey);
     showAccounts(state);
     linked = Object.keys(ACCOUNTS).filter((id) => state[id] === 'connected');
-    renderPost();
+    renderPost(); chartFacts();
     return state;
   } catch (e) { connectError(e); return null; }
 }
@@ -1205,12 +1348,12 @@ function renderPost() {
   if (finished.draft !== p) { // huwag burahin ang binago ng user hangga't hindi bago ang pack
     finished.draft = p;
     $('post-title').value = p?.titles[0] || project.title;
-    $('post-text').value = [p?.description, p?.hashtags.join(' '), credits].filter(Boolean).join('\n\n');
+    $('post-text').value = [p?.description, productText(project), p?.hashtags.join(' '), credits].filter(Boolean).join('\n\n');
   }
   finished.sent ||= {};
   const picked = new Set([...$('post-to').querySelectorAll('input:checked')].map((x) => x.value));
   $('post-to').replaceChildren(...linked.map((id) => {
-    const box = el('input', { type: 'checkbox', value: id, checked: (picked.has(id) || linked.length === 1) && !finished.sent[id], disabled: Boolean(finished.sent[id]) });
+    const box = el('input', { type: 'checkbox', value: id, checked: (picked.has(id) || linked.length === 1 || (!picked.size && id === SHOPS[project.shop]?.app)) && !finished.sent[id], disabled: Boolean(finished.sent[id]) });
     return el('label', { className: 'check' }, box, `${ACCOUNTS[id].label}${finished.sent[id] ? ' (done)' : ''}`);
   }));
   pickPlaces();
@@ -1219,14 +1362,20 @@ const chosen = () => [...$('post-to').querySelectorAll('input:checked')].map((x)
 async function pickPlaces() {
   const to = chosen();
   $('post-privacy-box').hidden = !to.includes('youtube'); $('post-page-box').hidden = !to.includes('facebook'); $('post-go').disabled = !to.length;
-  if (!to.includes('facebook') || pages) return;
+  if (to.includes('facebook') && !pages) await loadPages();
+}
+async function loadPages() {
   try {
     pages = await api(settings.officeKey, '/facebook/pages');
     $('post-page').replaceChildren(...pages.map((x) => el('option', { value: x.id, textContent: x.name })));
+    if (pages.some((x) => x.id === settings.fbPage)) $('post-page').value = settings.fbPage;
     if (!pages.length) toast("That Facebook account doesn't manage a Page.");
-  } catch (e) { pages = null; if (!(e instanceof ConnectError)) throw e; toast(e.message); }
+    return pages;
+  } catch (e) { pages = null; if (!(e instanceof ConnectError)) throw e; toast(e.message); return null; }
 }
 $('post-to').onchange = pickPlaces;
+const choosePage = (id) => { settings.fbPage = id; saveSettings(settings); if (pages) $('post-page').value = id; };
+$('post-page').onchange = () => choosePage($('post-page').value);
 $('post-export').onclick = async () => { show('video'); await $('export').onclick(); if (finished) show('publish'); };
 $('post').onsubmit = async (e) => {
   e.preventDefault();
@@ -1237,16 +1386,17 @@ $('post').onsubmit = async (e) => {
   if (!confirm(`Post “${$('post-title').value || video.name}” to:\n${where.join('\n')}`)) return;
   const details = { title: $('post-title').value, description: $('post-text').value, tags: project.pack?.hashtags || [], privacy: $('post-privacy').value, page: $('post-page').value };
   $('post-result').replaceChildren();
-  await work('Tofu: Posting your video. Please stay on this screen.', async (signal) => {
+  const who = publisher();
+  await work(`${AGENTS[who].name}: Posting your video. Please stay on this screen.`, async (signal) => {
     for (const id of to) {
       if (signal.aborted) break; // natatapos muna ang kasalukuyang account
-      say('tofu', `Posting to ${ACCOUNTS[id].label}…`, 'work');
+      say(who, `Posting to ${ACCOUNTS[id].label}…`, 'work');
       let line;
       try { line = await postVideo(settings.officeKey, id, video.blob, details); video.sent[id] = true; (project.posts ||= []).push({ to: ACCOUNTS[id].label, at: Date.now() }); save(); } catch (err) { if (!(err instanceof ConnectError)) throw err; line = err.message; }
       $('post-result').append(el('li', { textContent: `${ACCOUNTS[id].label}: ${line}`, className: video.sent[id] ? 'on' : 'bad' }));
     }
     const ok = to.filter((id) => video.sent[id]).length;
-    say('tofu', ok === to.length ? 'Done. Your video is on its way.' : `${ok} of ${to.length} worked. The details are at my desk.`, ok === to.length ? 'done' : 'warn');
+    say(who, ok === to.length ? project.shop === 'tiktok' && video.sent.tiktok ? `The video is in your TikTok inbox. Open it there, add “${project.product.name}” as the product, then post.` : 'Done. Your video is on its way.' : `${ok} of ${to.length} worked. The details are in the Publish tab.`, ok === to.length ? 'done' : 'warn');
     if (linked.every((id) => video.sent[id]) || ok === to.length) desk.resolve('publish');
   });
   renderPost();
@@ -1270,10 +1420,20 @@ function accountRow(id, a, status) {
   const row = el('li');
   const icon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${a.icon}"/></svg>`;
   if (!on) { btn.classList.add('link'); btn.insertAdjacentHTML('afterbegin', icon); row.className = 'solo'; row.append(btn); const note = status === 'expired' ? STATUS.expired : a.note; if (note) row.append(el('small', { textContent: note })); return row; }
-  row.innerHTML = icon;
-  const text = el('div');
-  text.append(el('b', { textContent: a.label }), el('small', { textContent: STATUS[status], className: 'on' }));
-  row.append(text, btn);
+  // Nakakonekta: berde ang button. Sa Facebook, may arrow sa tabi para pumili ng Page.
+  row.className = 'linked'; const state = el('div', { className: 'btn link green', role: 'status' }, el('span', { textContent: `${a.label} connected` })); state.insertAdjacentHTML('afterbegin', icon); row.append(state);
+  if (id === 'facebook') {
+    const list = el('div', { className: 'pages', role: 'group', ariaLabel: 'Facebook Pages', hidden: true });
+    const arrow = el('button', { type: 'button', className: 'btn arrow', ariaLabel: 'Change the Facebook Page', ariaExpanded: 'false' }); arrow.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.500h14L12 17z"/></svg>';
+    const fill = () => list.replaceChildren(...(pages.length ? pages.map((x) => { const now = x.id === (settings.fbPage || pages[0].id); return el('button', { type: 'button', className: 'line', ariaPressed: String(now), onclick: () => { choosePage(x.id); fill(); toast(`Posts go to ${x.name}.`); } }, el('span', { textContent: x.name }), now ? el('span', { className: 'flag green', textContent: 'Selected ✓' }) : ''); }) : [el('p', { className: 'hint', textContent: "This Facebook account doesn't manage a Page." })]));
+    arrow.onclick = async () => {
+      list.hidden = !list.hidden; arrow.ariaExpanded = String(!list.hidden); if (list.hidden) return;
+      if (!pages) { list.replaceChildren(el('p', { className: 'hint', textContent: 'Loading your Pages…' })); if (!await loadPages()) { list.hidden = true; arrow.ariaExpanded = 'false'; return; } }
+      fill();
+    };
+    row.append(arrow, list);
+  }
+  btn.classList.add('off'); row.append(btn);
   return row;
 }
 window.addEventListener('pageshow', (e) => { if (e.persisted && !$('v-publish').hidden) loadAccounts(); });
@@ -1367,7 +1527,7 @@ const openBrain = () => { connected(); $('brain-msg').textContent = ''; if (!$('
 $('open-brain').onclick = () => { $('settings').close(); openBrain(); };
 if (HOME) ready().then((ok) => { if (ok) { if (!settings.brainOk || location.hash === '#elevenlabs') openBrain(); } else bubble('sachi', "Claude isn't available here. Open this page in claude.ai while signed in.", { warn: true }); });
 bubble('sachi', 'Hi! Say or type a title or topic, like “Make a video about Mayon Volcano.” Snap once to send us to our desks and start what you typed. Snap twice for a break.');
-loadModelFile().then((m) => m && ownModel(m)).catch(() => {}).then(loadProject).then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {}).finally(async () => { await booted; wakeDesk(); });
+loadModelFile().then((m) => m && ownModel(m)).catch(() => {}).then(loadShelf).then(loadProject).then((p) => { if (p && !project) { project = p; render(); refresh(); } }).catch(() => {}).finally(async () => { await booted; wakeDesk(); });
 render();
 Promise.all(['800 40px Roboto', '900 40px Montserrat'].map((f) => document.fonts?.load(f))).then(() => project && !player.playing && player.draw(player.t)).catch(() => {});
 backFromLogin();

@@ -1,5 +1,5 @@
 import sys,bpy,math; from lib import *
-SK={'sachi':'#f2b632','nofie':'#4b86dc','cloud':'#8f5fd6','bruno':'#ee7343','oreo':'#e8629b','tofu':'#35a56c','bitong':'#17b3b8','casper':'#2f9df4','cooper':'#5b57d6','fluppy':'#86dcae'}
+SK={'sachi':'#f2b632','nofie':'#4b86dc','cloud':'#8f5fd6','bruno':'#ee7343','oreo':'#e8629b','tofu':'#35a56c','bitong':'#17b3b8','casper':'#2f9df4','cooper':'#5b57d6','fluppy':'#86dcae','mijo':'#e03a45','bob':'#b4cf3a'}
 R=math.radians; ONLY=sys.argv[1:] or list(SK)
 def cyl(x,y,z,r,d,m,axis='X',v=48,bev=.02,parent=None,r2=None):
     import bmesh; q=bmesh.new(); bmesh.ops.create_cone(q,cap_ends=True,segments=v,radius1=r,radius2=r if r2 is None else r2,depth=d); me=bpy.data.meshes.new('c'); q.to_mesh(me); q.free()
@@ -63,6 +63,14 @@ def build(id):
         for a0,a1,m_,dx,dz in ((90,330,wh,0,0),(330,390,mat('pie','#ffb81c',.5),.03,0),(30,90,mat('pie2','#ff6f91',.5),.045,.06)):
             arc=[(.27*math.cos(R(a)),.27*math.sin(R(a))) for a in range(a0,a1+1,15)]; pr=[(0,0)]+arc; n_=len(pr); me=bpy.data.meshes.new('pie'); me.from_pydata([(x+dx,y,T+.26+z+dz) for y in (-.06,.06) for x,z in pr],[],[tuple(range(n_-1,-1,-1)),tuple(range(n_,2*n_))]+[(k,(k+1)%n_,(k+1)%n_+n_,k+n_) for k in range(n_)]); me.materials.append(m_); bm_=bmesh.new(); bm_.from_mesh(me); bmesh.ops.recalc_face_normals(bm_,faces=bm_.faces); bm_.to_mesh(me); bm_.free(); o=bpy.data.objects.new('pie',me); s.collection.objects.link(o); o.parent=root
         box(0,0,T-.03,.3,.16,.06,blk,.015,parent=root)
+    if id=='mijo': # a shopping bag
+        box(0,0,T-.01,.44,.2,.36,wh,.02,parent=root); box(0,-.104,T+.05,.2,.012,.2,skin,.03,parent=root); box(0,0,T+.27,.45,.21,.05,blk,.01,parent=root)
+        for y_ in (-.06,.06): [box(x_,y_,T+z_,w_,.025,h_,blk,.005,parent=root) for x_,z_,w_,h_ in ((-.1,.34,.03,.16),(.1,.34,.03,.16),(0,.48,.23,.03))]
+    if id=='bob': # two links of a chain
+        for k_,(x_,m_) in enumerate(((-.14,wh),(.14,blk))):
+            g=bpy.data.objects.new('g',None); s.collection.objects.link(g); g.parent=root; g.location=(x_,0,T+.2); g.rotation_euler=(R(18 if k_ else -18),R(-25),0)
+            for a,b_,c_,d_ in ((0,.12,.42,.075),(0,-.12,.42,.075),(-.18,0,.075,.3),(.18,0,.075,.3)): box(a,0,b_-d_/2,c_,.085,d_,m_,.03,parent=g)
+        cyl(0,0,T-.02,.14,.06,blk,'Z',parent=root)
     root.rotation_euler=(0,0,R(24))
     cam(0,0,.78,2.1,28)
     for n in MOOD:
