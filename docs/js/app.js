@@ -234,7 +234,7 @@ async function work(label, fn, onFail) {
   $('busy-bar').removeAttribute('value');
   $('busy').hidden = false;
   try { await booted; return await fn(job.signal); } catch (e) {
-    if (job.signal.aborted) say('sachi', 'I stopped the work.', 'done');
+    broke = true; if (job.signal.aborted) say('sachi', 'I stopped the work.', 'done');
     else if (onFail) onFail(await explain(e), worker);
     else say(worker, await explain(e), 'warn');
     return null;
@@ -252,11 +252,14 @@ const YES = /^(?:yes|yeah|oo|opo|sige|ok(?:ay)?|approved?|select|continue|go(?: 
 async function command(text) {
   bubble('me', text);
   if (!job && !desk.task?.waiting) office.board.reset(); // ang sagot sa tanong ay hindi bagong trabaho
+  const was = pending; dropPlan();
   if (job) {
     if (/^(tigil|itigil|stop|cancel|tama na|hinto|ihinto)/i.test(text)) { job.abort(); return 'Okay, stopping.'; }
     const r = 'The team is still working. Say stop to cancel.';
     bubble('sachi', r); return r;
   }
+  if (was && YES.test(text)) return (await was.run()) || '';
+  if (was && NO.test(text)) { const r = 'Okay, nothing was started. What should we do instead?'; history.push({ role: 'user', content: text }, { role: 'assistant', content: r }); bubble('sachi', r); return r; }
   const party = partyAsked(text); if (party) { const r = celebrate(party === 'on'); bubble('sachi', r); return r; }
   const place = placeAsked(text);
   if (place) { const r = goTo(place); bubble('sachi', r); return r; }
@@ -275,8 +278,48 @@ async function command(text) {
     if (modelsIn(text).length || /^\W*(?:no|none|nope|not|wala|hindi|di na|huwag|skip|continue)\b/i.test(text)) return (await wantModel(text)) || '';
   }
   if (open && YES.test(text)) return (await VIEWS[open.type](open).buttons[0][1]('')) || '';
-  const plan = await work('Sachi: Thinking…', () => { say('sachi', 'Thinking…', 'work'); return route(cfg(), text, history.slice(-10), project, say); });
-  return plan ? act(plan, text) : '';
+  const plan = await work('Sachi: Thinking…', () => { say('sachi', 'Thinking…', 'work'); return route({ ...cfg(), office: officeNow() }, text, history.slice(-10), project, say); });
+  return plan ? follow(plan, text) : '';
+}
+const NO = /^(?:no|nope|hindi|huwag|wag|ayaw(?: ko)?|cancel|never ?mind)(?: na| po| muna)*[.! ]*$/i;
+let pending = null; // the plan Sachi showed and has not started: { run }
+function dropPlan() { pending = null; for (const c of document.querySelectorAll('#log .picks')) c.remove(); } // an old plan can't be tapped any more
+/** What Sachi should know before planning. */
+function officeNow() {
+  const ask = desk.list[0] && needing(desk.list[0]);
+  return [settings.affiliate && 'Affiliate Mode is on.', project?.product?.name && `Product: ${project.product.name}${project.product.price ? `, ${project.product.price}` : ''}.`, project && `Music: ${project.music ? 'their own' : project.sound?.music || 'none'}.`, project?.pack && 'The caption is ready.', project?.cover && 'The thumbnail is ready.', ask && `Waiting for the user: ${ask}`].filter(Boolean).join(' ');
+}
+/** Buttons under Sachi's last message. */
+function picks(list) {
+  $('log').lastElementChild?.lastElementChild?.append(el('div', { className: 'picks' }, ...list.map(([label, run, main]) => el('button', { type: 'button', className: `btn${main ? '' : ' alt'}`, textContent: label, onclick: () => { if (job) { toast('The team is still working. Tap Stop to cancel.'); return; } dropPlan(); run(); } }))));
+  $('log').scrollTop = $('log').scrollHeight;
+}
+/** One clear step starts at once. Several steps, or a new video with a better idea, are shown first and wait for a yes. */
+async function follow(plan, text) {
+  const { steps, tips } = plan; const tip = (t) => [`Suggestion: ${t.label}`, () => { bubble('me', t.label); runSteps([t], t.action === 'make_video' ? `${t.label}. ${text}` : t.topic || t.label); }];
+  const told = (r) => { bubble('sachi', r); history.push({ role: 'user', content: text }, { role: 'assistant', content: r }); };
+  const why = tips.map((t) => `My suggestion: ${t.label}. ${t.why}`.trim());
+  if (plan.question) { told(plan.question); picks(plan.options.map((o) => [o, () => command(o)])); office.chat(true); return plan.question; }
+  if (steps.length > 1 || (tips.length && steps[0]?.action === 'make_video')) {
+    const list = steps.length > 1 ? steps.map((s, i) => `${i + 1}. ${s.label}`) : [];
+    told([plan.reply || 'Here is my plan.', ...list, ...why].join('\n')); show('office'); office.chat(true);
+    const run = () => runSteps(steps, text); pending = { run };
+    picks([['Go', run, true], ...tips.map(tip)]); return `${[plan.reply, ...why].filter(Boolean).join(' ')} Shall I start?`;
+  }
+  if (!steps.length && plan.reply) { told([plan.reply, ...why].join('\n')); if (tips.length) picks(tips.map(tip)); return [plan.reply, ...why].join(' '); }
+  broke = false; const r = await act({ topic: '', scene: 0, action: 'chat', ...steps[0], reply: plan.reply }, text);
+  if (tips.length && !broke && !desk.task) { bubble('sachi', why.join('\n')); picks(tips.map(tip)); }
+  return r;
+}
+let broke = false; // the last work was stopped or failed
+/** Does the steps in order and stops at the first one that fails, is cancelled, or waits for an answer. */
+async function runSteps(steps, text) {
+  let r = '';
+  for (const [i, s] of steps.entries()) {
+    broke = false; r = await act({ ...s, reply: '' }, steps.length > 1 && s.topic && !['make_video', 'studio'].includes(s.action) ? s.topic : text);
+    const left = steps.slice(i + 1); if (left.length && (broke || desk.task)) { bubble('sachi', `I stopped there. Not done yet: ${left.map((x) => x.label).join(', ')}.`); return ''; }
+  }
+  return r;
 }
 /** Ginagawa ang napagpasyahan ni Sachi, o ang direktang utos sa isang bot. */
 async function act(plan, text) {
@@ -287,7 +330,7 @@ async function act(plan, text) {
     history.push({ role: 'user', content: text }, { role: 'assistant', content: r });
     return r;
   };
-  const reply2 = (r) => { plan.reply = ''; return reply(r); };
+  const reply2 = (r, fine) => { if (!fine) broke = true; plan.reply = ''; return reply(r); };
   const NEEDS_PROJECT = ['scene_media', 'edit_script', 'publish', 'captions', 'thumbnail', 'studio', 'preview', 'export', 'style', 'voices', 'sound', 'edit', 'facts', 'report'];
   if (NEEDS_PROJECT.includes(action) && !project?.scenes.length) return reply2("We don't have a video yet. Give me a topic first.");
 
@@ -324,7 +367,7 @@ async function act(plan, text) {
       if (flat) { await changed(); show('video'); return 'Done, the scene is replaced.'; }
       if (!s.media) s.media = old;
       await changed(); show('video');
-      return s.media !== old ? 'Done, the scene is replaced.' : "I couldn't find a replacement, so I kept the old one.";
+      broke = s.media === old; return s.media !== old ? 'Done, the scene is replaced.' : "I couldn't find a replacement, so I kept the old one.";
     }
     case 'edit_script': {
       const dressed = project.format === '2d' && dress(project, text);
@@ -352,7 +395,7 @@ async function act(plan, text) {
       await changed(); show('video');
       return 'Done. The video has the new style.';
     case 'publish':
-      if (project.pack && /\b(?:i-?)?(?:post|publish)\b/i.test(text)) { show('publish'); return reply2(HOME ? 'Your title and caption are ready to paste.' : 'Choose the accounts at Tofu\'s desk, then tap Post.'); }
+      if (project.pack && /\b(?:i-?)?(?:post|publish)\b/i.test(text)) { show('publish'); return reply2(HOME ? 'Your title and caption are ready to paste.' : 'Choose the accounts at Tofu\'s desk, then tap Post.', true); }
       reply("Okay, Tofu's on it.");
       await makePack();
       return 'Captions and hashtags are ready.';
@@ -361,7 +404,7 @@ async function act(plan, text) {
       await makePack(topic);
       return 'Captions and hashtags are ready.';
     case 'voices': {
-      if (!settings.elevenVoices.length) { show(HOME ? 'video' : 'connect'); return 'Connect ElevenLabs first, so Bitong can give each character a voice.'; }
+      if (!settings.elevenVoices.length) { broke = true; show(HOME ? 'video' : 'connect'); return 'Connect ElevenLabs first, so Bitong can give each character a voice.'; }
       if (!unvoiced().length) { await show('video'); return 'Every scene already has a voice. To change one, choose another voice in the Video tab.'; }
       await offerVoices(); if (desk.find('voices')) panel.open('bitong'); return '';
     }
@@ -387,7 +430,7 @@ async function act(plan, text) {
       const make = /opuscar/i.test(text) ? opuscarPrompt : /animated shorts/i.test(text) ? shortsPrompt : blenderPrompt;
       if (make === shortsPrompt) ensureShots(project);
       await saveOut(new Blob([make(make === shortsPrompt ? { ...project, format: '2d' } : project)], { type: 'text/plain' }), `${project.title.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 50) || 'video'}-studio.txt`);
-      return reply2('The video already uses Three.js, Blender-made models and lighting, and a Lemo-Opuscar style. For a full studio render, I made a file you can send to Claude Code.');
+      return reply2('The video already uses Three.js, Blender-made models and lighting, and a Lemo-Opuscar style. For a full studio render, I made a file you can send to Claude Code.', true);
     }
     case 'preview':
       show('video'); reply('Here is the video.'); setTimeout(play, 300);
@@ -398,7 +441,7 @@ async function act(plan, text) {
     case 'stop':
       return reply("The team isn't working on anything right now.");
     default:
-      return reply("I'm Sachi, the manager. Tell me a title or topic and we'll make you a video. You can also say “find images of Mayon” or “change scene 2 to a volcano”.");
+      return reply(`I'm Sachi, the manager. Tell me a title or topic and we'll make you a video. You can also say “find images of Mayon” or “change scene 2 to a volcano”.${keyOf(cfg()) ? '' : ' Right now I only follow simple commands. Connect a brain in the Connect tab and I can understand full sentences and suggest ideas.'}`);
   }
 }
 

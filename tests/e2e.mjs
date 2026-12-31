@@ -79,7 +79,7 @@ await ctx.route(/^https:\/\//, async (route) => {
     const body = route.request().postDataJSON();
     claudeCalls.push({ body, key: (await route.request().allHeaders()).authorization?.replace('Bearer ', '') });
     if (claudeCalls.at(-1).key === 'bad') return route.fulfill({ status: 401, headers: h, json: { type: 'error', error: { type: 'authentication_error', message: 'x' } } });
-    const text = JSON.stringify({ reply: 'Hello! What are we making?', action: 'chat', topic: '', scene: 0 });
+    const text = JSON.stringify({ reply: 'Hello! What are we making?', question: '', options: [], steps: [], suggestions: [] });
     const ev = (type, d) => `event: ${type}\ndata: ${JSON.stringify({ type, ...d })}\n\n`;
     return route.fulfill({ headers: h, contentType: 'text/event-stream', body: ev('message_start', { message: { id: 'm', type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } }) + ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }) + ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text } }) + ev('content_block_stop', { index: 0 }) + ev('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 9 } }) + ev('message_stop', {}) });
   }
@@ -89,7 +89,7 @@ await ctx.route(/^https:\/\//, async (route) => {
     if ((await route.request().allHeaders()).authorization !== 'Bearer libre') return route.fulfill({ status: 400, headers: h, json: [{ error: { message: 'API key not valid.' } }] });
     if (u.pathname.endsWith('/models')) return json({ data: ['gemini-2.5-pro', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.8-flash-image'].map((id) => ({ id: `models/${id}` })) });
     const sys = route.request().postDataJSON().messages[0].content;
-    const out = /the Bot Manager/.test(sys) ? { reply: 'Sige!', action: 'make_video', topic: 'Mayon', scene: 0 }
+    const out = /the Bot Manager/.test(sys) ? { reply: 'Sige!', steps: [{ label: 'Make it', action: 'make_video', topic: 'Mayon', scene: 0 }] }
       : /Scriptwriter/.test(sys) ? { title: 'Mayon ni Gemini', scenes: [1, 2, 3].map((n) => ({ narration: `Pangungusap ${n} tungkol sa bulkan.`, caption: `Caption ${n}`, query: 'Mayon' })) }
         : /Storyboard an animated short/.test(sys) ? { shots: [1, 2, 3].map((n) => ({ set: n === 2 ? 'mars colony' : 'space', sky: 'night', cast: [{ who: 'fe', act: 'think', mood: 'happy' }], vehicle: 'none', effect: 'hearts', camera: 'arc', board: false })) }
         : { titles: ['T'], description: 'D', hashtags: ['#x'], tip: 'P' };

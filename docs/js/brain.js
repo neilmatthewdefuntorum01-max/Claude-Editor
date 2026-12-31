@@ -74,6 +74,17 @@ export function parseCommand(text) {
   return { action: 'make_video', topic: extractTopic(text), scene: 0 };
 }
 
+/** What Sachi can start. An answer from an AI is checked against this list before anything runs. */
+export const ACTIONS = ['make_video', 'research', 'find_media', 'edit_script', 'scene_media', 'publish', 'thumbnail', 'preview', 'export', 'studio', 'style', 'voices', 'sound', 'edit', 'facts', 'report', 'stop'];
+/** Sachi's plan, made safe: { reply, question, options, steps, tips }. A question means nothing runs yet; a new video is always the last step, because it stops to ask. */
+export function cleanPlan(d) {
+  const line = (x, most) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, most);
+  const step = (s) => { const action = ACTIONS.includes(s?.action) && s.action; const said = line(s?.topic, 400); const topic = action === 'style' ? styleAsked(`use ${said.split(' ').slice(0, 6).join(' ')} style`) : said; return action && (topic || action !== 'style') && { action, topic, scene: Math.max(0, Math.trunc(s.scene) || 0), label: line(s.label, 90) || action.replace('_', ' ') }; };
+  const question = line(d.question, 240); let steps = question ? [] : (d.steps || []).map(step).filter(Boolean).slice(0, 5);
+  const video = steps.findIndex((s) => s.action === 'make_video'); if (video >= 0) steps = steps.slice(0, video + 1);
+  return { reply: line(d.reply, 600), question, options: question ? (d.options || []).map((x) => line(x, 60)).filter(Boolean).slice(0, 3) : [], steps, tips: (d.suggestions || []).map((s) => { const t = step(s); return t && line(s.label, 90) && { ...t, why: line(s.why, 160) }; }).filter(Boolean).slice(0, 2) };
+}
+
 const LANG_WORDS = [['taglish', /\btag-?lish\b/i], ['tl', /\b(?:tagalog|filipino|pilipino)\b/i], ['en', /\b(?:english|ingles)\b/i]];
 /** The one language named in a short answer: “Tagalog po”, “Taglish na lang”. */
 export function langSaid(text) {

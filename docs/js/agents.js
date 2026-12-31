@@ -2,7 +2,7 @@
 import { ownPack } from './motion.js';
 import { HOME } from './account.js';
 import { ask, canSearch, explain, keyOf } from './ai.js';
-import { offlinePack, offlineScript, offlineTale, parseCommand, readSeconds, sentences, shortCaption, suggestStyle } from './brain.js';
+import { ACTIONS, cleanPlan, offlinePack, offlineScript, offlineTale, parseCommand, readSeconds, sentences, shortCaption, suggestStyle } from './brain.js';
 import { splitScript } from './script.js';
 import { ACTS, CAMERAS, CAST, cleanShot, direct, EFFECTS, MOODS, SETS, SKIES } from './director.js';
 import { articleImages, download, searchMedia, wikiFacts } from './media.js';
@@ -55,12 +55,8 @@ const SCENES = obj({
 const POPS = { narration: str, caption: str, query: str, pop: str };
 const STORY = obj({ title: str, fiction: { type: 'boolean' }, scenes: { type: 'array', items: obj(POPS) } });
 const DRESS = obj({ title: str, scenes: { type: 'array', items: obj({ caption: str, query: str, pop: str }) } });
-const ROUTE = obj({
-  reply: str,
-  action: { type: 'string', enum: ['chat', 'make_video', 'research', 'find_media', 'edit_script', 'scene_media', 'publish', 'thumbnail', 'preview', 'export', 'studio', 'voices', 'sound', 'edit', 'facts', 'report', 'stop'] },
-  topic: str,
-  scene: { type: 'integer' },
-});
+const STEP = { label: str, action: { type: 'string', enum: ACTIONS }, topic: str, scene: { type: 'integer' } };
+const ROUTE = obj({ reply: str, question: str, options: { type: 'array', items: str }, steps: { type: 'array', items: obj(STEP) }, suggestions: { type: 'array', items: obj({ ...STEP, why: str }) } });
 const PACK = obj({ titles: { type: 'array', items: str }, description: str, hashtags: { type: 'array', items: str }, tip: str, when: str });
 const REVIEW = obj({ accuracy: { type: 'integer' }, completeness: { type: 'integer' }, creativity: { type: 'integer' }, consistency: { type: 'integer' }, requirements: { type: 'integer' }, approved: { type: 'boolean' }, note: str, unsupported: { type: 'array', items: { type: 'integer' } } });
 const COVER = obj({ options: { type: 'array', items: obj({ scene: { type: 'integer' }, headline: str }) } });
@@ -83,21 +79,26 @@ async function smart(cfg, say, agent, withAI, free) {
   }
 }
 
-/** Sachi: iniintindi ang sinabi ng user. */
+/** Sachi understands the whole message first: the steps it needs, a question when it can be read in two ways, and suggestions. One request; without a brain, keywords. */
 export async function route(cfg, text, history, project, say) {
-  const free = () => ({ reply: '', ...parseCommand(text) });
-  if (['stop', 'style', 'voices'].includes(parseCommand(text).action)) return free();
+  const now = parseCommand(text);
+  const free = () => ({ reply: '', question: '', options: [], steps: now.action === 'chat' ? [] : [{ ...now, label: text }], tips: [], free: true });
+  if (now.action === 'stop' || (['style', 'voices'].includes(now.action) && !/[,;?]|\b(?:and|then|also|but|at|tapos|saka|pati|pero|kaya)\b/i.test(text))) return free();
   return smart(cfg, say, 'sachi', async () => {
-    const state = project ? `Open project: “${project.title}”. Scenes: ${project.scenes.map((s, i) => `${i + 1}. ${s.caption}`).join(' | ')}` : 'No project yet.';
+    const state = project ? `Open video: “${project.title}”${project.own ? " (the user's own footage)" : ''}, ${project.format === '2d' ? `2D animation, style ${project.style}` : 'photos and clips'}. Scenes: ${project.scenes.map((s, i) => `${i + 1}. ${s.caption}`).join(' | ')}` : 'No video is open, so only make_video, research and find_media can run.';
     const { data } = await ask(cfg, {
       effort: 'low', schema: ROUTE, signal: cfg.signal,
-      system: `${house(cfg, 'sachi')} You are Sachi, the Bot Manager. Your "reply" is read aloud, so keep it to one or two short sentences with no markdown.
-Choose the "action":
-make_video: they gave a topic or title for a new video, or they say they already have a script of their own (topic = what it is about, or “My script”). research: they only want information. find_media: they only want images or videos. edit_script: change the current script, or add or remove a vehicle (put the instruction in topic). scene_media: replace one scene's visual (scene = number, topic = the replacement). publish: captions, hashtags, when to post, or posting. thumbnail: design or change the video's thumbnail. voices: make the ElevenLabs voices of the characters or narrator. sound: music, sound effects or volume (put the request in topic). edit: transitions, zoom effects or pacing (put the request in topic). facts: check the facts of the open video. report: a report on the open video. preview: play the video. export: save the video. studio: Blender, Three.js, Pinoy Animated Shorts or Lemo-Opuscar. stop: cancel the current work. chat: anything else, answered in reply.
-"topic" is the clean subject without the command verb. "scene" is 0 if none was mentioned. Messages come from speech-to-text, so correct obvious mishearings. ${state}${cfg.past ? ` Earlier videos: ${cfg.past}` : ''}`,
+      system: `${house(cfg, 'sachi')} You are Sachi, the Bot Manager. Work like a careful assistant: understand what the user really wants from the whole message and the conversation, look at the state of the office, then plan. Messages mix English, Tagalog and Taglish and come from speech-to-text, so correct obvious mishearings.
+"steps": everything the message asks for, in the order to do it, up to 5. Empty when they only talk or ask something: then answer in "reply". Never add a step they did not ask for.
+"question": only when the message can be read in two ways that lead to different work, or a detail is missing that you cannot sensibly choose. One short question, with 2 or 3 short answers in "options", and no steps. Otherwise empty. Do not ask about language, scripts, voices or approval of a new video: the team asks those itself.
+"suggestions": up to 2 things that would clearly make this result better and that the team can do, such as a sharper angle for a vague topic. Each is one step with a "why" in one short sentence. Empty when the request is already clear and complete. Never promise views or invent numbers.
+"reply": read aloud, so one or two short sentences, no markdown: what you understood and what happens next.
+Actions: make_video: a new video from a topic or title, or from the user's own script (topic = what it is about, or “My script”); wishes about its look, length, language or sound belong to this same step, not to extra steps. research: only information. find_media: only images or videos. edit_script: change the script of the open video, or add or remove a vehicle (the instruction in topic). scene_media: replace one scene's visual (scene = number, topic = the replacement). style: the look of a 2D animation (topic = the style). publish: captions, hashtags, when to post, or posting. thumbnail: design or change the thumbnail. voices: ElevenLabs voices of the characters or narrator. sound: music, sound effects or volume (the request in topic). edit: transitions, zoom, pixel effects or pacing (the request in topic). facts: check the facts. report: a report on the open video. preview: play it. export: save it. studio: a file for Blender, Three.js, Pinoy Animated Shorts or Lemo-Opuscar. stop: cancel the work.
+"label" says the step in a few plain words. "topic" is the clean subject without the command verb. "scene" is 0 if none was mentioned.
+State of the office: ${state}${cfg.office ? ` ${cfg.office}` : ''}${cfg.past ? ` Earlier videos: ${cfg.past}` : ''}`,
       messages: [...history, { role: 'user', content: text }],
     });
-    return data;
+    return cleanPlan(data);
   }, free);
 }
 

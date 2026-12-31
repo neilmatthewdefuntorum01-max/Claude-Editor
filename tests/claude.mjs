@@ -28,8 +28,8 @@ await ctx.addInitScript(() => {
     const text = /Approve or reject/.test(p) ? { approved: false, note: 'Start with a stronger hook.' }
       : /Correct each listed line/.test(p) ? { lines: [{ scene: 1, narration: 'Line 1 about the jeepney.', caption: 'Jeepney 1' }] }
       : /Plan the thumbnail/.test(p) ? { options: [{ scene: 2, headline: 'King of the road' }, { scene: 1, headline: 'Born from war' }, { scene: 9, headline: 'Still here' }] }
-      : /the Bot Manager/.test(p) && /Give each character a different voice/.test(p) ? { reply: 'Bitong is on it.', action: 'voices', topic: '', scene: 0 }
-      : /the Bot Manager/.test(p) ? { reply: 'On it!', action: 'make_video', topic: 'Jeepney', scene: 0 }
+      : /the Bot Manager/.test(p) && /Give each character a different voice/.test(p) ? { reply: 'Bitong is on it.', steps: [{ label: 'Voices', action: 'voices', topic: '', scene: 0 }] }
+      : /the Bot Manager/.test(p) ? { reply: 'On it!', steps: [{ label: 'Make it', action: 'make_video', topic: 'Jeepney', scene: 0 }] }
       : /Research Specialist/.test(p) ? 'Jeepneys began as rebuilt army jeeps.'
       : /Scriptwriter/.test(p) ? { title: 'The Jeepney', scenes: [1, 2].map((n) => ({ narration: `Line ${n} about the jeepney.`, caption: `Jeepney ${n}`, query: 'jeepney' })) }
       : /Storyboard an animated/.test(p) ? { shots: [1, 2].map(() => ({ set: 'road', sky: 'day', cast: [{ who: 'tatay', act: 'wave', mood: 'happy' }], vehicle: 'tuktuk', effect: 'none', camera: 'push', board: true })) }
