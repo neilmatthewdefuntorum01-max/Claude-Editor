@@ -1,6 +1,6 @@
 // Settings sa localStorage; project (may kasamang mga Blob) sa IndexedDB.
 const KEY = 'ai-office-settings';
-const DEFAULTS = { format: '2d', ai: 'claude', freeKeys: {}, freeModels: {}, claudeKey: '', model: 'claude-opus-5-5', pexelsKey: '', officeKey: '', elevenVoice: '', elevenVoices: [], elevenSought: [], newYear: true, affiliate: false, fbPage: '', elevenAuth: null, laters: [], brains: [], linking: '', voiceLang: 'en-US', speak: true, handsFree: true, snaps: true, reviews: 'smart', askMe: true, grafana: false };
+const DEFAULTS = { format: '2d', ai: 'claude', freeKeys: {}, freeModels: {}, claudeKey: '', model: 'claude-opus-5-5', pexelsKey: '', officeKey: '', crewModels: {}, tube: null, elevenVoice: '', elevenVoices: [], elevenSought: [], newYear: true, affiliate: false, fbPage: '', elevenAuth: null, laters: [], brains: [], linking: '', voiceLang: 'en-US', speak: true, handsFree: true, snaps: true, reviews: 'smart', askMe: true, grafana: false };
 
 export function loadSettings() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEFAULTS }; }
@@ -33,7 +33,11 @@ export const loadProject = async () => { const p = await run('readonly', (s) => 
 export const saveProject = (p) => { p.shelf ||= crypto.randomUUID(); p.at = Date.now(); return run('readwrite', (s) => { s.put(p, SHELF + p.shelf); return s.put(p.shelf, 'project'); }); };
 /** A video that is not the open one. */
 export const saveVideo = (p) => run('readwrite', (s) => s.put(p, SHELF + p.shelf));
-export const dropVideo = (id) => run('readwrite', (s) => s.delete(SHELF + id));
+export const dropVideo = (id) => run('readwrite', (s) => { s.delete(FINAL + id); return s.delete(SHELF + id); });
+// The last export of a video: { blob, name, at }.
+const FINAL = 'final:';
+export const saveFinal = (id, f) => run('readwrite', (s) => s.put(f, FINAL + id));
+export const loadFinal = (id) => run('readonly', (s) => s.get(FINAL + id));
 export const listVideos = async () => (await run('readonly', (s) => s.getAll(IDBKeyRange.bound(SHELF, `${SHELF}\uffff`)))).map(({ shelf, title, at }) => ({ shelf, title, at })).sort((a, b) => b.at - a.at);
 
 // The production record: tasks, versions, knowledge.

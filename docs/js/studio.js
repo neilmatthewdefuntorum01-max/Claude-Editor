@@ -1,21 +1,26 @@
 // The production record: every task, every saved version, what the user taught the team, and how each agent is doing.
 // Everything here comes from work that really happened. Kept on the phone (IndexedDB), never sent anywhere except the guidance the brain needs.
 export const KINDS = {
-  research: { label: 'Research', skill: { nofie: 10 }, review: ['cloud', 'sachi'], minutes: 5 },
-  script: { label: 'Script', skill: { cloud: 10 }, review: ['cooper', 'nofie', 'sachi'], minutes: 5 },
+  research: { label: 'Research', skill: { nofie: 10, cooper: 5 }, review: ['cloud', 'sachi'], minutes: 5 },
+  check: { label: 'Source check', skill: { cooper: 10, sachi: 5 }, minutes: 3 },
+  script: { label: 'Script', skill: { cloud: 10, tofu: 5 }, review: ['cooper', 'nofie', 'sachi'], minutes: 5 },
   sound: { label: 'Voice, music and effects', skill: { bitong: 10 }, minutes: 3 },
   style: { label: 'Animation style', skill: { bruno: 10, oreo: 6 }, review: ['cloud', 'oreo', 'bruno'], minutes: 3 },
   video: { label: 'Storyboard and visuals', skill: { bruno: 10 }, review: ['cloud', 'oreo'], minutes: 10 },
   cover: { label: 'Thumbnail', skill: { oreo: 10, bruno: 6 }, review: ['tofu', 'cloud'], minutes: 5 },
   edit: { label: 'Edit', skill: { casper: 10 }, minutes: 3 },
-  facts: { label: 'Fact check', skill: { cooper: 10 }, minutes: 5 },
+  facts: { label: 'Fact check', skill: { cooper: 10, sachi: 5 }, minutes: 5 },
   pack: { label: 'Captions and hashtags', skill: { tofu: 10, cloud: 6 }, review: ['cooper', 'nofie', 'oreo'], minutes: 5 },
   report: { label: 'Report', skill: { fluppy: 10 }, minutes: 3 },
+  tiktok: { label: 'TikTok Shop product', skill: { mijo: 10 }, minutes: 5 },
+  shopee: { label: 'Shopee product and link', skill: { bob: 10 }, minutes: 5 },
   media: { label: 'Media', skill: { bruno: 10 }, minutes: 10 },
   voice: { label: 'Narrator voice', skill: { bitong: 10 }, minutes: 10 },
   export: { label: 'Export', skill: { casper: 10 }, minutes: 15 },
 };
 export const STATUS = { queued: 'Queued', working: 'Working', approval: 'Needs approval', approved: 'Approved', done: 'Done', revision: 'Revising', rejected: 'Rejected', failed: 'Failed', stopped: 'Stopped', cancelled: 'Cancelled' };
+/** The columns of the task manager. Each one is worked out from the record, never set by hand. */
+export const STAGES = { pending: 'Pending', assigned: 'Assigned', progress: 'In progress', review: 'Under review', approval: 'Waiting for approval', done: 'Completed', failed: 'Failed', closed: 'Stopped' };
 const OPEN = ['queued', 'working', 'approval', 'revision'];
 const FINISHED = ['approved', 'done'];
 export const TYPES = { rule: 'Approved instruction', brand: 'Brand guideline', feedback: 'Your feedback', project: 'Past project' };
@@ -29,7 +34,7 @@ export class Studio {
   /** Reads the saved record. Work that was running when the app closed did not finish, so it says so. */
   load(data) {
     if (data && Array.isArray(data.tasks)) for (const k of Object.keys(blank())) if (data[k]) this[k] = data[k];
-    for (const t of this.tasks) if (t.status === 'working') { t.status = 'stopped'; t.error = 'The app closed before this finished.'; }
+    for (const t of this.tasks) if (t.status === 'working') { t.status = 'stopped'; t.reviewing = ''; t.error = 'The app closed before this finished.'; }
     this.ready = true; this.onChange();
   }
   save() {
@@ -61,10 +66,10 @@ export class Studio {
     const list = (KINDS[kind].review || []).filter((a) => a !== author);
     return list.map((a, i) => ({ a, n: this.open(a, task).length * 2 + i })).sort((x, y) => x.n - y.n)[0]?.a || '';
   }
-  add(kind, { job = '', title = '', agent, why } = {}) {
+  add(kind, { job = '', title = '', agent, why, after = '' } = {}) {
     const pick = agent ? { agent, why: why || 'You asked this agent directly' } : this.assign(kind);
     const at = this.now();
-    const t = { id: this.id('task'), job, kind, title, ...pick, status: 'queued', deadline: at + KINDS[kind].minutes * 60000, created: at, started: 0, ended: 0, ms: 0, revisions: 0, output: '', score: null, error: '', note: '' };
+    const t = { id: this.id('task'), job, kind, title, ...pick, status: 'queued', deadline: at + KINDS[kind].minutes * 60000, created: at, started: 0, ended: 0, ms: 0, revisions: 0, output: '', score: null, error: '', note: '', after };
     this.tasks.push(t); this.save(); return t;
   }
   /** The newest task of a kind in one video. */
@@ -76,6 +81,17 @@ export class Studio {
     Object.assign(t, { status: 'working', started: this.now(), ended: 0, error: '' }); this.save(); return t;
   }
   end(t, status, more = {}) { const at = this.now(); if (t.started && !t.ended) t.ms += at - t.started; Object.assign(t, { status, ended: at }, more); this.save(); return t; }
+  /** Where a task stands: it waits for the one before it, then for its owner, and so on. */
+  stage(t) {
+    if (t.status === 'working') return t.reviewing ? 'review' : 'progress';
+    if (t.status === 'queued') return OPEN.includes(this.get(t.after)?.status) ? 'pending' : 'assigned';
+    return { approval: 'approval', revision: 'assigned', approved: 'done', done: 'done', failed: 'failed' }[t.status] || 'closed';
+  }
+  reviewing(t, who) { t.reviewing = who; this.save(); }
+  /** The user gives a task to another agent who has the skill. It stays with them. */
+  reassign(t, agent) { if (t.status === 'working' || !KINDS[t.kind].skill[agent]) return false; Object.assign(t, { agent, why: 'You asked this agent to take it' }); this.save(); return true; }
+  /** How far a video is: { done, all, now }. Cancelled steps don't count. */
+  progress(job) { const list = this.tasks.filter((t) => t.job === job && t.status !== 'cancelled'); return { done: list.filter((t) => FINISHED.includes(t.status)).length, all: list.length, now: list.find((t) => t.status === 'working') || list.find((t) => OPEN.includes(t.status) || t.status === 'failed' || t.status === 'stopped') }; }
   set(t, status) { if (t) { t.status = status; this.save(); } }
   due(t, at) { if (at) Object.assign(t, { deadline: at, pinned: true }); this.save(); }
   late(t) { return t.ended && t.status !== 'revision' ? t.ended > t.deadline : OPEN.includes(t.status) && this.now() > t.deadline; }

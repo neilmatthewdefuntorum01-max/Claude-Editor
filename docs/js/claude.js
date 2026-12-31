@@ -12,7 +12,7 @@ export const MODELS = [
 ];
 
 /** @returns {Promise<{text: string, data?: any, sources: {title:string,url:string}[]}>} */
-export async function ask({ key, model, system, messages, schema, webSearch = false, effort = 'medium', signal }) {
+export async function ask({ key, model, agent, system, messages, schema, webSearch = false, effort = 'medium', signal }) {
   const { default: Anthropic } = await load();
   const client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
   const history = [...messages];
@@ -33,11 +33,11 @@ export async function ask({ key, model, system, messages, schema, webSearch = fa
     try {
       msg = await client.beta.messages.stream({ ...params, messages: history, ...(container && { container }) }, { signal }).finalMessage();
     } catch (e) {
-      if (!signal?.aborted) logApi({ service: 'claude', status: e.status || 0, ms: ms(), model });
+      if (!signal?.aborted) logApi({ service: 'claude', status: e.status || 0, ms: ms(), model, agent });
       throw e;
     }
     const { input_tokens: tin = 0, output_tokens: tout = 0 } = msg.usage;
-    logApi({ service: 'claude', status: 200, ms: ms(), model: msg.model, tokens_in: tin, tokens_out: tout, usd: usdFor(msg.model, tin, tout) });
+    logApi({ service: 'claude', status: 200, ms: ms(), model: msg.model, agent, tokens_in: tin, tokens_out: tout, usd: usdFor(msg.model, tin, tout) });
     blocks.push(...msg.content);
     container = msg.container?.id || container;
     if (msg.stop_reason !== 'pause_turn') break;

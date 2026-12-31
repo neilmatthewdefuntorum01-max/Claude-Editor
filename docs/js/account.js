@@ -16,13 +16,13 @@ const WHY = {
 };
 export class AccountError extends Error {}
 
-export async function askAccount({ system, messages, webSearch = false, signal, tier, images }) {
+export async function askAccount({ system, messages, webSearch = false, signal, tier, images, agent }) {
   const sample = await sampler;
   if (!sample) throw new AccountError("Claude isn't available here. Open this page in claude.ai while signed in.");
   const search = webSearch && Boolean((await sample.limits().catch(() => null))?.webSearch);
   if (images && !(await sample.limits().catch(() => null))?.images) throw new AccountError("Claude can't look at pictures in this view.");
   const t0 = performance.now();
-  const log = (status) => logApi({ service: 'claude-plan', status, ms: Math.round(performance.now() - t0) });
+  const log = (status) => logApi({ service: 'claude-plan', agent, status, ms: Math.round(performance.now() - t0) });
   try {
     const r = await sample([{ role: 'user', content: system }, ...messages], { cache: false, signal, ...(images && { images }), ...(tier && { modelTier: tier }), ...(search && { webSearch: true }) });
     log(200);

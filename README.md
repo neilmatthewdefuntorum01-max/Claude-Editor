@@ -17,7 +17,7 @@ A phone app with ten AI agents (twelve in Affiliate Mode) in a living office. Sa
 | **Mijo** | TikTok Shop product. In Affiliate Mode only |
 | **Bob** | Shopee link on Facebook. In Affiliate Mode only |
 
-Tap **Team chart** to see who does what and who is working. Each card shows what that bot really has now: its question, the thumbnail, hashtags, scenes and voices, and the logos of your connected accounts. The work goes Nofie → Cloudy → Bitong → Bruno → Oreo → Casper → Cooper → Tofu → Fluppy, and Sachi watches every step.
+Tap **Team chart** to see who does what and who is working. Each card shows what that bot really has now: its question, the thumbnail, hashtags, scenes and voices, and the logos of your connected accounts. The work goes Nofie → Cooper → Cloudy → Bruno → Oreo → Bitong → Casper → Tofu → Fluppy, and Sachi watches every step.
 
 - **Sound** (`docs/js/sound.js`): six music tracks and the sound effects are made on the phone from plain maths, so there is no download, no credit and no licence. Say “change the music to calm” or “no sound effects”, or pick them in the Video tab. Your own music file replaces the track.
 - **Edit** (`docs/js/cuts.js`): each scene has an effect, and photos and clips also have a transition. Say “make it faster” to Casper, or change one scene in the Video tab. **Save subtitles** gives an .srt file.
@@ -64,15 +64,21 @@ A robot that needs you shows a “!”: yellow for a question, green for work re
 
 The **Board** tab is where you run the team. Everything on it is counted from real work and kept on the phone.
 
+- **Overview:** the owner's dashboard: a new project, active projects, employees, tasks, history, files, publishing, analytics, AI provider, logs and Affiliate Mode.
 - **Approvals:** everything that waits for you, and finished work you haven't approved. Approve, ask for a revision, or reject.
-- **Tasks:** every step has an ID, an agent (with Sachi's reason for the choice), a status, a deadline you can change, the time it took and a link to its output. A failed task keeps its reason.
+- **Tasks:** sorted into Pending, Assigned, In progress, Under review, Waiting for approval, Completed and Failed. Every step has an ID, the step it waits for, an agent (with Sachi's reason for the choice), a status, a deadline you can change, the time it took and a link to its output. A failed task keeps its reason, and you can give it to a teammate who has the skill.
 - **Team:** tasks completed and failed, revisions, quality and average time for each agent. A dash means there is no data yet.
 - **Knowledge:** instructions and brand guidelines you approve, your feedback, and past projects. Feedback guides later tasks. It becomes a standing rule only when you tap **Make it a rule**.
+- **Employees (Team):** each one can have a model of their own (OpenRouter or your Claude key), and shows the calls, tokens and cost they used.
+- **File manager:** the files of each video in folders (research, scripts, voiceovers, images, thumbnails, project, final export, publishing), one by one or as one ZIP. The last export is kept on the phone.
+- **Analytics:** Fluppy's report, and with YouTube connected the real views, likes, comments and, when YouTube shares it, the part watched.
 - **Versions:** each script, style, storyboard, thumbnail and caption, made by the team or edited by you, with **Restore**. A storyboard restores its scenes, not deleted photos or clips.
 
 Quality has five scores: accuracy, completeness, creativity, consistency and task requirements. The app checks every output itself, for free. With a connected brain, a teammate also reviews the script (and the captions, when the brain is Claude's own API or claude.ai) before the next step, and can send it back once. Change this in **Settings → Teammate reviews**. Nofie's facts are marked *Source found*, *Uncertain* or *Not verified*, and script lines the research doesn't support are marked too. "Source found" means a page was found for the fact, not that the page is right.
 
 A scheduled post goes out on time even when the app is closed: the video waits on your server (see [Connected accounts](#connected-accounts)). Without a connected account, Tofu calls you at that time while the app is open. To let the team work without stopping, turn off **Settings → Ask me before each step**. Cloudy still asks about your script and the language, and Bruno about a 3D model.
+
+**Who does what, in order.** Nofie researches. Cooper checks the sources before anything is written, looks for missing ones when the brain can search the web, and leaves out what nobody can confirm. Cloudy writes and a teammate reviews. Bruno makes the scenes, Oreo the thumbnail, Bitong the sound, Casper the edit; Cooper checks every line once more, Tofu writes the post and Fluppy the report. With Affiliate Mode on, Mijo (TikTok Shop) and Bob (Shopee) have their own step at the end. Nothing is posted without your confirmation.
 
 **Your script or ours.** For every new video Cloudy first asks whether you already have a script. Paste it and tap **Use my script**: every spoken word stays as you wrote it, nothing is researched or fact-checked, and Cloudy only cuts it into scenes. Headings (`Scene 1`), directions in brackets and names in front of lines (`Pasahero: …`) are understood and not read out; each name becomes one character. No script yet? Tap **Write one for me**.
 
@@ -226,6 +232,8 @@ Add `--engine eevee` on a computer with a GPU. Effects such as confetti, and mod
 - [video-shotcraft](https://github.com/Vincentwei1021/video-shotcraft), Apache 2.0, [mojs](https://github.com/mojs/mojs), MIT, and [motion-graphics](https://github.com/Barty-Bart/motion-graphics), MIT: the ideas behind the camera hits, bursts and springs; sound effects in `docs/sfx/` are CC0.
 
 ## For developers
+
+**Where data lives.** There is no SQL server: the app runs on the phone, so its database is IndexedDB `ai-office`, store `kv`. `studio` holds `tasks` (id, job, kind, agent, why, status, after, deadline, created, started, ended, ms, revisions, output, score, error, note), `versions` (id, job, kind, n, by, data, quality) and `know` (instructions and feedback); `video:<id>` holds a whole video with its script, facts, media, voices, thumbnail, captions and report; `final:<id>` its last export; `project` the open one. `localStorage` has the settings, the open questions, the last 200 service calls and the usage of each agent. Scheduled posts are in the Worker's Durable Object. The server's only secret is `COMPOSIO_API_KEY`; the user's own AI sign-in stays on their phone.
 
 The app in `docs/` has no build step: plain HTML, CSS and JS modules. The 2D animation engine in `toon/` is bundled into `docs/vendor/toon.js`.
 

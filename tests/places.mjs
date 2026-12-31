@@ -20,7 +20,7 @@ try {
   assert.equal((await doing()).sachi, 'At the desk');
   // Meeting: si Sachi ang nagpapatawag, at totoong estado ang iniuulat
   await say('Sachi, call a meeting'); await page.waitForSelector('.msg.notes'); const notes = await page.textContent('.msg.notes');
-  assert.match(notes, /Sachi: No video yet/); for (const n of ['Nofie', 'Cloudy', 'Bitong', 'Bruno', 'Oreo', 'Casper', 'Cooper', 'Tofu', 'Fluppy']) assert.ok(notes.includes(`${n}:`), n);
+  assert.match(notes, /Sachi: No video yet/); for (const n of ['Nofie', 'Cooper', 'Cloudy', 'Bruno', 'Oreo', 'Bitong', 'Casper', 'Tofu', 'Fluppy']) assert.ok(notes.includes(`${n}:`), n);
   await until('In a meeting', 9); assert.equal((await doing()).sachi, 'Leading the meeting'); await page.waitForSelector('.said:visible'); assert.match(await page.locator('.said:visible').first().textContent(), /No video yet|Ready/);
   await page.evaluate(() => { window.FAST = 1; }); await page.click('.chat'); await page.waitForTimeout(1500); await page.screenshot({ path: `${root}out/place-meeting.png` });
   // May bagong trabaho: tigil ang meeting, takbo sa desk ang inutusan

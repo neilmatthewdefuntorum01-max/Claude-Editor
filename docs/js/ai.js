@@ -30,14 +30,16 @@ export const PROVIDERS = {
 
 export const keyOf = (s) => (s.ai === 'account' ? 'plan' : s.ai === 'claude' ? s.claudeKey : s.freeKeys[s.ai]) || '';
 export const modelOf = (s) => (s.ai === 'claude' ? s.model : s.freeModels[s.ai] || PROVIDERS[s.ai].model);
+/** The same settings with the model this worker uses. Without a choice of its own, a worker thinks with the team's model. */
+export const forAgent = (s, who) => { const own = s.crewModels?.[s.ai]?.[who]; return { ...s, who, ...(own && (s.ai === 'claude' ? { model: own } : { freeModels: { ...s.freeModels, [s.ai]: own } })) }; };
 export const canSearch = (s) => s.ai === 'claude' || s.ai === 'account';
 
 class FreeError extends Error {}
 
-async function call(id, path, key, { body, signal } = {}) {
+async function call(id, path, key, { body, signal, agent } = {}) {
   const p = PROVIDERS[id];
   const t0 = performance.now();
-  const log = (status, extra) => logApi({ service: id, status, ms: Math.round(performance.now() - t0), model: body?.model, ...extra });
+  const log = (status, extra) => logApi({ service: id, status, ms: Math.round(performance.now() - t0), model: body?.model, agent, ...extra });
   let r;
   try {
     r = await fetch(p.base + path, {
@@ -49,7 +51,7 @@ async function call(id, path, key, { body, signal } = {}) {
     throw e;
   }
   const d = await r.json().catch(() => ({}));
-  if (r.ok) { log(r.status, { tokens_in: d.usage?.prompt_tokens, tokens_out: d.usage?.completion_tokens }); return d; }
+  if (r.ok) { log(r.status, { tokens_in: d.usage?.prompt_tokens, tokens_out: d.usage?.completion_tokens, usd: d.usage?.cost }); return d; }
   const why = String((Array.isArray(d) ? d[0] : d)?.error?.message || '');
   // 400 ang sagot ng Gemini sa maling key; itinatala bilang 401 para iisa ang bilang sa dashboard.
   const badKey = r.status === 401 || /api.?key/i.test(why) && r.status < 404;
@@ -86,18 +88,18 @@ const pause = (s, signal) => new Promise((ok, no) => {
 export async function ask(cfg, { system, messages, schema, loose, ...rest }) {
   const asJSON = schema ? `${system}\n\nReply only with JSON that follows this schema, no other text:\n${JSON.stringify(schema)}` : system;
   if (cfg.ai === 'account') {
-    const r = await askAccount({ ...rest, system: asJSON, messages });
+    const r = await askAccount({ ...rest, agent: cfg.who, system: asJSON, messages });
     return { ...r, data: schema ? readJSON(r.text, schema, loose) : undefined };
   }
   const key = keyOf(cfg);
   const model = modelOf(cfg);
-  if (cfg.ai === 'claude') return claude.ask({ key, model, system, messages, schema, ...rest });
+  if (cfg.ai === 'claude') return claude.ask({ key, model, agent: cfg.who, system, messages, schema, ...rest });
   const body = {
     model, max_tokens: PROVIDERS[cfg.ai].max,
     ...(/gpt-oss|^gemini/.test(model) && { reasoning_effort: 'low' }),
     messages: [{ role: 'system', content: asJSON }, ...messages],
   };
-  const go = () => call(cfg.ai, '/chat/completions', key, { body, signal: rest.signal });
+  const go = () => call(cfg.ai, '/chat/completions', key, { body, signal: rest.signal, agent: cfg.who });
   const d = await go().catch(async (e) => {
     if (cfg.ai === 'openrouter' && model.endsWith(':free') && (e.status === 429 || e.status >= 500)) { // busy, or no free calls left today? Asking costs no call
       const left = (await call('openrouter', '/key', key, { signal: rest.signal }).catch(() => null))?.data?.free_model_daily_requests;

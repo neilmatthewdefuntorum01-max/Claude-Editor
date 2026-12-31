@@ -421,16 +421,17 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public String saveStart(String name, String type) {
             saveCancel();
+            boolean film = type.startsWith("video/"); // the video gallery refuses every other kind of file
             ContentValues v = new ContentValues();
             v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
             v.put(MediaStore.MediaColumns.MIME_TYPE, type);
-            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/AI Office");
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, (film ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_DOWNLOADS) + "/AI Office");
             v.put(MediaStore.MediaColumns.IS_PENDING, 1);
             try {
-                saving = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
+                saving = getContentResolver().insert(film ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                 out = getContentResolver().openOutputStream(saving);
                 return "";
-            } catch (Exception e) { saveCancel(); return "Couldn't save to the gallery."; }
+            } catch (Exception e) { saveCancel(); return "Couldn't save the file."; }
         }
         @JavascriptInterface public String savePart(String base64) {
             try { out.write(Base64.decode(base64, Base64.DEFAULT)); return ""; }
@@ -447,7 +448,7 @@ public class MainActivity extends Activity {
             Uri done = saving;
             saving = null;
             runOnUiThread(() -> {
-                toast("Saved in your gallery, in the AI Office folder.");
+                toast(type.startsWith("video/") ? "Saved in your gallery, in the AI Office folder." : "Saved in Downloads, in the AI Office folder.");
                 Intent i = new Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, done).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 i.setClipData(ClipData.newRawUri("", done));
                 startActivity(Intent.createChooser(i, null));

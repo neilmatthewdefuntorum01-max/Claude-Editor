@@ -1,6 +1,6 @@
 // One step of a video, done like a production company: Sachi assigns it, the agent does it, it is checked, a teammate reviews it, and it is fixed once if needed.
 import { AGENTS, CARTOON, LANGS, peerReview, STEPS } from './agents.js';
-import { canSearch, explain, keyOf } from './ai.js';
+import { canSearch, explain, forAgent, keyOf } from './ai.js';
 import { styleNamed } from './finish.js';
 import { modelsIn } from './models.js';
 import { factText, fixNote, inspect, withReview } from './quality.js';
@@ -15,7 +15,7 @@ const spoken = (scenes) => scenes.map((s, i) => `${i + 1}. ${s.narration}`).join
 /** The part of the work a version keeps. No video or sound files, so it stays small. */
 export function snapshot(kind, task, project) {
   const bare = (s) => ({ narration: s.narration, caption: s.caption, query: s.query, seconds: s.seconds, ...(s.pop && { pop: s.pop }), ...(s.by && { by: s.by }), ...(s.check && { check: { status: s.check.status, why: s.check.why } }) });
-  if (kind === 'research') return task?.facts || project?.facts || null;
+  if (kind === 'research' || kind === 'check') return task?.facts || project?.facts || null;
   if (kind === 'script') { const p = task && !task.built ? task.draft : project; return p?.scenes?.length ? { title: p.title, ...(p.lang && { lang: p.lang }), scenes: p.scenes.map(bare) } : null; }
   if (kind === 'sound') { const sound = task && !task.built ? task.sound : project?.sound && { ...project.sound, volume: project.musicVolume }; return sound || null; }
   if (kind === 'style') { const style = task && !task.built ? task.style : project?.style; return style ? { style } : null; }
@@ -32,6 +32,7 @@ function material(kind, task, project) {
   const facts = task.facts || project?.facts;
   switch (kind) {
     case 'research': return { check: { facts, topic: task.topic }, output: factText(facts), brief: `Topic: ${task.topic}` };
+    case 'check': return { check: { facts } };
     case 'script': return { check: { draft: task.draft, facts, topic: task.topic, story: task.story, own: Boolean(task.own) }, look: task.story ? 'story' : 'script', output: `${task.draft.title}\n${spoken(task.draft.scenes)}`, brief: `Topic: ${task.topic}${task.story ? `\n\nIt has to be a story with a hero, not an explainer. ${facts?.skip ? 'It is made up, so the research does not have to back it, and nothing in it is unsupported.' : 'It is a true story.'}` : ''}\n\nResearch:\n${facts ? factText(facts) : 'none'}` };
     case 'sound': return { check: { sound: task.built ? project.sound : task.sound, scenes: (task.built ? project : task.draft).scenes } };
     case 'edit': return { check: { project } };
@@ -60,7 +61,7 @@ export function taskFor(studio, task, kind) {
   return old && REUSE.includes(old.status) ? old : studio.add(kind, { job: task.job, title: task.topic });
 }
 /** Sachi plans the whole video first, so every step has an ID, an owner and a deadline from the start. */
-export function plan(studio, task) { task.job ||= studio.id('job'); for (const kind of Object.keys(STEPS)) if (!studio.last(task.job, kind)) studio.add(kind, { job: task.job, title: task.topic }); }
+export function plan(studio, task) { task.job ||= studio.id('job'); let after = ''; for (const kind of [...Object.keys(STEPS), ...(task.shops ? ['tiktok', 'shopee'] : [])]) { const t = studio.last(task.job, kind) || studio.add(kind, { job: task.job, title: task.topic, after }); if (STEPS[kind]) after = t.id; } }
 
 /** Does task.step, from the assignment to the saved version. Returns the task record. */
 export async function perform(cfg, studio, task, project, say, onProject) {
@@ -70,7 +71,7 @@ export async function perform(cfg, studio, task, project, say, onProject) {
   let p = project; const got = (x) => { p = x; onProject(x); };
   await track(studio, t, cfg.signal, async () => {
     let fell = ''; t.note = '';
-    const mine = { ...cfg, record: studio, kinds: KINDS, who: t.agent, lang: ['script', 'cover', 'facts', 'pack'].includes(kind) ? (kind === 'script' ? task.lang : p?.lang) : '', fell: (why) => { fell = why; } };
+    const mine = { ...forAgent(cfg, t.agent), record: studio, kinds: KINDS, lang: ['script', 'cover', 'facts', 'pack'].includes(kind) ? (kind === 'script' ? task.lang : p?.lang) : '', fell: (why) => { fell = why; } };
     const run = (more) => STEPS[kind].run({ ...mine, ...more }, task, p, say, got);
     await run(); cfg.signal?.throwIfAborted();
     if (asked && kind === 'script' && !keyOf(cfg)) { t.note = 'No brain is connected, so I could not follow your note.'; say(t.agent, `${t.note} Connect one, or edit the lines yourself in the Video tab.`, 'done'); }
@@ -90,7 +91,7 @@ export async function perform(cfg, studio, task, project, say, onProject) {
         t.note = `The fix didn't work, so the first draft stays: ${await explain(e)}`; say(t.agent, t.note, 'done');
       } finally { task.note = ''; task.from = ''; }
     }
-    if (kind === 'script' && q.pass) say('sachi', 'The script is approved. Bitong, it is yours.', 'done');
+    if (kind === 'script' && q.pass) say('sachi', 'The script is approved. Bruno, it is yours.', 'done');
     if (kind === 'edit' || (kind === 'facts' && p.proof.fixed)) studio.keep('script', { job: task.job, by: t.agent, note: kind === 'edit' ? 'Timing and captions from the edit.' : 'Corrected after the fact check.', data: snapshot('script', null, p) });
     const v = studio.keep(kind, { job: task.job, by: t.agent, note: asked ? `You asked: ${asked}` : q.fixed ? `Fixed: ${q.fixed}` : '', data: snapshot(kind, task, p), quality: q });
     Object.assign(t, { output: v.id, score: q.score });
@@ -104,14 +105,14 @@ async function judge(cfg, kind, task, project, t, studio, say, review) {
   const m = material(kind, task, project); const lang = LANGS[kind === 'script' ? task.draft.lang : project?.lang]; if (lang && ['script', 'cover', 'pack'].includes(kind)) m.brief += `\n\nThe user chose this language: ${lang.name}. Reject the work if it is in another one.`; let q = inspect(kind, m.check);
   if (!review || !wantsReview(cfg, kind)) return q;
   const who = studio.reviewer(kind, author, t); if (!who) return q;
-  say(who, `Reviewing ${AGENTS[author].name}'s work…`, 'work');
+  say(who, `Reviewing ${AGENTS[author].name}'s work…`, 'work'); studio.reviewing(t, who);
   try {
-    const r = await peerReview(cfg, kind, m, author, who); q = withReview(q, r, who); (t.reviewers ||= []).push(who);
+    const r = await peerReview(forAgent(cfg, who), kind, m, author, who); q = withReview(q, r, who); (t.reviewers ||= []).push(who);
     if (kind === 'script' && !task.facts?.skip) for (const n of Array.isArray(r.unsupported) ? r.unsupported : []) { const s = task.draft.scenes[n - 1]; if (s && (!s.check || s.check.status === 'ok')) s.check = { status: 'unverified', why: `${AGENTS[who].name} couldn't find this in the research.`, line: s.narration }; }
     say(who, `I checked ${AGENTS[author].name}'s work: ${q.score}/100.`, 'done');
   } catch (e) {
     if (cfg.signal?.aborted) throw e;
     q.skipped = `No teammate review: ${await explain(e)}`; say(who, `I couldn't review it, so only the app's own checks count. ${await explain(e)}`, 'done');
-  }
+  } finally { studio.reviewing(t, ''); }
   return q;
 }

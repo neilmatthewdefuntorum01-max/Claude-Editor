@@ -84,7 +84,7 @@ try {
   // Ang piniling wika ay umaabot sa script, larawan, captions at pagsusuri
   const said = calls.map((c) => c.input[0].content); for (const re of [/You are Cloudy, the Scriptwriter\. Write a story, not an explainer/, /Plan the thumbnail/, /Give 3 titles/]) assert.match(said.find((x) => re.test(x)), /The user chose Taglish/);
   assert.ok(calls.some((c) => /Approve or reject/.test(c.input[0].content) && /The user chose this language: Taglish/.test(JSON.stringify(c.input)))); assert.doesNotMatch(said.find((x) => /Research Specialist/.test(x)), /The user chose/);
-  assert.equal(calls.length, 12, 'isang pagsusuri at isang pag-ayos sa script at sa captions'); assert.deepEqual(calls.map((c) => Boolean(c.webSearch)), [false, true, ...Array(10).fill(false)]);
+  assert.equal(calls.length, 13, 'isang paghahanap ni Cooper ng source, isang pagsusuri at isang pag-ayos sa script at sa captions'); assert.deepEqual(calls.map((c) => Boolean(c.webSearch)), [false, true, true, ...Array(10).fill(false)]);
   assert.ok(calls.every((c) => c.input[0].role === 'user' && c.input.at(-1).role === 'user'));
   assert.deepEqual(await page.locator('#log a').evaluateAll((l) => l.map((a) => a.href)), ['https://example.com/a']);
   await page.waitForFunction(() => document.getElementById('busy').hidden);
@@ -136,7 +136,7 @@ try {
   await page.screenshot({ path: `${root}out/c-cover.png` });
   // Ang team chart: sampung bot, tapos na ang bawat isa
   await page.click('.tabs [data-v=office]'); await page.click('#chart-toggle'); assert.equal(await page.locator('.card-bot:visible').count(), 10); assert.equal(await page.locator('.links path').count(), 12);
-  assert.deepEqual(await page.locator('.flow li.ok').allTextContents(), ['Nofie', 'Cloudy', 'Bitong', 'Bruno', 'Oreo', 'Casper', 'Cooper', 'Tofu', 'Fluppy']);
+  assert.deepEqual(await page.locator('.flow li.ok').allTextContents(), ['Nofie', 'Cooper', 'Cloudy', 'Bruno', 'Oreo', 'Bitong', 'Casper', 'Tofu', 'Fluppy']);
   await page.click('[data-bot=tofu]'); assert.match(await page.inputValue('#say'), /captions/); await page.click('#chart-toggle'); await page.click('.tabs [data-v=video]');
   // Utos sa chat: si Bitong ang nagtatanong, may mga pangalan, boses at presyo, at walang bayad bago ang pindot
   await page.selectOption('#eleven-cast label:first-child select', 'v1'); await page.evaluate(() => { window.tools = []; }); await page.evaluate(() => { document.getElementById('say').value = 'Give each character a different voice'; document.getElementById('composer').requestSubmit(); });

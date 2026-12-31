@@ -6,7 +6,7 @@ import { checkFacts, inspect } from './quality.js';
 import { KINDS, Studio } from './studio.js';
 import { CUTS, FX, planEdit, subtitles } from './cuts.js';
 import { Desk } from './desk.js';
-import { analyse, reportRows } from './report.js';
+import { analyse, reportRows, reportText } from './report.js';
 import { TRACKS } from './sound.js';
 import { BEAT_RATE, beatsOf } from './beat.js';
 import { PX } from './fx.js';
@@ -28,15 +28,17 @@ import { cleanSign, ledSign, SIGN } from './sign.js';
 import { LONGEST, langOf, scriptSaid } from './script.js';
 import { creditsText, extractTopic, langAsked, langSaid, parseCommand, readSeconds, shortCaption, wantsFacts } from './brain.js';
 import { allowClaude, HOME, ready, saveAccountFile } from './account.js';
-import { CLAUDES, explain, keyOf, modelOf, PROVIDERS, testKey, seeProduct, transcribe } from './ai.js';
+import { CLAUDES, explain, forAgent, keyOf, modelOf, PROVIDERS, testKey, seeProduct, transcribe } from './ai.js';
 import { MODELS } from './claude.js';
 import { canHear, getEar, haveEar, HEAR_MB, hearWords, tooHeavy, tryAgain } from './hear.js';
 import { joinTurns, listen, Player, samplesOf, toon } from './editor.js';
 import { castVoices, giveLines, keyOfLines, leadOf, linesOf, madeOf, nameOf, NARRATOR, paidLines, quiet, sentencesOf, speakers, talking as inTurns, tongue, wanted } from './dialogue.js';
 import { download, PLATFORMS, searchMedia } from './media.js';
 import { ACCOUNTS, api, ConnectError, newKey, postLater, postVideo } from './connect.js';
-import { clearLog, readLog, setGrafana } from './log.js';
-import { dropVideo, listVideos, loadModelFile, loadProject, loadVideo, loadRecord, loadSettings, saveModelFile, saveProject, saveRecord, saveSettings, saveVideo } from './store.js';
+import { clearLog, logLine, readLog, setGrafana } from './log.js';
+import { MODELS as CLAUDE_MODELS } from './claude.js';
+import { filesOf, safe, zip } from './files.js';
+import { dropVideo, listVideos, loadFinal, saveFinal, loadModelFile, loadProject, loadVideo, loadRecord, loadSettings, saveModelFile, saveProject, saveRecord, saveSettings, saveVideo } from './store.js';
 import { countSnaps, listenForSnaps } from './snap.js';
 import * as voice from './voice.js';
 import * as eleven from './eleven.js';
@@ -227,6 +229,8 @@ function show(view, tab = false) {
 }
 document.querySelector('.tabs').onclick = (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === 'media') gallery.open ? gallery.close() : openGallery(); else if (v) { gallery.close(); show(v, true); } };
 
+/** The same work never runs twice when the app is open in two tabs. */
+const alone = (fn) => (navigator.locks ? navigator.locks.request('ai-office-work', { ifAvailable: true }, (lock) => { if (!lock) throw new Error('AI Office is already working in another tab. Finish or close that one first.'); return fn(); }) : fn());
 /** Isang trabaho lang sa isang pagkakataon; may Itigil na pindutan. */
 async function work(label, fn, onFail) {
   if (job) { toast('The team is still working. Tap Stop to cancel.'); return null; }
@@ -234,7 +238,7 @@ async function work(label, fn, onFail) {
   $('busy-text').textContent = label;
   $('busy-bar').removeAttribute('value');
   $('busy').hidden = false;
-  try { await booted; return await fn(job.signal); } catch (e) {
+  try { await booted; return await alone(() => fn(job.signal)); } catch (e) {
     broke = true; if (job.signal.aborted) say('sachi', 'I stopped the work.', 'done');
     else if (onFail) onFail(await explain(e), worker);
     else say(worker, await explain(e), 'warn');
@@ -279,7 +283,7 @@ async function command(text) {
     if (modelsIn(text).length || /^\W*(?:no|none|nope|not|wala|hindi|di na|huwag|skip|continue)\b/i.test(text)) return (await wantModel(text)) || '';
   }
   if (open && YES.test(text)) return (await VIEWS[open.type](open).buttons[0][1]('')) || '';
-  const plan = await work('Sachi: Thinking…', () => { say('sachi', 'Thinking…', 'work'); return route({ ...cfg(), office: officeNow() }, text, history.slice(-10), project, say); });
+  const plan = await work('Sachi: Thinking…', () => { say('sachi', 'Thinking…', 'work'); return route({ ...forAgent(cfg(), 'sachi'), office: officeNow() }, text, history.slice(-10), project, say); });
   return plan ? follow(plan, text) : '';
 }
 const NO = /^(?:no|nope|hindi|huwag|wag|ayaw(?: ko)?|cancel|never ?mind)(?: na| po| muna)*[.! ]*$/i;
@@ -377,7 +381,7 @@ async function act(plan, text) {
       reply('Okay, Cloudy will fix it.');
       keepMine();
       const note = topic || text; const lang = langAsked(text) || project.lang; let t;
-      const out = await work('', (signal) => { t = taskFor(studio, { job: jobId(), topic: project.title }, 'script'); if (t.agent !== 'cloud') t.agent = 'cloud'; t.revisions += 1; return track(studio, t, signal, () => editScript({ ...cfg(), lang }, project, note, say)); });
+      const out = await work('', (signal) => { t = taskFor(studio, { job: jobId(), topic: project.title }, 'script'); if (t.agent !== 'cloud') t.agent = 'cloud'; t.revisions += 1; return track(studio, t, signal, () => editScript({ ...forAgent(cfg(), 'cloud'), lang }, project, note, say)); });
       if (!out) return '';
       studio.verdict(t, 'revision', note);
       Object.assign(project, out, { lang, pack: null });
@@ -465,6 +469,8 @@ function raise(alert) {
   if ($('v-board').hidden) toast(`${AGENTS[a.agent].name} needs you. Tap the ! to answer.`);
   return `${line.need} ${line.ask || ''}`.trim();
 }
+/** Teammates who can take over the step that failed. */
+const mates = () => { const t = studio.last(desk.task?.job, desk.task?.step); return t ? Object.keys(KINDS[t.kind].skill).filter((id) => id !== t.agent) : []; };
 const missingScenes = () => (project?.format === '2d' ? [] : project?.scenes.map((s, i) => (s.media ? 0 : i + 1)).filter(Boolean) || []);
 
 /** Pinapatakbo ang video hanggang matapos o hanggang may kailangang itanong. Ibinabalik ang sasabihin sa user. */
@@ -519,7 +525,7 @@ async function makeVideo(topic, wish) {
   const busy = desk.task ? desk.task.topic : desk.find('publish') && project?.title;
   if (busy && settings.askMe) return raise({ agent: 'sachi', type: 'swap', tone: 'yellow', topic, wish, old: busy });
   await booted; if (desk.task?.waiting) office.board.reset(); dropAll();
-  desk.task = { topic, wish, format: settings.format, story: settings.format === '2d' && !wantsFacts(wish || topic), step: 'research', note: '', brief: '' }; planTasks(studio, desk.task);
+  desk.task = { topic, wish, format: settings.format, story: settings.format === '2d' && !wantsFacts(wish || topic), step: 'research', note: '', brief: '', shops: settings.affiliate }; planTasks(studio, desk.task);
   return (await runTask()) || '';
 }
 /** Itinutuloy ang gawain mula sa susunod na hakbang. */
@@ -558,6 +564,9 @@ async function approvePost(alert, now = false) {
 /* ---------- Affiliate Mode: TikTok Shop kay Mijo, Shopee kay Bob ---------- */
 const publisher = () => SHOPS[project?.shop]?.agent || 'tofu';
 const presenter = () => SHOPS[project.shop]?.agent || 'bruno'; // who puts the product in the video
+const shopTask = (id) => taskFor(studio, { job: jobId(), topic: project.title }, id);
+/** The shops this video is not for: their planned step is cancelled. */
+const notThese = (keep) => { for (const id of Object.keys(SHOPS)) { const t = project?.id && studio.last(project.id, id); if (id !== keep && t?.status === 'queued') studio.set(t, 'cancelled'); } };
 /** Ang susunod na tanong bago mag-post: saang shop, anong produkto, at saka ang pag-apruba. */
 function askPost(ask = raise) {
   for (const type of ['photo', 'about', 'shop', 'product', 'publish']) desk.resolve(type);
@@ -597,7 +606,7 @@ async function listenTo(paid) {
 /** A connected brain corrects misheard words; without one, or when it fails, the words stay as they were heard. */
 async function tidied(p, heard, said, signal) {
   if (!keyOf(cfg())) return { heard, said };
-  const text = await tidyWords({ ...cfg(), signal }, heard, p.product?.name).catch((e) => { if (signal?.aborted) throw e; return heard; }); return { heard: text, said: retime(said, text) };
+  const text = await tidyWords({ ...forAgent(cfg(), 'bitong'), signal }, heard, p.product?.name).catch((e) => { if (signal?.aborted) throw e; return heard; }); return { heard: text, said: retime(said, text) };
 }
 let hears = null; // the video being listened to in the background: { id, stop }
 const hearing = () => Boolean(hears && hears.id === project?.id);
@@ -637,12 +646,12 @@ async function chooseShop(id) {
   bubble('me', SHOPS[id]?.name || 'No product'); $('post-to').replaceChildren();
   if (project.photo === undefined) project.photo = null;
   Object.assign(project, { shop: id, ...(SHOPS[id] && { motion: true }) }); if (!SHOPS[id]) Object.assign(project, { product: null, wants: false });
-  desk.resolve('shop'); await changed(); if (!SHOPS[id] && !project.pack) { if (project.own && project.about === undefined && !project.heard) return onward(); await makePack(); return ''; }
+  notThese(id); desk.resolve('shop'); await changed(); if (!SHOPS[id] && !project.pack) { if (project.own && project.about === undefined && !project.heard) return onward(); await makePack(); return ''; }
   askPost(); if (SHOPS[id]) panel.open(publisher()); return '';
 }
 function affiliateMode(on) {
   if (job) { toast('The team is still working. Tap Stop to cancel.'); return; }
-  settings.affiliate = on; saveSettings(settings);
+  settings.affiliate = on; saveSettings(settings); if (!on) notThese(''); else if (desk.task?.job) { desk.task.shops = true; planTasks(studio, desk.task); }
   if (!on) { for (const type of ['shop', 'product']) desk.resolve(type); const post = desk.find('publish'); if (AFFILIATE.includes(post?.agent)) { post.agent = 'tofu'; desk.save(); } }
   office.crew(on); showAlerts(); if (settings.chart) { showChart(true); office.host.querySelector('.mode').focus(); }
   toast(on ? 'Affiliate Mode is on. Mijo and Bob are in, and new videos get motion graphics.' : 'Affiliate Mode is off. Mijo and Bob went home.');
@@ -663,8 +672,10 @@ async function saveProduct(a) {
   if (!d.name) return no('Type the product name first.');
   const link = d.link && shopLink(project.shop, d.link); if (d.link && !link) return no(`That isn't a ${project.shop === 'tiktok' ? 'TikTok' : 'Shopee'} link. Copy it from the app and paste it whole.`);
   if (project.shop === 'shopee' && !link) return no('Paste the Shopee link first.');
+  const t = SHOPS[project.shop] && shopTask(project.shop); if (t) { studio.start(t); say(t.agent, `Putting “${d.name}” in the video…`, 'work'); }
   project.product = { name: d.name, price: d.price || '', link: link || '', points: d.points || [] }; project.motion = true;
-  desk.resolve(a); await changed(); say(presenter(), `“${d.name}” is now in the motion graphics${SHOPS[project.shop] ? ' and the caption' : ''}.`);
+  desk.resolve(a); try { await changed(); } catch (e) { if (t) studio.end(t, 'failed', { error: String(e.message).slice(0, 300) }); throw e; }
+  if (t) studio.end(t, 'done', { note: `${d.name}${link ? `, ${link}` : ''}` }); say(presenter(), `“${d.name}” is now in the motion graphics${SHOPS[project.shop] ? ' and the caption' : ''}.`);
   if (project.about === undefined && !project.heard && !hearing()) project.about = [d.name, d.price, ...(d.points || [])].filter(Boolean).join(', '); // the user's own words are enough for a caption
   return onward();
 }
@@ -702,7 +713,7 @@ async function takePhoto(file) {
   bubble('me', 'A picture of the product'); Object.assign(project, { photo: await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.88)), wants: true, seen: null, product: null });
   if (keyOf(cfg())) await work('', logged('edit', async () => {
     say('bruno', 'Reading the product in your picture…', 'work');
-    try { project.seen = await seeProduct(cfg(), project.photo, job.signal); say('bruno', project.seen.name ? `I see “${project.seen.name}”${project.seen.price ? ` for ${project.seen.price}` : '. I see no price in the picture'}. Please check it.` : "I couldn't read a name in that picture. Please type it."); } catch (e) { if (job.signal.aborted) throw e; say('bruno', `I couldn't read the picture (${explain(e)}) Please type the product.`, 'warn'); }
+    try { project.seen = await seeProduct(forAgent(cfg(), 'bruno'), project.photo, job.signal); say('bruno', project.seen.name ? `I see “${project.seen.name}”${project.seen.price ? ` for ${project.seen.price}` : '. I see no price in the picture'}. Please check it.` : "I couldn't read a name in that picture. Please type it."); } catch (e) { if (job.signal.aborted) throw e; say('bruno', `I couldn't read the picture (${explain(e)}) Please type the product.`, 'warn'); }
   }));
   await changed(); await onward();
 }
@@ -754,7 +765,7 @@ function haveScript(text) {
   if (a === 'have') { const r = 'Great! Paste it in the box on my card, then tap Use my script.'; bubble('cloud', r); panel.open('cloud'); return r; }
   if (text.length > LONGEST) { const r = `That script is ${text.length} letters long. I can take up to ${LONGEST}, about eight minutes. Please paste a shorter part.`; bubble('cloud', r, { warn: true }); return r; }
   Object.assign(task, { source: 'mine', own: text, story: false, lang: langOf(text), facts: { title: task.topic, text: '', claims: [], sources: [], query: task.topic, skip: 'own' } });
-  studio.set(studio.last(task.job, 'research'), 'cancelled'); // walang kailangang saliksikin
+  for (const k of ['research', 'check']) studio.set(studio.last(task.job, k), 'cancelled'); // walang kailangang saliksikin
   return goOn('script');
 }
 /** Sagot kay Bruno tungkol sa 3D model: isa sa nasa app, o wala. Ang sariling file ay sa #own-model. */
@@ -840,7 +851,7 @@ const VIEWS = {
     need: a.due ? `It is time to post “${project.title}”.` : waits ? `Scheduled for ${nice(at)}. Keep the app open and I will call you then.` : a.approved ? 'Approved, but not posted yet.' : 'The post is ready for publishing.', ask: waits ? '' : a.approved ? 'Should I post it now?' : 'Do you approve this post?',
     body: el('div', {}, postEditor(a), checked('pack')), reply: 'What should I rewrite?',
     buttons: [waits ? ['Post now', answer(() => approvePost(a, true)), 'main'] : ['Approve Publishing', answer(() => approvePost(a)), 'main'], ['Edit', answer((t) => { judged('pack', 'revision', t); return makePack(t); }), 'reply'], ...(SHOPS[project.shop] ? [['Change the product', () => { desk.add({ agent: publisher(), type: 'product', tone: 'yellow', draft: null }); panel.open(publisher()); }]] : []), ['Cancel', () => { const t = studio.last(project.id, 'pack'); if (t?.status === 'approval') studio.set(t, 'done'); desk.resolve(a); toast('The post is cancelled. The video and captions stay saved.'); }, 'sure']] }; },
-  failed: (a) => ({ need: `Stopped by an error: ${a.text}`, ask: 'Should I try again?', buttons: [['Try again', answer(() => goOn(desk.task.step)), 'main'], ...(/key/i.test(a.text) && !HOME ? [['Open Settings', () => { panel.close(); $('open-settings').click(); }]] : []), ['Cancel video', () => stopVideo(), 'sure']] }),
+  failed: (a) => ({ need: `Stopped by an error: ${a.text}`, ask: 'Should I try again?', buttons: [['Try again', answer(() => goOn(desk.task.step)), 'main'], ...mates().map((id) => [`Give it to ${AGENTS[id].name}`, answer(() => { studio.reassign(studio.last(desk.task.job, desk.task.step), id); return goOn(desk.task.step); })]), ...(/key/i.test(a.text) && !HOME ? [['Open Settings', () => { panel.close(); $('open-settings').click(); }]] : []), ['Cancel video', () => stopVideo(), 'sure']] }),
   resume: (a) => ({ need: a.text, ask: 'Should we continue where we left off?', buttons: [['Continue', answer(() => goOn(desk.task.step)), 'main'], ['Cancel video', () => stopVideo(), 'sure']] }),
   swap: (a) => ({ need: `You asked for “${a.topic}”, but “${a.old}” isn't finished.`, ask: `Should we drop “${a.old}” and start “${a.topic}”?`, buttons: [['Start the new one', answer(() => { desk.resolve(a); dropAll(); return makeVideo(a.topic, a.wish); }), 'main'], ['Keep the old one', () => desk.resolve(a)]] }),
   notice: (a) => ({ need: a.text, ask: '', buttons: [['Got it', () => desk.resolve(a), 'main'], ...(/key/i.test(a.text) && !HOME ? [['Open Settings', () => { panel.close(); $('open-settings').click(); }]] : [])] }),
@@ -903,6 +914,22 @@ const board = new Board($('v-board'), studio, {
     waiting: desk.list.map((a) => panel.card(a)),
     review: project?.id && !desk.task ? Object.keys(STEPS).map((k) => studio.last(project.id, k)).filter((t) => t?.status === 'done' && t.output && studio.version(t.output)).map(reviewCard) : [],
   }),
+  office: {
+    show, videos: () => shelf, canTube: !HOME, tube: () => settings.tube, report: () => (project?.report ? reportText(project.report, project.posts) : ''),
+    start: () => { show('office'); office.chat(true); $('say').value = AGENTS.sachi.starter; $('say').focus({ preventScroll: true }); },
+    job: () => (desk.task?.job ? { id: desk.task.job, title: desk.task.topic } : null),
+    queue: () => (laters.some((j) => !j.done) ? `${laters.filter((j) => !j.done).length} scheduled` : desk.find('publish') ? 'One waits for your approval' : 'Nothing scheduled'),
+    brain: () => (HOME ? 'Your Claude plan' : keyOf(settings) ? modelOf(settings).split('/').pop().replace(':free', '') : 'Not connected'),
+    provider: () => (HOME ? openBrain() : show('connect')),
+    affiliate: () => Boolean(settings.affiliate), setAffiliate: (on) => affiliateMode(on),
+    /** Only where the user can really choose: OpenRouter and their own Claude key. */
+    models: (id) => { const now = settings.crewModels[settings.ai]?.[id] || ''; return !keyOf(settings) || HOME ? null : settings.ai === 'openrouter' ? { now, list: brainList(now) } : settings.ai === 'claude' ? { now, list: CLAUDE_MODELS.map(([value, textContent]) => el('option', { value, textContent })) } : null; },
+    setModel: (id, v) => { const mine = (settings.crewModels[settings.ai] ||= {}); if (v) mine[id] = v; else delete mine[id]; saveSettings(settings); toast(`${AGENTS[id].name} now thinks with ${v ? v.split('/').pop().replace(':free', '') : "the team's model"}.${/claude|anthropic/.test(v) ? ' It uses your credits.' : ''}`); },
+    files: async (id) => { const here = id === project?.shelf; const p = here ? project : await loadVideo(id); const c = here && p.cover && player.project === p ? await new Promise((ok) => player.cover(p.cover).toBlob(ok, 'image/jpeg', 0.92)) : null; return p ? filesOf(p, { cover: c, final: await loadFinal(id).catch(() => null) }) : []; },
+    save: (blob, name) => saveOut(blob, name),
+    saveAll: async (id, list) => { toast('Packing the files…'); await saveOut(await zip(list), `${safe(shelf.find((v) => v.shelf === id)?.title || 'video')}.zip`); },
+    loadTube: async () => { if (!settings.officeKey) { toast('Connect YouTube in the Connect tab first.'); return show('connect'); } toast('Asking YouTube…'); try { settings.tube = { at: Date.now(), videos: await api(settings.officeKey, '/youtube/stats') }; saveSettings(settings); board.render(); } catch (e) { if (!(e instanceof ConnectError)) throw e; toast(e.message); } return null; },
+  },
 });
 desk.onChange = showAlerts;
 /** Kapag oras na ng post, tinatawag ni Tofu ang user. */
@@ -916,7 +943,8 @@ setInterval(checkTime, 15000);
 function wakeDesk() {
   awake = true; if (settings.chart) chartAccounts(); if (settings.laters.length) loadLater();
   if (desk.task?.built && !project) desk.task.built = false;
-  if (['cover', 'edit', 'facts', 'pack', 'report'].includes(desk.task?.step) && !project) desk.task.step = 'video';
+  if (desk.task?.step === 'sound' && !desk.task.built) desk.task.step = 'style'; // a video started before 1.34, when the sound came first
+  if (['cover', 'sound', 'edit', 'facts', 'pack', 'report'].includes(desk.task?.step) && !project) desk.task.step = 'video';
   desk.prune(project);
   if (desk.task && !desk.list.some((a) => TASKS.includes(a.type))) desk.add({ agent: 'sachi', type: 'resume', tone: 'yellow', text: `“${desk.task.topic}” was interrupted.` });
   showAlerts(); checkTime();
@@ -1324,6 +1352,7 @@ $('export').onclick = async () => {
   await refresh(); autoHear();
   if (!blob) { toast("The export didn't finish. See Sachi's message in the Office."); return; }
   finished = { blob, name: `${project.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 50) || 'video'}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}` };
+  if (project.shelf) saveFinal(project.shelf, { ...finished, at: Date.now() }).catch(() => toast('The phone is full, so the file manager could not keep this export. Save it now.'));
   $('export-note').replaceChildren(`Ready: ${finished.name} (${(blob.size / 1e6).toFixed(1)} MB) `, el('button', { id: 'save-file', className: 'btn wide', textContent: 'Save or share', onclick: saveFile }));
   $('save-file').scrollIntoView({ block: 'center' });
   renderPost();
@@ -1333,7 +1362,7 @@ async function saveOut(blob, name) {
   if (HOME) { try { if (await saveAccountFile(blob, name)) toast('Saved.'); } catch (e) { toast(e.message); } return; }
   const file = new File([blob], name, { type: blob.type });
   if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: project.title }); return; } catch (e) { if (window.AndroidOffice) toast(e.message); if (window.AndroidOffice || e.name === 'AbortError') return; }
+    try { await navigator.share({ files: [file], title: project?.title || name }); return; } catch (e) { if (window.AndroidOffice) toast(e.message); if (window.AndroidOffice || e.name === 'AbortError') return; }
   }
   const url = URL.createObjectURL(file);
   const a = el('a', { href: url, download: file.name });
@@ -1469,7 +1498,7 @@ $('settings').onsubmit = () => {
 function renderLog() {
   const rows = readLog().reverse().slice(0, 50).map((e) => el('li', {
     className: e.level === 'error' ? 'bad' : '',
-    textContent: `${new Date(e.t).toLocaleTimeString()} · ${e.service} · ${e.status || 'no connection'} · ${e.ms} ms${e.tokens_out ? ` · ${e.tokens_in + e.tokens_out} tokens` : ''}${e.usd ? ` · ~$${e.usd.toFixed(4)}` : ''}`,
+    textContent: logLine(e),
   }));
   $('log-list').replaceChildren(...(rows.length ? rows : [el('li', { textContent: 'No calls yet.' })]));
 }
@@ -1659,16 +1688,20 @@ async function signIn(kind) {
   if (project) await saveProject(project).catch(() => {});
   location.href = await signInURL(kind); // sa APK, sa browser ito nagbubukas; babalik dito na may #signin
 }
+/** The models of OpenRouter as options, the free ones first. */
+function brainList(also = '') {
+  const ids = [...new Set([modelOf(settings), also, ...CLAUDES, ...settings.brains])].filter(Boolean); const claudes = ids.filter((id) => CLAUDES.includes(id));
+  const name = (id) => id.split('/').pop().replace(':free', '').replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  const group = (label, list) => el('optgroup', { label }, ...list.map((value) => el('option', { value, textContent: name(value) })));
+  return [group('Free', ids.filter((id) => !claudes.includes(id))), group('Uses OpenRouter credits', claudes)];
+}
 function showSignIn() {
   const on = Boolean(mind()); const heard = Boolean(settings.elevenAuth);
   $('brain-in').hidden = on; $('brain-out').hidden = $('brain-model-box').hidden = !on; $('voice-in').hidden = heard; $('voice-out').hidden = !heard;
   $('brain-note').textContent = !on ? 'Your ten workers think through OpenRouter. Free models cost nothing; Claude models use OpenRouter credits.' : CLAUDES.includes(modelOf(settings)) ? `Connected. The whole office thinks with ${modelOf(settings).split('/')[1].replace(/-/g, ' ')}. It uses the credits in your OpenRouter account${modelOf(settings).includes('opus') ? ': $4 per million tokens read and $20 per million written' : ''}.` : 'Connected. This model is free, about 50 calls a day.';
   $('voice-note').textContent = heard ? 'Connected. Bitong gives every character a voice in the Video tab.' : 'Real voices for your videos, a different one for each character. Uses the credits in your ElevenLabs account; you see the price first.';
   if (!on) return;
-  const ids = [...new Set([modelOf(settings), ...CLAUDES, ...settings.brains])]; const claudes = ids.filter((id) => CLAUDES.includes(id));
-  const name = (id) => id.split('/').pop().replace(':free', '').replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
-  const group = (label, list) => el('optgroup', { label }, ...list.map((value) => el('option', { value, textContent: name(value) })));
-  $('brain-model').replaceChildren(group('Free', ids.filter((id) => !claudes.includes(id))), group('Uses OpenRouter credits', claudes));
+  $('brain-model').replaceChildren(...brainList());
   $('brain-model').value = modelOf(settings);
 }
 const oops = (e) => { const why = e instanceof SignInError || e instanceof eleven.VoiceError ? e.message : 'Something went wrong. Please try again.'; $('signin-msg').textContent = why; toast(why); };

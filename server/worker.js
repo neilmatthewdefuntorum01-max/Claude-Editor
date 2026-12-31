@@ -77,6 +77,19 @@ export async function publish(app, d, run) {
   return 'Sent to your TikTok inbox. Open TikTok to add the caption and post it.';
 }
 
+/** The user's own last 15 uploads with their numbers. Reading only. kept (the part watched, in percent) is null when YouTube doesn't share it. */
+export async function numbers(run) {
+  const found = (x, test, out = []) => { if (Array.isArray(x)) x.forEach((v) => found(v, test, out)); else if (x && typeof x === 'object') { if (test(x)) out.push(x); else Object.values(x).forEach((v) => found(v, test, out)); } return out; };
+  const list = await run('YOUTUBE_LIST_CHANNEL_VIDEOS', { mine: true, part: 'snippet', maxResults: 15 });
+  const ids = [...new Set(found(list, (x) => /^[\w-]{11}$/.test(x.videoId)).map((x) => x.videoId))].slice(0, 15); if (!ids.length) return [];
+  const videos = found(await run('YOUTUBE_GET_VIDEO_DETAILS_BATCH', { id: ids, parts: ['snippet', 'statistics'] }), (x) => ids.includes(x.id) && x.statistics);
+  // Some sign-ins don't include YouTube Analytics; the views still count then.
+  const seen = await run('YOUTUBE_QUERY_ANALYTICS', { ids: 'channel==MINE', startDate: '2005-01-01', endDate: new Date().toISOString().slice(0, 10), metrics: 'averageViewPercentage', dimensions: 'video', filters: `video==${ids.join(',')}` }).catch(() => null);
+  const rows = found(seen, (x) => Array.isArray(x.rows))[0]?.rows || []; const kept = new Map(rows.map((r) => [r[0], Number(r[1])]));
+  const n = (v) => Number(v) || 0;
+  return videos.map((v) => ({ id: v.id, title: text(v.snippet?.title, 100), at: text(v.snippet?.publishedAt, 30), views: n(v.statistics.viewCount), likes: n(v.statistics.likeCount), comments: n(v.statistics.commentCount), kept: Number.isFinite(kept.get(v.id)) ? kept.get(v.id) : null }));
+}
+
 export const makeClient = (env) => {
   const composio = new Composio({ apiKey: env.COMPOSIO_API_KEY, allowTracking: false, disableVersionCheck: true });
   composio.getClient().timeout = 170000; // 60 segundo ang default; mas matagal ang pagproseso ng video
@@ -157,7 +170,7 @@ export async function handle(request, env, client = makeClient, send = fetch) {
       return json({ error: 'Method not allowed.' }, 405);
     }
 
-    const [, app, action] = pathname.match(/^\/api\/accounts\/([a-z]+)(?:\/(connect|file|post|pages))?$/) || [];
+    const [, app, action] = pathname.match(/^\/api\/accounts\/([a-z]+)(?:\/(connect|file|post|pages|stats))?$/) || [];
     if (!APPS.includes(app)) return json({ error: 'Not found.' }, 404);
     const run = runner(app);
     if (request.method === 'GET' && action === 'pages' && app === 'facebook') {
@@ -165,6 +178,7 @@ export async function handle(request, env, client = makeClient, send = fetch) {
       (function walk(x) { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { if (x.id && x.name) pages.push({ id: String(x.id), name: String(x.name) }); else Object.values(x).forEach(walk); } })(d);
       return json(pages); // id at pangalan lang; hindi inilalabas ang token ng Page
     }
+    if (request.method === 'GET' && action === 'stats' && app === 'youtube') return json(await numbers(run));
     if (request.method === 'POST' && action === 'file') return json(await stage(composio, app, checked(request, searchParams), request.body, send));
     if (request.method === 'POST' && action === 'post') {
       const d = await request.json().catch(() => ({}));

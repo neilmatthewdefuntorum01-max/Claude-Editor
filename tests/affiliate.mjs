@@ -74,5 +74,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#post-result li.on').length === 1, null, { timeout: 90000 }); await idle(); assert.equal(posts[1][0], 'tiktok'); assert.match(await page.locator('#log').textContent(), /TikTok inbox.*Blue Mug/);
   // Tanggalin ang isa
   await page.click('[data-v=video]'); const x = page.getByRole('button', { name: 'Delete “my mug review”' }); await x.click(); await x.click(); await page.waitForFunction(() => document.querySelectorAll('#shelf li').length === 1);
+  const shops = await page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ai-office', 1); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').get('studio'); q.onsuccess = () => ok(q.result.tasks.filter((t) => ['tiktok', 'shopee'].includes(t.kind)).map((t) => [t.agent, t.status, t.note])); }; }));
+  assert.ok(shops.some(([a, s, n]) => a === 'bob' && s === 'done' && /shopee\.ph/.test(n)), JSON.stringify(shops));
   assert.deepEqual(errors, []); console.log('affiliate OK');
 } catch (e) { await page.screenshot({ path: `${out}/aff-fail.png` }); console.error(errors); throw e; } finally { await browser.close(); server.close(); }

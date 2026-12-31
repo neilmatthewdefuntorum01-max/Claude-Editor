@@ -33,7 +33,7 @@ export const AGENTS = {
 /** Nasa opisina lang kapag bukas ang Affiliate Mode: si Mijo sa TikTok Shop, si Bob sa Shopee. */
 export const AFFILIATE = ['mijo', 'bob'];
 /** Ang pagkakasunod ng trabaho sa isang bagong video. Si Sachi ang nagbabantay sa bawat hakbang. */
-export const FLOW = ['nofie', 'cloud', 'bitong', 'bruno', 'oreo', 'casper', 'cooper', 'tofu', 'fluppy'];
+export const FLOW = ['nofie', 'cooper', 'cloud', 'bruno', 'oreo', 'bitong', 'casper', 'tofu', 'fluppy'];
 
 const HOUSE = 'You are part of AI Office, a ten-person team that makes short vertical videos. Write in clear, natural English, even when the user speaks Tagalog or Taglish, unless they ask for another language. Never make up facts, quotes or numbers.';
 /** The languages Cloudy offers before every new script. */
@@ -111,7 +111,8 @@ State of the office: ${state}${cfg.office ? ` ${cfg.office}` : ''}${cfg.past ? `
 }
 
 export async function research(cfg, topic, say) {
-  say('nofie', `Looking up facts about ${topic}…`, 'work');
+  const who = cfg.who || 'nofie';
+  say(who, `Looking up facts about ${topic}…`, 'work');
   const wiki = async () => {
     const w = await wikiFacts(topic, cfg.signal);
     const claims = sentences(w.text).slice(0, 12).map((text) => ({ text, status: 'verified', url: w.url }));
@@ -121,7 +122,7 @@ export async function research(cfg, topic, say) {
   const withAI = async () => {
     const r = await ask(cfg, {
       webSearch: true, signal: cfg.signal,
-      system: `${house(cfg, 'nofie')} You are Nofie, the Research Specialist. Search the web and give the 6 to 8 most interesting verified facts, one or two sentences each, plain text, one fact per line. No intro. End every line with its check: [VERIFIED: the full URL of the page that says it], [UNCERTAIN: why, when sources disagree or the date or number is an estimate], or [UNVERIFIED] when you found no page for it.`,
+      system: `${house(cfg, who)} ${being(who, 'nofie')} Search the web and give the 6 to 8 most interesting verified facts, one or two sentences each, plain text, one fact per line. No intro. End every line with its check: [VERIFIED: the full URL of the page that says it], [UNCERTAIN: why, when sources disagree or the date or number is an estimate], or [UNVERIFIED] when you found no page for it.`,
       messages: [{ role: 'user', content: `Topic: ${topic}` }],
     });
     const claims = readFacts(r.text, r.pages || r.sources);
@@ -129,10 +130,32 @@ export async function research(cfg, topic, say) {
     return { title: topic, text: claims.map((c) => c.text).join('\n') || r.text, claims, sources: own.length ? own.slice(0, 6) : r.sources, query: topic };
   };
   // Sa claude.ai, walang ibang site na maaabot ang page, kaya walang Wikipedia na babagsakan.
-  const out = HOME ? await withAI() : canSearch(cfg) ? await smart(cfg, say, 'nofie', withAI, wiki) : await wiki();
+  const out = HOME ? await withAI() : canSearch(cfg) ? await smart(cfg, say, who, withAI, wiki) : await wiki();
   const shaky = out.claims.filter((c) => c.status !== 'verified').length;
-  say('nofie', out.sources.length ? `Research is done. Sources: ${out.sources.length}.${shaky ? ` Not confirmed: ${shaky} of ${out.claims.length} facts.` : ''}` : 'Research is done, but no sources came back. Please double-check the facts.', 'done', { sources: out.sources });
+  say(who, out.sources.length ? `Research is done. Sources: ${out.sources.length}.${shaky ? ` Not confirmed: ${shaky} of ${out.claims.length} facts.` : ''}` : 'Research is done, but no sources came back. Please double-check the facts.', 'done', { sources: out.sources });
   return out;
+}
+
+/** Cooper goes over the sources before anything is written. A brain that can search looks for the missing ones; what nobody can confirm doesn't reach the script. */
+async function checkSources(cfg, task, say) {
+  const who = cfg.who || 'cooper'; const { facts } = task; const claims = facts.claims || [];
+  if (!claims.length) { say(who, 'There are no facts to check for this one.', 'done'); return; }
+  say(who, `Checking the sources of ${claims.length} facts…`, 'work');
+  const shaky = claims.filter((c) => c.status !== 'verified'); let found = []; let pages = [];
+  if (shaky.length && keyOf(cfg) && canSearch(cfg)) {
+    try {
+      const r = await ask(cfg, { webSearch: true, effort: 'low', signal: cfg.signal, messages: [{ role: 'user', content: `Topic: ${task.topic}\n\n${shaky.map((c) => c.text).join('\n')}` }],
+        system: `${HOUSE} ${being(who, 'cooper')} These facts have no confirmed source. Search the web for each one. Return one line for each fact, in the same order and with the same wording, corrected only where a source says otherwise. No intro. End every line with [VERIFIED: the full URL of the page that says it], [UNCERTAIN: why, when sources disagree] or [UNVERIFIED: why].` });
+      pages = r.pages || r.sources; found = readFacts(r.text, pages);
+    } catch (e) { if (cfg.signal?.aborted) throw e; say(who, `I couldn't search for the missing sources. ${await explain(e)}`, 'done'); }
+  }
+  // Only a full answer can be matched line by line, and only a line with a source or a doubt replaces the old one.
+  const fixed = claims.map((c) => { const f = found.length === shaky.length && shaky.includes(c) && found[shaky.indexOf(c)]; return f && f.status !== 'unverified' ? f : c; });
+  const usable = fixed.filter((c) => c.status !== 'unverified'); const kept = usable.length ? usable : fixed; const cited = new Set(kept.map((c) => c.url));
+  const seen = new Set(facts.sources.map((x) => x.url));
+  task.facts = { ...facts, claims: kept, text: kept.map((c) => c.text).join('\n'), dropped: fixed.filter((c) => !kept.includes(c)), sources: [...facts.sources, ...pages.filter((p) => cited.has(p.url) && !seen.has(p.url))] };
+  const ok = kept.filter((c) => c.status === 'verified').length; const out = fixed.length - kept.length;
+  say(who, `${ok} of ${kept.length} facts have a source.${out ? ` I left out ${out} that nobody could confirm.` : ''}${ok < kept.length ? ' Cloudy will word the rest as uncertain.' : ''}`, 'done');
 }
 
 const SCRIPT_RULES = 'Write 6 to 8 scenes, 40 to 60 seconds in total. The first scene is an immediate hook; the last is the payoff and a short call to action. "narration": 1 or 2 spoken sentences. "caption": up to 8 words shown on screen. "query": 2 to 4 English words to search for stock photos or videos, a concrete thing or place a camera can see.';
@@ -149,22 +172,23 @@ const line = (x) => (typeof x === 'string' ? x.trim() : '');
 const toScenes = (list) => (Array.isArray(list) ? list : []).filter((s) => line(s?.narration)).map((s) => ({ ...s, narration: line(s.narration), caption: line(s.caption), query: line(s.query), pop: line(s.pop), seconds: readSeconds(s.narration) }));
 
 async function script(cfg, topic, facts, say, note = '', from = 'The user') {
-  say('cloud', note ? 'Fixing the script…' : 'Writing the script…', 'work');
-  const out = await smart(cfg, say, 'cloud', async () => {
+  const who = cfg.who || 'cloud';
+  say(who, note ? 'Fixing the script…' : 'Writing the script…', 'work');
+  const out = await smart(cfg, say, who, async () => {
     const { data } = await ask(cfg, {
       schema: cfg.story ? STORY : SCENES, loose: cfg.story, signal: cfg.signal,
-      system: cfg.story ? `${house(cfg, 'cloud')} You are Cloudy, the Scriptwriter. ${STORY_RULES}` : `${house(cfg, 'cloud')} You are Cloudy, the Scriptwriter. ${SCRIPT_RULES}${cfg.turns ? TURNS : ''} Use only the facts in the research. Word a fact marked [UNCERTAIN] as uncertain, and leave out facts marked [UNVERIFIED].`,
+      system: cfg.story ? `${house(cfg, who)} ${being(who, 'cloud')} ${STORY_RULES}` : `${house(cfg, who)} ${being(who, 'cloud')} ${SCRIPT_RULES}${cfg.turns ? TURNS : ''} Use only the facts in the research. Word a fact marked [UNCERTAIN] as uncertain, and leave out facts marked [UNVERIFIED].`,
       messages: [{ role: 'user', content: `Topic: ${topic}\n\nNofie's research:\n${factText(facts) || 'Nothing was found.'}${note ? `\n\n${from} sent the last draft back. Do this: ${note}` : ''}` }],
     });
     const scenes = toScenes(data?.scenes); if (!scenes.length) throw new Error('The script came back empty.');
     facts.skip = cfg.story && data.fiction === true ? 'story' : '';
     return { title: line(data.title) || topic, lang: cfg.lang, scenes };
   }, () => {
-    if (LANGS[cfg.lang] && cfg.lang !== 'en') { const why = `I need a working brain to write in ${LANGS[cfg.lang].name}, so this draft uses the research as it is, in English.`; say('cloud', why, 'done'); cfg.fell?.(why); }
+    if (LANGS[cfg.lang] && cfg.lang !== 'en') { const why = `I need a working brain to write in ${LANGS[cfg.lang].name}, so this draft uses the research as it is, in English.`; say(who, why, 'done'); cfg.fell?.(why); }
     return { title: facts.title, lang: 'en', scenes: (cfg.story ? offlineTale : offlineScript)(facts.title, facts.text).map((s) => ({ ...s, query: facts.query })) };
   });
   const marks = checkFacts(out.scenes, facts, topic); out.scenes.forEach((s, i) => { s.check = marks[i]; });
-  say('cloud', `The script is done: “${out.title}”, ${out.scenes.length} scenes.`, 'done');
+  say(who, `The script is done: “${out.title}”, ${out.scenes.length} scenes.`, 'done');
   return out;
 }
 
@@ -351,46 +375,43 @@ function mix(cfg, { title, scenes, wish = '' }, now, say, note) {
 const LINES = obj({ lines: { type: 'array', items: obj({ scene: { type: 'integer' }, narration: str, caption: str }) } });
 /** Cooper: bawat linya ng video laban sa research. Ang pagtatama ay isang tawag lang, at kapag pinili ng user. */
 async function verify(cfg, project, fix, say) {
+  const who = cfg.who || 'cooper';
   const { scenes, facts, title } = project; const why = { own: 'You wrote this script yourself, so I did not check its facts.', story: 'This story is made up, so there are no facts to check.' }[facts?.skip] || '';
-  say('cooper', why ? 'Reading the script…' : 'Checking every line against the research…', 'work');
+  say(who, why ? 'Reading the script…' : 'Checking every line against the research…', 'work');
   const mark = () => checkFacts(scenes, facts, title).forEach((m, i) => { const s = scenes[i]; const kept = m.status === 'ok' && s.check?.line === s.narration ? s.check : m; s.check = { ...kept, line: s.narration }; }); // a teammate's doubt stays until the line changes
   mark(); const wrong = () => scenes.map((s, i) => (s.check.status === 'ok' ? 0 : i + 1)).filter(Boolean); let fixed = 0;
   if (fix && facts?.text && wrong().length && keyOf(cfg)) {
-    say('cooper', 'Correcting the lines…', 'work');
+    say(who, 'Correcting the lines…', 'work');
     let data = {};
     try { ({ data } = await ask(cfg, {
       effort: 'low', schema: LINES, signal: cfg.signal,
-      system: `${house(cfg, 'cooper')} ${being('cooper')} Correct each listed line so that it says only what the research supports. Change as little as possible, keep its language, tone and length, and keep the caption under 8 words. Return only the listed scenes.`,
+      system: `${house(cfg, who)} ${being(who, 'cooper')} Correct each listed line so that it says only what the research supports. Change as little as possible, keep its language, tone and length, and keep the caption under 8 words. Return only the listed scenes.`,
       messages: [{ role: 'user', content: `Research:\n${factText(facts)}\n\nLines to correct:\n${wrong().map((n) => `Scene ${n}: ${scenes[n - 1].narration} | caption: ${scenes[n - 1].caption} | problem: ${scenes[n - 1].check.why}`).join('\n')}` }],
-    })); } catch (e) { if (cfg.signal?.aborted) throw e; say('cooper', `I couldn't correct the lines, so they stay as they are. ${await explain(e)}`, 'done'); } // a failed correction never stops the video
+    })); } catch (e) { if (cfg.signal?.aborted) throw e; say(who, `I couldn't correct the lines, so they stay as they are. ${await explain(e)}`, 'done'); } // a failed correction never stops the video
     const asked = wrong();
     for (const l of data?.lines || []) { const s = asked.includes(l.scene) && scenes[l.scene - 1]; if (!s || !l.narration?.trim() || l.narration.trim() === s.narration) continue; Object.assign(s, { narration: l.narration.trim(), caption: l.caption?.trim() || s.caption, voice: null, seconds: readSeconds(l.narration) }); fixed += 1; }
     mark();
   }
   const bad = wrong();
-  say('cooper', why ? why : !facts?.text ? 'This video has no research, so I have nothing to check it against.' : bad.length ? `${fixed ? `I corrected ${fixed}. ` : ''}The research doesn't confirm scene ${bad.join(', ')}.` : `${fixed ? `I corrected ${fixed} line${fixed > 1 ? 's' : ''}. ` : ''}Every line matches the research.`, 'done');
+  say(who, why ? why : !facts?.text ? 'This video has no research, so I have nothing to check it against.' : bad.length ? `${fixed ? `I corrected ${fixed}. ` : ''}The research doesn't confirm scene ${bad.join(', ')}.` : `${fixed ? `I corrected ${fixed} line${fixed > 1 ? 's' : ''}. ` : ''}Every line matches the research.`, 'done');
   return { fixed, bad, why, researched: Boolean(facts?.text) && !why, lines: scenes.map((s) => ({ narration: s.narration, status: s.check.status, why: s.check.why })) };
 }
 
 /** Ang bawat hakbang ng isang video. Naka-save ang task, kaya naitutuloy ito pagkatapos ng sagot ng user o ng pag-restart ng app. */
 export const STEPS = {
-  research: { next: 'script', async run(cfg, task, _, say) {
+  research: { next: 'check', async run(cfg, task, _, say) {
     try { task.facts = await research(cfg, task.topic, say); } catch (e) {
       if (!task.story || !keyOf(cfg) || !/^Wikipedia has nothing/.test(e.message)) throw e; // a made-up story doesn't need an article
       task.facts = { title: task.topic, text: '', claims: [], sources: [], query: task.topic }; say('nofie', `I found no article about “${task.topic}”. Cloudy can still make up a story about it.`, 'done');
     }
   } },
-  script: { next: 'sound', async run(cfg, task, _, say) {
+  check: { next: 'script', run: (cfg, task, _, say) => checkSources(cfg, task, say) },
+  script: { next: 'style', async run(cfg, task, _, say) {
     if (task.own) {
       if (!task.draft || !task.note) task.draft = await ownScript(cfg, task, say);
       else if (keyOf(cfg)) Object.assign(task.draft, await editScript(cfg, { ...task.draft, facts: task.facts, story: task.format === '2d' }, task.note, say));
     } else task.draft = await script({ ...cfg, turns: task.format === '2d', story: task.story }, task.topic, task.facts, say, task.note, task.from);
     task.note = '';
-  } },
-  sound: { next: 'style', async run(cfg, task, project, say, onProject) {
-    const p = task.built ? project : { ...task.draft, wish: task.wish }; const old = task.built ? p.sound && { ...p.sound, volume: p.musicVolume } : task.sound;
-    const sound = mix(cfg, p, old, say, task.note); task.note = '';
-    if (task.built) { Object.assign(p, { sound, musicVolume: sound.volume }); onProject(p); } else task.sound = sound;
   } },
   style: { next: 'video', async run(cfg, task, _, say) { task.style = await pickStyle(cfg, { ...task.draft, format: task.format, wish: task.wish }, say); } },
   video: { next: 'cover', async run(cfg, task, project, say, onProject) {
@@ -408,7 +429,12 @@ export const STEPS = {
     task.note = '';
     await visuals({ ...cfg, portrait: p.ratio === '9:16' }, p, say, { onScene: () => onProject(p), facts: task.facts });
   } },
-  cover: { next: 'edit', async run(cfg, task, project, say, onProject) { project.covers = await design(cfg, project, say, task.note); task.note = ''; onProject(project); } },
+  cover: { next: 'sound', async run(cfg, task, project, say, onProject) { project.covers = await design(cfg, project, say, task.note); task.note = ''; onProject(project); } },
+  sound: { next: 'edit', async run(cfg, task, project, say, onProject) {
+    const p = task.built ? project : { ...task.draft, wish: task.wish }; const old = task.built ? p.sound && { ...p.sound, volume: p.musicVolume } : task.sound;
+    const sound = mix(cfg, p, old, say, task.note); task.note = '';
+    if (task.built) { Object.assign(p, { sound, musicVolume: sound.volume }); onProject(p); } else task.sound = sound;
+  } },
   edit: { next: 'facts', async run(cfg, task, project, say, onProject) {
     say('casper', task.note ? 'Changing the edit…' : 'Editing the video…', 'work');
     const fresh = !project.scenes.some((s) => s.fx); const done = applyEdit(project, fresh ? planEdit(project) : project.scenes.map(() => ({}))); const ok = !task.note || editFrom(task.note, project);

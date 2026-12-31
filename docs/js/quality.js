@@ -59,6 +59,10 @@ const RULES = {
     const asked = keywords(topic); const all = plain(`${facts.title} ${facts.text}`);
     return { accuracy: [c.length ? share(ok + maybe * 0.5, c.length) : 0, c.length ? `${c.length - ok} of ${c.length} facts have no confirmed source` : 'No facts came back'], completeness: [share(Math.min(c.length, 5), 5), `Only ${c.length} facts were found`], consistency: [unique(c.map((x) => plain(x.text))), 'Some facts repeat'], requirements: [!asked.length || asked.some((w) => all.includes(w)) ? 100 : 40, `The research barely mentions “${topic}”`] };
   },
+  check({ facts }) {
+    const c = facts.claims || []; const ok = c.filter((x) => x.status === 'verified').length;
+    return { accuracy: [c.length ? share(ok, c.length) * 0.6 + 40 : 40, `${c.length - ok} facts still have no confirmed source`], completeness: [share(Math.min(c.length, 4), 4), `Only ${c.length} facts are left for the script`] };
+  },
   script({ draft, facts, topic, story, own }) {
     const s = draft.scenes; const n = s.length; const marks = checkFacts(s, facts, topic); const bad = marks.filter((m) => m.status !== 'ok').length;
     const total = s.reduce((t, x) => t + x.seconds, 0); const first = s[0]?.narration || ''; const asked = keywords(topic); const all = plain(`${draft.title} ${s.map((x) => x.narration).join(' ')}`);
